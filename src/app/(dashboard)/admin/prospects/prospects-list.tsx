@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Search, Building2, CalendarClock } from 'lucide-react';
@@ -23,6 +24,8 @@ import { PROSPECT_SHOW_TYPE_LABELS, type ProspectShowType } from '@/lib/prospect
 import { AddClubDialog } from '@/components/admin/prospects/add-club-dialog';
 import { BreedPicker } from '@/components/admin/prospects/breed-picker';
 import { BreedsLine, StageBadge } from '@/components/admin/prospects/prospect-bits';
+
+const PAGE_SIZE = 50;
 
 export function ProspectsList() {
   const router = useRouter();
@@ -60,6 +63,11 @@ export function ProspectsList() {
     { breedId, stage, search: search || undefined, followUpDue: followUpDue || undefined },
     { placeholderData: (prev) => prev },
   );
+
+  // Show 50 at a time; changing any filter starts again at 50.
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const filterKey = `${stage ?? ''}|${breedId ?? ''}|${search}|${followUpDue}`;
+  useEffect(() => setShown(PAGE_SIZE), [filterKey]);
 
   const hasFilters = Boolean(stage || breedId || search || followUpDue);
 
@@ -123,8 +131,10 @@ export function ProspectsList() {
           }
         />
       ) : (
+        <>
+        <p className="text-sm text-muted-foreground">Showing {Math.min(shown, data?.clubs.length ?? 0)} of {data?.clubs.length ?? 0}</p>
         <ul className="grid gap-3 md:grid-cols-2">
-          {data?.clubs.map((c) => (
+          {data?.clubs.slice(0, shown).map((c) => (
             <li key={c.id}>
               <Link href={`/admin/prospects/${c.id}`} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2">
                 <Card className="transition-colors hover:bg-muted/40">
@@ -163,6 +173,12 @@ export function ProspectsList() {
             </li>
           ))}
         </ul>
+        {data && data.clubs.length > shown && (
+          <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => setShown(shown + PAGE_SIZE)}>
+            Show {Math.min(PAGE_SIZE, data.clubs.length - shown)} more
+          </Button>
+        )}
+        </>
       )}
     </div>
   );
