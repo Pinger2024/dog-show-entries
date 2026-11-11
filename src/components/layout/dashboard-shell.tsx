@@ -23,6 +23,7 @@ import {
   Rss,
   Calculator,
   Receipt,
+  Building2,
   Trophy,
 } from 'lucide-react';
 import { isUuid } from '@/lib/slugify';
@@ -66,6 +67,7 @@ const adminNavItems = [
   { href: '/admin/reference-data', label: 'Reference Data', mobileLabel: 'Ref Data', icon: Database },
   { href: '/admin/calculator', label: 'Calculator', mobileLabel: 'Calc', icon: Calculator },
   { href: '/admin/invoices', label: 'Invoices', mobileLabel: 'Invoices', icon: Receipt },
+  { href: '/admin/prospects', label: 'Clubs to contact', mobileLabel: 'Clubs', icon: Building2 },
 ];
 
 /** Mobile bottom bar: admin uses same items as sidebar (scrollable if needed) */
@@ -74,7 +76,7 @@ const adminMobileItems = adminNavItems;
 // Paths that are "top-level" — no back button shown
 const rootPaths = new Set([
   '/dashboard', '/dogs', '/entries', '/browse', '/feed', '/settings', '/apply',
-  '/admin', '/admin/shows', '/admin/users', '/admin/applications', '/admin/invitations', '/admin/reference-data', '/admin/calculator', '/admin/invoices',
+  '/admin', '/admin/shows', '/admin/users', '/admin/applications', '/admin/invitations', '/admin/reference-data', '/admin/calculator', '/admin/invoices', '/admin/prospects',
   '/feedback', '/backlog',
 ]);
 

@@ -29,6 +29,7 @@ const LABEL_MAP: Record<string, string> = {
   'reference-data': 'Reference Data',
   applications: 'Applications',
   invitations: 'Invitations',
+  prospects: 'Clubs to contact',
   users: 'Users',
   pricing: 'Pricing',
   help: 'Help',
