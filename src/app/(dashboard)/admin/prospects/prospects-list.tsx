@@ -23,7 +23,7 @@ import {
 import { PROSPECT_SHOW_TYPE_LABELS, type ProspectShowType } from '@/lib/prospect-options';
 import { AddClubDialog } from '@/components/admin/prospects/add-club-dialog';
 import { BreedPicker } from '@/components/admin/prospects/breed-picker';
-import { BreedsLine, StageBadge } from '@/components/admin/prospects/prospect-bits';
+import { BreedsLine, StageBadge, visibleStages } from '@/components/admin/prospects/prospect-bits';
 
 const PAGE_SIZE = 50;
 
@@ -84,7 +84,7 @@ export function ProspectsList() {
       {/* Stage chips with counts */}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Show clubs at this stage">
         <Chip active={!stage} onClick={() => setParam({ stage: null })}>All{data ? ` (${data.total})` : ''}</Chip>
-        {PROSPECT_STAGES.map((s: ProspectStage) => (
+        {visibleStages(data?.stageCounts, stage).map((s: ProspectStage) => (
           <Chip key={s} active={stage === s} onClick={() => setParam({ stage: s })}>
             {PROSPECT_STAGE_LABELS[s]}{data ? ` (${data.stageCounts[s]})` : ''}
           </Chip>

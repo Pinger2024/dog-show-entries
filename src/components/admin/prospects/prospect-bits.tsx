@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import { PROSPECT_STAGE_LABELS, type ProspectStage } from '@/lib/prospect-stage';
+import { PROSPECT_STAGES, PROSPECT_STAGE_LABELS, type ProspectStage } from '@/lib/prospect-stage';
 
 /** Badge colours per stage: Show Experience tokens only (no legacy colour families). */
 const STAGE_STYLES: Record<ProspectStage, string> = {
@@ -34,4 +34,18 @@ export function BreedsLine({ names, className }: { names: string[]; className?: 
       <span className="hidden sm:inline">{names.join(' · ')}</span>
     </span>
   );
+}
+
+/**
+ * Which stage chips to show next to "All": every stage that has clubs, plus the
+ * selected one even at zero. Display only; the stage itself is never worked out
+ * here (the counts come from the server, which asks prospectStage()). While
+ * loading there are no counts, so only "All" shows.
+ */
+export function visibleStages(
+  stageCounts: Record<ProspectStage, number> | undefined,
+  selected: ProspectStage | undefined,
+): ProspectStage[] {
+  if (!stageCounts) return [];
+  return PROSPECT_STAGES.filter((s) => stageCounts[s] > 0 || s === selected);
 }
