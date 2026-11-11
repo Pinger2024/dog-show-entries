@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
@@ -59,6 +60,7 @@ const personalNavItems = [
 const adminNavItems = [
   { href: '/admin', label: 'Overview', mobileLabel: 'Admin', icon: Activity },
   { href: '/admin/shows', label: 'All Shows', mobileLabel: 'Shows', icon: CalendarDays },
+  { href: '/admin/prospects', label: 'Clubs to contact', mobileLabel: 'Clubs', icon: Building2 },
   { href: '/admin/users', label: 'Users', mobileLabel: 'Users', icon: Users },
   { href: '/feedback', label: 'Feedback', mobileLabel: 'Feedback', icon: Inbox },
   { href: '/backlog', label: 'Backlog', mobileLabel: 'Backlog', icon: ListTodo },
@@ -67,7 +69,6 @@ const adminNavItems = [
   { href: '/admin/reference-data', label: 'Reference Data', mobileLabel: 'Ref Data', icon: Database },
   { href: '/admin/calculator', label: 'Calculator', mobileLabel: 'Calc', icon: Calculator },
   { href: '/admin/invoices', label: 'Invoices', mobileLabel: 'Invoices', icon: Receipt },
-  { href: '/admin/prospects', label: 'Clubs to contact', mobileLabel: 'Clubs', icon: Building2 },
 ];
 
 /** Mobile bottom bar: admin uses same items as sidebar (scrollable if needed) */
@@ -102,6 +103,12 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
   const breadcrumbs = getBreadcrumbs(pathname);
   const parentPath = getParentPath(pathname);
   const mobileTitle = getMobileTitle(pathname);
+  const isAdmin = user.role === 'admin';
+  const activeTabRef = useRef<HTMLAnchorElement | null>(null);
+  // Keep the admin's current tab in view on the scrolling phone bar.
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [pathname]);
 
   return (
     <div className="flex min-h-screen overflow-x-clip">
@@ -304,8 +311,14 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
         </main>
 
         {/* Mobile bottom tab bar */}
-        <nav className="fixed bottom-0 left-0 right-0 z-50 flex border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
-          {(user.role === 'admin' ? adminMobileItems : personalNavItems.filter((item) => !('sidebarOnly' in item))).map((item) => {
+        <nav
+          className={cn(
+            'fixed bottom-0 left-0 right-0 z-50 flex border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden',
+            // An admin has too many tabs for a phone: scroll sideways, no scrollbar.
+            isAdmin && 'overflow-x-auto scrollbar-hide',
+          )}
+        >
+          {(isAdmin ? adminMobileItems : personalNavItems.filter((item) => !('sidebarOnly' in item))).map((item) => {
             const isActive =
               item.href === '/admin'
                 ? pathname === '/admin'
@@ -315,8 +328,11 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
               <Link
                 key={item.href}
                 href={item.href}
+                ref={isActive ? activeTabRef : undefined}
                 className={cn(
-                  'flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[48px] py-2 text-xs sm:text-xs font-medium transition-colors',
+                  isAdmin
+                    ? 'flex flex-none w-[4.25rem] flex-col items-center justify-center gap-0.5 min-h-[48px] py-2 text-xs font-medium whitespace-nowrap transition-colors'
+                    : 'flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[48px] py-2 text-xs sm:text-xs font-medium transition-colors',
                   isActive
                     ? 'text-primary'
                     : 'text-muted-foreground hover:text-foreground'
