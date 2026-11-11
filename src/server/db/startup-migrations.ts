@@ -17,6 +17,13 @@ import { sql } from 'drizzle-orm';
 import { db } from './index';
 import type { Database } from './index';
 import { SUNDRY_KINDS, inferSundryKindFromName } from '@/lib/sundry-kind';
+import {
+  prospectClubTypeEnum,
+  prospectEntrySystemEnum,
+  prospectContactDirectionEnum,
+  prospectContactChannelEnum,
+  prospectContactOutcomeEnum,
+} from './schema/enums';
 
 /**
  * 2026-10-15: sundry_items.kind - what each extra IS, said once by the
@@ -63,6 +70,97 @@ export async function migrateSundryKinds(database: NonNullable<Database>): Promi
     await database.execute(sql`ALTER TABLE sundry_items ALTER COLUMN kind SET NOT NULL;`);
   }
   return filled;
+}
+
+/**
+ * 2026-11-11: "Clubs to contact" (admin prospect list): three tables and five
+ * enum types. Every statement is safe to repeat and safe if two services boot
+ * together: CREATE TYPE sits in a DO block that swallows the duplicate error
+ * (also what a losing racer gets), tables and indexes use IF NOT EXISTS.
+ * Enum values are read from the Drizzle enums so the two cannot drift.
+ * Exported (taking the database) so the test can rehearse the real SQL.
+ */
+export async function migrateProspectClubs(database: NonNullable<Database>): Promise<void> {
+  const enums: Array<[string, readonly string[]]> = [
+    ['prospect_club_type', prospectClubTypeEnum.enumValues],
+    ['prospect_entry_system', prospectEntrySystemEnum.enumValues],
+    ['prospect_contact_direction', prospectContactDirectionEnum.enumValues],
+    ['prospect_contact_channel', prospectContactChannelEnum.enumValues],
+    ['prospect_contact_outcome', prospectContactOutcomeEnum.enumValues],
+  ];
+  for (const [name, values] of enums) {
+    const list = values.map((v) => `'${v}'`).join(', ');
+    await database.execute(sql.raw(`
+      DO $$ BEGIN
+        CREATE TYPE ${name} AS ENUM (${list});
+      EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+      END $$;
+    `));
+  }
+
+  await database.execute(sql`
+    CREATE TABLE IF NOT EXISTS prospect_clubs (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      name text NOT NULL,
+      import_key text NOT NULL,
+      breed_id uuid REFERENCES breeds(id),
+      club_type prospect_club_type NOT NULL DEFAULT 'breed_club',
+      region text,
+      country text,
+      website text,
+      facebook_url text,
+      entry_system prospect_entry_system NOT NULL DEFAULT 'unknown',
+      entry_system_note text,
+      is_limited_company boolean,
+      known_shows jsonb NOT NULL DEFAULT '[]'::jsonb,
+      organisation_id uuid REFERENCES organisations(id) ON DELETE SET NULL,
+      do_not_contact boolean NOT NULL DEFAULT false,
+      do_not_contact_reason text,
+      do_not_contact_at timestamptz,
+      follow_up_on date,
+      notes text,
+      source_url text,
+      source_checked_on date,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      CONSTRAINT prospect_clubs_import_key_unique UNIQUE (import_key)
+    );
+  `);
+  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_clubs_breed_id_idx ON prospect_clubs (breed_id);`);
+  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_clubs_organisation_id_idx ON prospect_clubs (organisation_id);`);
+  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_clubs_follow_up_on_idx ON prospect_clubs (follow_up_on);`);
+
+  await database.execute(sql`
+    CREATE TABLE IF NOT EXISTS prospect_contacts (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      club_id uuid NOT NULL REFERENCES prospect_clubs(id) ON DELETE CASCADE,
+      name text NOT NULL,
+      role text,
+      email text,
+      phone text,
+      notes text,
+      source text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    );
+  `);
+  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_contacts_club_id_idx ON prospect_contacts (club_id);`);
+
+  await database.execute(sql`
+    CREATE TABLE IF NOT EXISTS prospect_contact_log (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      club_id uuid NOT NULL REFERENCES prospect_clubs(id) ON DELETE CASCADE,
+      contact_id uuid REFERENCES prospect_contacts(id) ON DELETE SET NULL,
+      happened_on date NOT NULL,
+      direction prospect_contact_direction NOT NULL,
+      channel prospect_contact_channel NOT NULL,
+      summary text NOT NULL,
+      outcome prospect_contact_outcome,
+      logged_by_id uuid REFERENCES users(id),
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+  `);
+  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_contact_log_club_id_idx ON prospect_contact_log (club_id);`);
 }
 
 export async function runStartupMigrations() {
@@ -370,6 +468,9 @@ export async function runStartupMigrations() {
   // -- 2026-10-15: sundry kind (see migrateSundryKinds above) --
   const sundryFilled = await migrateSundryKinds(db);
   if (sundryFilled > 0) console.log(`[startup-migrations] sundry kind backfilled on ${sundryFilled} row(s)`);
+
+  // -- 2026-11-11: Clubs to contact (see migrateProspectClubs above) --
+  await migrateProspectClubs(db);
 
   console.log(`[startup-migrations] done in ${Date.now() - started}ms`);
 }

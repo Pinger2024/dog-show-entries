@@ -372,3 +372,43 @@ export const svGradeEnum = pgEnum('sv_grade', [
   'p',
   'wv',
 ]);
+
+// ── Clubs to contact (admin prospect list). Values are mirrored by the startup
+// migration `migrateProspectClubs`; keep both in step. ──
+export const prospectClubTypeEnum = pgEnum('prospect_club_type', [
+  'breed_club',
+  'regional_group',
+  'breed_council',
+  'general_society',
+  'other',
+]);
+
+export const prospectEntrySystemEnum = pgEnum('prospect_entry_system', [
+  'unknown',
+  'fossedata',
+  'higham_press',
+  'mbj_zooza',
+  'online_show_entry',
+  'dog_biz',
+  'arena',
+  'postal_only',
+  'remi',
+  'other',
+]);
+
+export const prospectContactDirectionEnum = pgEnum('prospect_contact_direction', ['out', 'in']);
+
+export const prospectContactChannelEnum = pgEnum('prospect_contact_channel', [
+  'phone',
+  'letter',
+  'email',
+  'facebook',
+  'in_person',
+  'other',
+]);
+
+export const prospectContactOutcomeEnum = pgEnum('prospect_contact_outcome', [
+  'interested',
+  'not_now',
+  'not_interested',
+]);

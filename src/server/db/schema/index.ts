@@ -28,6 +28,11 @@ export {
   subscriptionStatusEnum,
   stripeAccountStatusEnum,
   invitationStatusEnum,
+  prospectClubTypeEnum,
+  prospectEntrySystemEnum,
+  prospectContactDirectionEnum,
+  prospectContactChannelEnum,
+  prospectContactOutcomeEnum,
   secretaryApplicationStatusEnum,
   classSexArrangementEnum,
   timelinePostTypeEnum,
@@ -177,3 +182,12 @@ export {
   type DocumentRenderJobStatus,
   type DocumentRenderJobFormat,
 } from './document-render-jobs';
+export {
+  prospectClubs,
+  prospectContacts,
+  prospectContactLog,
+  prospectClubsRelations,
+  prospectContactsRelations,
+  prospectContactLogRelations,
+  type ProspectKnownShow,
+} from './prospect-clubs';
