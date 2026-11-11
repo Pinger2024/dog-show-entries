@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { migrateProspectClubs } from '@/server/db/startup-migrations';
 import { testDb } from '../helpers/db';
 
-const TABLES = ['prospect_contact_log', 'prospect_contacts', 'prospect_clubs'];
+const TABLES = ['prospect_contact_log', 'prospect_contacts', 'prospect_club_breeds', 'prospect_clubs'];
 const TYPES = [
   'prospect_club_type',
   'prospect_entry_system',
@@ -17,11 +17,11 @@ async function shape() {
     SELECT table_name AS t, column_name AS c, udt_name AS ty,
            (is_nullable = 'NO') AS nn, column_default AS d
       FROM information_schema.columns
-     WHERE table_schema = 'public' AND table_name IN ('prospect_clubs','prospect_contacts','prospect_contact_log')
+     WHERE table_schema = 'public' AND table_name IN ('prospect_clubs','prospect_club_breeds','prospect_contacts','prospect_contact_log')
      ORDER BY table_name, column_name`);
   const idx = await testDb.execute<{ i: string }>(sql`
     SELECT indexname AS i FROM pg_indexes
-     WHERE schemaname = 'public' AND tablename IN ('prospect_clubs','prospect_contacts','prospect_contact_log')
+     WHERE schemaname = 'public' AND tablename IN ('prospect_clubs','prospect_club_breeds','prospect_contacts','prospect_contact_log')
        AND indexname NOT LIKE '%_pkey' ORDER BY indexname`);
   const enums = await testDb.execute<{ n: string; v: string }>(sql`
     SELECT t.typname AS n, string_agg(e.enumlabel, ',' ORDER BY e.enumsortorder) AS v
@@ -31,11 +31,14 @@ async function shape() {
     SELECT conrelid::regclass::text AS t, regexp_replace(pg_get_constraintdef(oid), '\s+', ' ', 'g') AS def
       FROM pg_constraint
      WHERE contype = 'f' AND conrelid::regclass::text LIKE 'prospect_%' ORDER BY 1, 2`);
-  return { cols: [...cols], idx: [...idx], enums: [...enums], fks: [...fks] };
+  const pks = await testDb.execute<{ t: string; def: string }>(sql`
+    SELECT conrelid::regclass::text AS t, pg_get_constraintdef(oid) AS def FROM pg_constraint
+     WHERE contype = 'p' AND conrelid::regclass::text LIKE 'prospect_%' ORDER BY 1`);
+  return { pks: [...pks], cols: [...cols], idx: [...idx], enums: [...enums], fks: [...fks] };
 }
 
 describe('startup migration: clubs to contact', () => {
-  it('rebuilds the three tables and five enums, twice over, identical to the Drizzle schema', async () => {
+  it('rebuilds the four tables and five enums, twice over, identical to the Drizzle schema', async () => {
     const fromDrizzle = await shape();
     expect(fromDrizzle.cols.length).toBeGreaterThan(30);
 
@@ -53,6 +56,7 @@ describe('startup migration: clubs to contact', () => {
     expect(fromMigration.idx).toEqual(fromDrizzle.idx);
     expect(fromMigration.enums).toEqual(fromDrizzle.enums);
     // Same foreign keys and delete rules (names may differ, so compare definitions)
+    expect(fromMigration.pks).toEqual(fromDrizzle.pks);
     expect(fromMigration.fks).toEqual(fromDrizzle.fks);
   });
 

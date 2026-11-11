@@ -73,7 +73,7 @@ export async function migrateSundryKinds(database: NonNullable<Database>): Promi
 }
 
 /**
- * 2026-11-11: "Clubs to contact" (admin prospect list): three tables and five
+ * 2026-11-11: "Clubs to contact" (admin prospect list): four tables and five
  * enum types. Every statement is safe to repeat and safe if two services boot
  * together: CREATE TYPE sits in a DO block that swallows the duplicate error
  * (also what a losing racer gets), tables and indexes use IF NOT EXISTS.
@@ -103,7 +103,6 @@ export async function migrateProspectClubs(database: NonNullable<Database>): Pro
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       name text NOT NULL,
       import_key text NOT NULL,
-      breed_id uuid REFERENCES breeds(id),
       club_type prospect_club_type NOT NULL DEFAULT 'breed_club',
       region text,
       country text,
@@ -126,9 +125,17 @@ export async function migrateProspectClubs(database: NonNullable<Database>): Pro
       CONSTRAINT prospect_clubs_import_key_unique UNIQUE (import_key)
     );
   `);
-  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_clubs_breed_id_idx ON prospect_clubs (breed_id);`);
   await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_clubs_organisation_id_idx ON prospect_clubs (organisation_id);`);
   await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_clubs_follow_up_on_idx ON prospect_clubs (follow_up_on);`);
+
+  await database.execute(sql`
+    CREATE TABLE IF NOT EXISTS prospect_club_breeds (
+      club_id uuid NOT NULL REFERENCES prospect_clubs(id) ON DELETE CASCADE,
+      breed_id uuid NOT NULL REFERENCES breeds(id),
+      CONSTRAINT prospect_club_breeds_club_id_breed_id_pk PRIMARY KEY (club_id, breed_id)
+    );
+  `);
+  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_club_breeds_breed_id_idx ON prospect_club_breeds (breed_id);`);
 
   await database.execute(sql`
     CREATE TABLE IF NOT EXISTS prospect_contacts (

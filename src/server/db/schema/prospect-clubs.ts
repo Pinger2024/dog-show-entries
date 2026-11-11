@@ -4,6 +4,7 @@ import {
   index,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -41,7 +42,6 @@ export const prospectClubs = pgTable(
     name: text('name').notNull(),
     /** prospectClubKey(name), set on create, never changed. */
     importKey: text('import_key').notNull().unique(),
-    breedId: uuid('breed_id').references(() => breeds.id),
     clubType: prospectClubTypeEnum('club_type').notNull().default('breed_club'),
     region: text('region'),
     country: text('country'),
@@ -68,9 +68,25 @@ export const prospectClubs = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
-    index('prospect_clubs_breed_id_idx').on(table.breedId),
     index('prospect_clubs_organisation_id_idx').on(table.organisationId),
     index('prospect_clubs_follow_up_on_idx').on(table.followUpOn),
+  ]
+);
+
+/** The breeds (or varieties) a club covers: none, one or several. */
+export const prospectClubBreeds = pgTable(
+  'prospect_club_breeds',
+  {
+    clubId: uuid('club_id')
+      .notNull()
+      .references(() => prospectClubs.id, { onDelete: 'cascade' }),
+    breedId: uuid('breed_id')
+      .notNull()
+      .references(() => breeds.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.clubId, table.breedId] }),
+    index('prospect_club_breeds_breed_id_idx').on(table.breedId),
   ]
 );
 
@@ -121,7 +137,7 @@ export const prospectContactLog = pgTable(
 );
 
 export const prospectClubsRelations = relations(prospectClubs, ({ one, many }) => ({
-  breed: one(breeds, { fields: [prospectClubs.breedId], references: [breeds.id] }),
+  breeds: many(prospectClubBreeds, { relationName: 'prospectClubBreedLinks' }),
   organisation: one(organisations, {
     fields: [prospectClubs.organisationId],
     references: [organisations.id],
@@ -151,4 +167,13 @@ export const prospectContactLogRelations = relations(prospectContactLog, ({ one 
     relationName: 'prospectContactLogContact',
   }),
   loggedBy: one(users, { fields: [prospectContactLog.loggedById], references: [users.id] }),
+}));
+
+export const prospectClubBreedsRelations = relations(prospectClubBreeds, ({ one }) => ({
+  club: one(prospectClubs, {
+    fields: [prospectClubBreeds.clubId],
+    references: [prospectClubs.id],
+    relationName: 'prospectClubBreedLinks',
+  }),
+  breed: one(breeds, { fields: [prospectClubBreeds.breedId], references: [breeds.id] }),
 }));

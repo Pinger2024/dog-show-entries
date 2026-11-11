@@ -186,6 +186,8 @@ export {
   prospectClubs,
   prospectContacts,
   prospectContactLog,
+  prospectClubBreeds,
+  prospectClubBreedsRelations,
   prospectClubsRelations,
   prospectContactsRelations,
   prospectContactLogRelations,
