@@ -62,6 +62,15 @@ describe('adminProspects: clubs and people', () => {
     await expect(caller.adminProspects.create({ name: 'Bad', website: 'javascript:alert(1)' })).rejects.toThrow();
   });
 
+  it('"The X Club" and "X Club" are one club: the friendly duplicate message', async () => {
+    const { caller } = await admin();
+    await caller.adminProspects.create({ name: 'Newfoundland Club' });
+    await expect(caller.adminProspects.create({ name: 'The Newfoundland Club' })).rejects.toMatchObject({
+      code: 'CONFLICT', message: expect.stringContaining('already on the list'),
+    });
+    await caller.adminProspects.create({ name: 'Theydon Bois Club' }); // not a leading "The "
+  });
+
   it('update changes details but never the import key', async () => {
     const { caller } = await admin();
     const club = await caller.adminProspects.create({ name: 'Old Name Club' });

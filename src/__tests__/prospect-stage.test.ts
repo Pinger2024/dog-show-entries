@@ -97,9 +97,19 @@ describe('labels and helpers', () => {
   });
   it('prospectClubKey lower-cases, strips punctuation, collapses whitespace', () => {
     expect(prospectClubKey("  The  Sheffield G.S.D. Club (Est. 1950)! ")).toBe(
-      'the sheffield gsd club est 1950',
+      'sheffield gsd club est 1950',
     );
     expect(prospectClubKey('Retriever &  Spaniel-Club')).toBe(prospectClubKey('retriever spaniel club'));
+  });
+  it('prospectClubKey ignores a LEADING "The", and only that', () => {
+    expect(prospectClubKey('The Newfoundland Club')).toBe(prospectClubKey('Newfoundland Club'));
+    expect(prospectClubKey('The  Dobermann Club')).toBe('dobermann club');
+    expect(prospectClubKey('THE Dobermann Club')).toBe('dobermann club');
+    expect(prospectClubKey('Theydon Bois Club')).toBe('theydon bois club');
+    expect(prospectClubKey('Club of the Year')).toBe('club of the year');
+    expect(prospectClubKey('Thessaly The Club')).toBe('thessaly the club');
+    expect(prospectClubKey('The')).toBe('the');
+    expect(prospectClubKey('The The Club')).toBe('the club');
   });
   it('nextKnownShow: earliest date on or after today, ignoring past and blank', () => {
     const shows = [

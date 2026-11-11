@@ -118,14 +118,17 @@ export const PROSPECT_OUTCOME_LABELS: Record<ProspectOutcome, string> = {
 };
 
 /** The import key: lower-case, punctuation stripped (a hyphen or slash
- *  separates words, so "Flat-Coated" and "Flat Coated" match), whitespace collapsed. */
+ *  separates words, so "Flat-Coated" and "Flat Coated" match), whitespace
+ *  collapsed, and a LEADING "the" dropped so "The Newfoundland Club" and
+ *  "Newfoundland Club" are one club. Only a leading word: never mid-name. */
 export function prospectClubKey(name: string): string {
   return name
     .toLowerCase()
     .replace(/[-\u2010-\u2015/]/g, ' ')
     .replace(/[^\p{L}\p{N}\s]/gu, '')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .replace(/^the (?=\S)/, '');
 }
 
 export interface ProspectShowLike {

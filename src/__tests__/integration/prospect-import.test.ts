@@ -101,7 +101,7 @@ describe('importProspectClubs', () => {
     expect(g).toMatchObject({ region: 'South Yorkshire', entrySystem: 'fossedata', notes: 'Meets monthly', doNotContact: false, organisationId: null });
     expect(g.knownShows).toEqual([{ date: '2027-04-11', type: 'championship', note: null }]);
     expect(await breedNamesOf(g.id)).toEqual([gsd.name]);
-    const [c] = await testDb.select().from(prospectClubs).where(eq(prospectClubs.importKey, 'the chihuahua club'));
+    const [c] = await testDb.select().from(prospectClubs).where(eq(prospectClubs.importKey, 'chihuahua club'));
     expect(await breedNamesOf(c.id)).toEqual(['Chihuahua (Long Coat)', 'Chihuahua (Smooth Coat)']);
     const [r] = await testDb.select().from(prospectClubs).where(eq(prospectClubs.importKey, 'regional group'));
     expect(await breedNamesOf(r.id)).toEqual([]);
