@@ -137,8 +137,8 @@ export function ProspectsList() {
           {data?.clubs.slice(0, shown).map((c) => (
             <li key={c.id}>
               <Link href={`/admin/prospects/${c.id}`} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2">
-                <Card className="transition-colors hover:bg-muted/40">
-                  <CardContent className="space-y-2 py-4">
+                <Card className="gap-0 py-0 transition-colors hover:bg-muted/40">
+                  <CardContent className="space-y-1.5 p-3 sm:p-4">
                     <div className="flex items-start justify-between gap-3">
                       <h2 className="min-w-0 text-base font-semibold leading-snug">{c.name}</h2>
                       <StageBadge stage={c.stage} />
