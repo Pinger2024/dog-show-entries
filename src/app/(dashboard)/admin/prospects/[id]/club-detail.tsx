@@ -4,7 +4,9 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, CalendarClock, ExternalLink, Loader2, Trash2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
+import { useRouter } from 'next/navigation';
 import { trpc } from '@/lib/trpc/client';
+import { londonCalendarDateStr } from '@/lib/date-utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -79,14 +81,14 @@ export function ClubDetail({ id }: { id: string }) {
           <div>
             <p className="text-base font-bold text-destructive">Do not contact this club</p>
             {club.doNotContactReason && <p className="mt-1">{club.doNotContactReason}</p>}
-            {club.doNotContactAt && <p className="mt-1 text-sm text-muted-foreground">Marked on {formatProspectDate(club.doNotContactAt.toISOString().slice(0, 10))}</p>}
+            {club.doNotContactAt && <p className="mt-1 text-sm text-muted-foreground">Marked on {formatProspectDate(londonCalendarDateStr(club.doNotContactAt))}</p>}
           </div>
         </div>
       ) : (
         <LogContactDialog clubId={club.id} people={contacts} onDone={refresh} />
       )}
 
-      <FollowUpCard clubId={club.id} followUpOn={club.followUpOn} onChange={refresh} />
+      <FollowUpCard key={club.followUpOn ?? 'none'} clubId={club.id} followUpOn={club.followUpOn} onChange={refresh} />
 
       <PeopleSection clubId={club.id} people={contacts} onChange={refresh} />
 
@@ -128,6 +130,8 @@ export function ClubDetail({ id }: { id: string }) {
       <OrganisationCard clubId={club.id} linked={organisation} onChange={refresh} />
 
       <DoNotContactCard clubId={club.id} on={club.doNotContact} reason={club.doNotContactReason} onChange={refresh} />
+
+      <DeleteClubCard clubId={club.id} clubName={club.name} people={contacts.length} entries={log.length} />
     </div>
   );
 }
@@ -234,5 +238,30 @@ function DoNotContactCard({ clubId, on, reason, onChange }: { clubId: string; on
         </DialogContent>
       </Dialog>
     </Card>
+  );
+}
+
+function DeleteClubCard({ clubId, clubName, people, entries }: { clubId: string; clubName: string; people: number; entries: number }) {
+  const router = useRouter();
+  const utils = trpc.useUtils();
+  const del = trpc.adminProspects.deleteClub.useMutation({
+    onSuccess: () => {
+      toast.success('Club deleted');
+      utils.adminProspects.list.invalidate();
+      router.push('/admin/prospects');
+    },
+    onError: (err) => toast.error('Could not delete the club', { description: err.message }),
+  });
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  return (
+    <div className="border-t pt-5">
+      <ConfirmAction
+        trigger={<Button variant="outline" className="h-11 w-full border-destructive text-destructive sm:w-auto" disabled={del.isPending}><Trash2 />Delete this club</Button>}
+        title={`Delete ${clubName}?`}
+        description={`This removes the club, its ${plural(people, 'person', 'people')} and its ${plural(entries, 'log entry', 'log entries')}. It cannot be put back.`}
+        confirmLabel="Delete club"
+        onConfirm={() => del.mutate({ id: clubId })}
+      />
+    </div>
   );
 }
