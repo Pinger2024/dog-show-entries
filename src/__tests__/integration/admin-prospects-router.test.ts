@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { prospectContactLog, prospectContacts, prospectClubs } from '@/server/db/schema';
+import { prospectContactLog, prospectContacts, prospectClubs, prospectClubBreeds, breeds } from '@/server/db/schema';
 import { PROSPECT_STAGES } from '@/lib/prospect-stage';
 import { createTestCaller } from '../helpers/context';
 import { testDb } from '../helpers/db';
@@ -35,6 +35,7 @@ describe('adminProspects: admin only', () => {
       () => c.adminProspects.deleteContact({ id }),
       () => c.adminProspects.addLogEntry({ clubId: id, direction: 'out', channel: 'phone', summary: 's' }),
       () => c.adminProspects.deleteLogEntry({ id }),
+      () => c.adminProspects.deleteClub({ id }),
       () => c.adminProspects.organisationOptions(),
     ];
     for (const who of [createTestCaller(secretary as never), createTestCaller(exhibitor as never)]) {
@@ -120,6 +121,33 @@ describe('adminProspects: clubs and people', () => {
     await expect(
       caller.adminProspects.addLogEntry({ clubId: b.id, contactId: person.id, direction: 'out', channel: 'letter', summary: 'x' }),
     ).rejects.toThrow();
+  });
+});
+
+describe('adminProspects: deleteClub', () => {
+  it('removes the club with its breeds, people and log entries, and nothing else', async () => {
+    const { caller } = await admin();
+    const breed = await makeBreed({ name: 'Keep Breed' });
+    const org = await makeOrg();
+    const gone = await caller.adminProspects.create({ name: 'Mistake Club', breedIds: [breed.id] });
+    const kept = await caller.adminProspects.create({ name: 'Other Club', breedIds: [breed.id] });
+    await caller.adminProspects.linkOrganisation({ id: gone.id, organisationId: org.id });
+    for (const club of [gone, kept]) {
+      const p = await caller.adminProspects.addContact({ clubId: club.id, name: `P of ${club.name}` });
+      await caller.adminProspects.addLogEntry({ clubId: club.id, contactId: p.id, direction: 'out', channel: 'phone', summary: 's' });
+    }
+    await caller.adminProspects.deleteClub({ id: gone.id });
+    expect(await testDb.select().from(prospectClubs).where(eq(prospectClubs.id, gone.id))).toEqual([]);
+    expect(await testDb.select().from(prospectClubBreeds).where(eq(prospectClubBreeds.clubId, gone.id))).toEqual([]);
+    expect(await testDb.select().from(prospectContacts).where(eq(prospectContacts.clubId, gone.id))).toEqual([]);
+    expect(await testDb.select().from(prospectContactLog).where(eq(prospectContactLog.clubId, gone.id))).toEqual([]);
+    // the other club, its breed link, person and entry, the breed itself and the linked organisation survive
+    expect((await caller.adminProspects.get({ id: kept.id })).breeds).toHaveLength(1);
+    expect((await caller.adminProspects.get({ id: kept.id })).contacts).toHaveLength(1);
+    expect((await caller.adminProspects.get({ id: kept.id })).log).toHaveLength(1);
+    expect(await testDb.select().from(breeds).where(eq(breeds.id, breed.id))).toHaveLength(1);
+    await expect(caller.adminProspects.get({ id: gone.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(caller.adminProspects.deleteClub({ id: gone.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
 

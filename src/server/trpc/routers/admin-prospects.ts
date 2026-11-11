@@ -292,6 +292,13 @@ export const adminProspectsRouter = createTRPCRouter({
       });
     }),
 
+  // People, log entries and breed links go with the club (database cascades).
+  deleteClub: adminProcedure.input(z.object({ id: uuid })).mutation(async ({ ctx, input }) => {
+    const deleted = await ctx.db.delete(prospectClubs).where(eq(prospectClubs.id, input.id)).returning({ id: prospectClubs.id });
+    if (!deleted.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'That club is not on the list' });
+    return { ok: true };
+  }),
+
   setFollowUp: adminProcedure
     .input(z.object({ id: uuid, followUpOn: isoDateSchema.nullable() }))
     .mutation(async ({ ctx, input }) => {
