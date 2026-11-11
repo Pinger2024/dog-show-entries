@@ -59,6 +59,33 @@ describe('parseProspectFile', () => {
   });
 });
 
+describe('web addresses in the file', () => {
+  it('a website, Facebook or source address that is not http(s) rejects the whole file', async () => {
+    for (const field of ['website', 'facebookUrl', 'sourceUrl']) {
+      for (const bad of ['javascript:alert(1)', 'data:text/html,hi', 'ftp://x.org', 'not a url at all']) {
+        expect(() => file(row({ [field]: bad }))).toThrow();
+      }
+    }
+    expect(() => file(row(), row({ name: 'Second', website: 'javascript:alert(1)' }))).toThrow();
+  });
+  it('a bare domain is stored exactly as the router would store it', async () => {
+    await importProspectClubs(testDb, file(row({ website: 'club.org.uk', facebookUrl: 'facebook.com/x', sourceUrl: ' club.org.uk/shows ' })));
+    const [imported] = await testDb.select().from(prospectClubs);
+    expect(imported.website).toBe('https://club.org.uk/');
+    expect(imported.facebookUrl).toBe('https://facebook.com/x');
+    expect(imported.sourceUrl).toBe('https://club.org.uk/shows');
+    const admin = await makeUser({ role: 'admin' });
+    const viaRouter = await createTestCaller(admin as never).adminProspects.create({ name: 'Router Club', website: 'club.org.uk' });
+    expect(viaRouter.website).toBe(imported.website);
+  });
+  it('null stays null, and the keys must still be present', () => {
+    expect(file(row({ website: null })).clubs[0].website).toBeNull();
+    const { website: _w, ...noWebsite } = row();
+    void _w;
+    expect(() => file(noWebsite)).toThrow();
+  });
+});
+
 describe('importProspectClubs', () => {
   it('inserts clubs, links every named breed, and reports unknown breeds', async () => {
     const gsd = await makeBreed({ name: 'German Shepherd Dog' });
@@ -141,11 +168,11 @@ describe('importProspectClubs', () => {
     const after = (await testDb.select().from(prospectClubs).where(eq(prospectClubs.id, club.id)))[0];
     // filled: every empty field
     expect(after).toMatchObject({
-      region: 'Yorkshire', country: 'England', website: 'https://new.example', entrySystem: 'higham_press',
+      region: 'Yorkshire', country: 'England', website: 'https://new.example/', entrySystem: 'higham_press',
       entrySystemNote: 'note', isLimitedCompany: true, sourceCheckedOn: '2026-11-11',
     });
     // not overwritten: filled fields, name, notes, type, flags, follow-up, link
-    expect(after.sourceUrl).toBe('https://old.example');
+    expect(after.sourceUrl).toBe('https://old.example/');
     expect(after.name).toBe('Hand Edited Name');
     expect(after.notes).toBe('My own note');
     expect(after.clubType).toBe(hand.clubType);

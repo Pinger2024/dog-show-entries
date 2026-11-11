@@ -9,6 +9,7 @@ import {
   isoDateSchema,
   knownShowSchema,
   normaliseKnownShows,
+  webAddressSchema,
 } from '@/lib/prospect-options';
 
 /**
@@ -30,6 +31,12 @@ import {
  */
 
 const nullableText = z.string().trim().min(1).nullable();
+// The same rule as the admin router (webAddressSchema): http(s) only, a bare
+// domain gets https://. These values are rendered as links.
+const nullableWebAddress = z
+  .string()
+  .nullable()
+  .pipe(webAddressSchema as unknown as z.ZodType<string | null, string | null>);
 
 const clubRowSchema = z
   .object({
@@ -38,13 +45,13 @@ const clubRowSchema = z
     clubType: z.enum(PROSPECT_CLUB_TYPES),
     region: nullableText,
     country: nullableText,
-    website: nullableText,
-    facebookUrl: nullableText,
+    website: nullableWebAddress,
+    facebookUrl: nullableWebAddress,
     entrySystem: z.enum(PROSPECT_ENTRY_SYSTEMS),
     entrySystemNote: nullableText,
     isLimitedCompany: z.boolean().nullable(),
     shows: z.array(knownShowSchema),
-    sourceUrl: z.string().trim().min(1),
+    sourceUrl: nullableWebAddress.refine((v) => v !== null, 'sourceUrl is required'),
     sourceCheckedOn: isoDateSchema.nullable(),
     notes: nullableText,
   })
