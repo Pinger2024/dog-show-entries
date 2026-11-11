@@ -63,8 +63,8 @@ export const knownShowSchema = z.object({
 export type KnownShowInput = z.infer<typeof knownShowSchema>;
 
 /** One entry per date, earliest first. The first entry given for a date wins. */
-export function normaliseKnownShows(shows: ReadonlyArray<KnownShowInput>): KnownShowInput[] {
-  const byDate = new Map<string, KnownShowInput>();
+export function normaliseKnownShows<T extends { date: string }>(shows: ReadonlyArray<T>): T[] {
+  const byDate = new Map<string, T>();
   for (const s of shows) if (!byDate.has(s.date)) byDate.set(s.date, s);
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -83,6 +83,7 @@ export const webAddressSchema = z
   .max(500)
   .nullish()
   .transform((v, ctx) => {
+    if (v === undefined) return undefined; // not supplied: an update leaves the field alone
     if (!v) return null;
     const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`;
     try {

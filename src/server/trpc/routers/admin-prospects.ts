@@ -41,7 +41,9 @@ import type { Database } from '@/server/db';
 
 const uuid = z.string().uuid();
 const text = (max = 2000) => z.string().trim().max(max);
-const optionalText = (max = 2000) => text(max).nullish().transform(blankToNull);
+// undefined stays undefined (an update leaves that field alone); null or blank clears it.
+const optionalText = (max = 2000) =>
+  text(max).nullish().transform((v) => (v === undefined ? undefined : blankToNull(v)));
 
 const detailsShape = {
   name: text(200).min(1, 'A club needs a name'),

@@ -74,6 +74,11 @@ describe('adminProspects: clubs and people', () => {
     expect(updated.region).toBe('Kent');
     expect(updated.entrySystem).toBe('fossedata');
     expect(updated.isLimitedCompany).toBe(true);
+    // a later update naming one field leaves every other field alone
+    const again = await caller.adminProspects.update({ id: club.id, country: 'Wales' });
+    expect(again).toMatchObject({ name: 'New Name Club', region: 'Kent', entrySystem: 'fossedata', notes: 'Rang once', isLimitedCompany: true, sourceCheckedOn: '2026-11-11', country: 'Wales' });
+    // null or blank clears
+    expect((await caller.adminProspects.update({ id: club.id, notes: '  ', isLimitedCompany: null })).notes).toBeNull();
   });
 
   it('adds, edits and deletes a person; deleting keeps their log entries', async () => {
