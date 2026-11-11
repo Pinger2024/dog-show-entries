@@ -43,8 +43,10 @@ export function BreedPicker({
       onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
     } else {
       onChange(value[0] === id ? [] : [id]);
-      setOpen(false);
     }
+    // Close after every pick, in both modes: the chosen breed shows as a chip
+    // and "Add another breed" opens a fresh, unfiltered list.
+    setOpen(false);
   }
 
   const list = (

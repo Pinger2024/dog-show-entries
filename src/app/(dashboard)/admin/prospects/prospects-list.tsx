@@ -153,7 +153,7 @@ export function ProspectsList() {
                     <p className="text-sm">
                       {c.lastContact
                         ? `Last contact ${formatProspectDate(c.lastContact.happenedOn)} · ${PROSPECT_CHANNEL_LABELS[c.lastContact.channel]}`
-                        : 'Not contacted yet'}
+                        : 'Nothing logged yet'}
                     </p>
                     {c.followUpOn && (
                       <p className={cn('inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm', c.followUpDue ? 'bg-se-honey-soft font-semibold text-se-honey-ink' : 'text-muted-foreground')}>

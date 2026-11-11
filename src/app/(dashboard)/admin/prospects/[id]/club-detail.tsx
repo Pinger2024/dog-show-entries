@@ -59,7 +59,6 @@ export function ClubDetail({ id }: { id: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-serif text-2xl font-bold leading-tight">{club.name}</h1>
           <StageBadge stage={stage} />
-          {organisation && <span className="rounded-full bg-se-deep px-2.5 py-1 text-xs font-semibold text-se-cream">On Remi</span>}
         </div>
         {(breeds.length > 0 || club.region) && (
           <p className="text-muted-foreground">
