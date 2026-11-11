@@ -106,9 +106,11 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
   const isAdmin = user.role === 'admin';
   const activeTabRef = useRef<HTMLAnchorElement | null>(null);
   // Keep the admin's current tab in view on the scrolling phone bar.
+  // Admin only: the exhibitor bar does not scroll, so it must not be asked to.
   useEffect(() => {
+    if (!isAdmin) return;
     activeTabRef.current?.scrollIntoView({ inline: 'center', block: 'nearest' });
-  }, [pathname]);
+  }, [pathname, isAdmin]);
 
   return (
     <div className="flex min-h-screen overflow-x-clip">
