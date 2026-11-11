@@ -8,6 +8,7 @@ import {
   isContacted,
   prospectClubKey,
   nextKnownShow,
+  latestLogEntry,
 } from '@/lib/prospect-stage';
 
 type Log = Parameters<typeof prospectStage>[1][number];
@@ -110,5 +111,20 @@ describe('labels and helpers', () => {
     expect(nextKnownShow(shows, '2026-11-12')?.date).toBe('2027-04-11');
     expect(nextKnownShow(shows, '2027-05-01')).toBeNull();
     expect(nextKnownShow([], '2026-11-11')).toBeNull();
+  });
+});
+
+describe('latestLogEntry', () => {
+  const a = entry({ happenedOn: '2026-11-01', createdAt: new Date('2026-11-01T09:00:00Z'), direction: 'out' });
+  const b = entry({ happenedOn: '2026-11-05', createdAt: new Date('2026-11-05T09:00:00Z'), direction: 'in' });
+  const c = entry({ happenedOn: '2026-11-05', createdAt: new Date('2026-11-05T12:00:00Z'), direction: 'out' });
+  it('latest by date, then by when it was logged, whatever the order given', () => {
+    expect(latestLogEntry([a, b, c])).toBe(c);
+    expect(latestLogEntry([c, b, a])).toBe(c);
+    expect(latestLogEntry([])).toBeNull();
+  });
+  it('takes an optional filter', () => {
+    expect(latestLogEntry([a, b, c], (e) => e.direction === 'in')).toBe(b);
+    expect(latestLogEntry([a], (e) => e.direction === 'in')).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ import { PROJECT_ROOT, findFiles } from './helpers/static-scan';
  *    'replied', 'on_remi'),
  *  - decides on the direction of a log entry ('in' / 'out') or compares an
  *    outcome (that is how a stage is derived), or
+ *  - compares log dates by hand ("which entry is the latest" is latestLogEntry()),
  *  - puts the do-not-contact flag and the organisation link on one line
  *    (the first two rules of the stage).
  * Tests, the Drizzle schema and the startup migration (column and enum
@@ -32,6 +33,7 @@ const RULES: Array<{ name: string; pattern: RegExp }> = [
   { name: 'a stage-only name as a literal', pattern: /['"`](not_contacted|contacted|replied|on_remi)['"`]/ },
   { name: 'a decision on the direction of a log entry', pattern: /\bdirection\s*[!=]==?\s*['"`](in|out)['"`]/ },
   { name: 'a comparison on an outcome', pattern: /\boutcome\s*[!=]==?\s*['"`](interested|not_now|not_interested)['"`]/ },
+  { name: 'a hand-rolled "latest log entry" comparison (use latestLogEntry)', pattern: /\bhappenedOn\s*(>|<|>=|<=|===|!==)\s*[a-zA-Z_.]/ },
   { name: 'the do-not-contact flag and the organisation link together', pattern: /(doNotContact.*organisationId|organisationId.*doNotContact|do_not_contact.*organisation_id|organisation_id.*do_not_contact)/ },
 ];
 

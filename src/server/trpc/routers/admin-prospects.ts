@@ -15,6 +15,7 @@ import {
 } from '@/server/db/schema';
 import {
   PROSPECT_STAGES,
+  latestLogEntry,
   nextKnownShow,
   prospectClubKey,
   prospectStage,
@@ -171,16 +172,7 @@ export const adminProspectsRouter = createTRPCRouter({
         const log = logByClub.get(club.id) ?? [];
         const stage = prospectStage(club, log);
         stageCounts[stage]++;
-        let last: (typeof log)[number] | null = null;
-        for (const l of log) {
-          if (
-            !last ||
-            l.happenedOn > last.happenedOn ||
-            (l.happenedOn === last.happenedOn && l.createdAt > last.createdAt)
-          ) {
-            last = l;
-          }
-        }
+        const last = latestLogEntry(log);
         const next = nextKnownShow(club.knownShows, today);
         return {
           id: club.id,

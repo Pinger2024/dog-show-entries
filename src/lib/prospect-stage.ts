@@ -38,6 +38,26 @@ export interface ProspectStageLogEntry {
   outcome: ProspectOutcome | null;
 }
 
+/** The latest log entry (by date, then when it was logged), optionally only
+ *  among those passing `keep`. The ONE place that comparison lives. */
+export function latestLogEntry<T extends { happenedOn: string; createdAt: Date }>(
+  log: ReadonlyArray<T>,
+  keep?: (entry: T) => boolean,
+): T | null {
+  let latest: T | null = null;
+  for (const e of log) {
+    if (keep && !keep(e)) continue;
+    if (
+      !latest ||
+      e.happenedOn > latest.happenedOn ||
+      (e.happenedOn === latest.happenedOn && e.createdAt.getTime() > latest.createdAt.getTime())
+    ) {
+      latest = e;
+    }
+  }
+  return latest;
+}
+
 /**
  * Priority, first match wins:
  *  1. do not contact
@@ -54,17 +74,7 @@ export function prospectStage(
   if (club.doNotContact) return 'do_not_contact';
   if (club.organisationId) return 'on_remi';
 
-  let latest: ProspectStageLogEntry | null = null;
-  for (const e of log) {
-    if (!e.outcome) continue;
-    if (
-      !latest ||
-      e.happenedOn > latest.happenedOn ||
-      (e.happenedOn === latest.happenedOn && e.createdAt.getTime() > latest.createdAt.getTime())
-    ) {
-      latest = e;
-    }
-  }
+  const latest = latestLogEntry(log, (e) => e.outcome != null);
   if (latest?.outcome) return latest.outcome;
 
   if (log.some((e) => e.direction === 'in')) return 'replied';
