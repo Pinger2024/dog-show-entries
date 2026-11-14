@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
+import { AlreadyAgreedAnswer, AlreadyAgreedConfirmNotice } from '@/components/judges/judge-offer-terms-view';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -437,6 +438,9 @@ export function JudgeOffersAction({ showId }: ActionPanelProps) {
               </Button>
             )}
             {summary.accepted > 0 && (
+              <AlreadyAgreedConfirmNotice judges={data?.judges ?? []} className="basis-full" />
+            )}
+            {summary.accepted > 0 && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -511,6 +515,9 @@ export function JudgeOffersAction({ showId }: ActionPanelProps) {
                         <> — accepted {formatRelativeDate(new Date(j.acceptedAt))}</>
                       )}
                     </div>
+                    {(stage === 'offer_accepted' || stage === 'confirmed') && (
+                      <AlreadyAgreedAnswer contract={j} className="mt-1.5 text-xs" />
+                    )}
                   </div>
 
                   <div className="flex gap-1 shrink-0">
