@@ -269,6 +269,26 @@ function formatDateShort(d: Date): string {
   return formatLondonShortDate(d);
 }
 
+/**
+ * Keep the "Appointments already agreed" label and answer together on one page
+ * only when the answer is short. A judge may type up to 2,000 characters,
+ * perhaps one appointment per line; an unbreakable block taller than a page is
+ * clipped by react-pdf, so a long answer must be free to flow onto the next
+ * page instead (only its first line stays with the label).
+ */
+function keepAnswerOnOnePage(answer: string): boolean {
+  return answer.length <= 600 && answer.split('\n').length <= 12;
+}
+
+function SocietyTerm({ n, text }: { n: number; text: string }) {
+  return (
+    <View style={s.termRow}>
+      <Text style={s.termNumber}>{n}.</Text>
+      <Text style={s.termText}>{text}</Text>
+    </View>
+  );
+}
+
 export function JudgeContractPdf({ data }: { data: JudgeContractPdfData }) {
   const showTypeLabel = data.show.showType
     ? displayShowTypeTitle(data.show.showType, data.show.showRuleset)
@@ -429,21 +449,41 @@ export function JudgeContractPdf({ data }: { data: JudgeContractPdfData }) {
             ))}
             {data.standardTerms.societyTerms.length > 0 && (
               <>
-                <Text style={{ fontWeight: 'bold', marginTop: 4, marginBottom: 4 }}>{SOCIETY_TERMS_HEADING}</Text>
-                {data.standardTerms.societyTerms.map((t, i) => (
-                  <View key={`soc-${i}`} style={s.termRow}>
-                    <Text style={s.termNumber}>{i + 1}.</Text>
-                    <Text style={s.termText}>{t}</Text>
+                {/* wrap={false}: the heading travels with the first term, and
+                    each term (two or three lines) stays whole — otherwise the
+                    number was left alone at the foot of a page with its text
+                    on the next. (minPresenceAhead does nothing inside a
+                    wrapper View, so the heading and term 1 share one.) */}
+                <View wrap={false}>
+                  <Text style={{ fontWeight: 'bold', marginTop: 4, marginBottom: 4 }}>{SOCIETY_TERMS_HEADING}</Text>
+                  <SocietyTerm n={1} text={data.standardTerms.societyTerms[0]!} />
+                </View>
+                {data.standardTerms.societyTerms.slice(1).map((t, i) => (
+                  <View key={`soc-${i + 2}`} wrap={false}>
+                    <SocietyTerm n={i + 2} text={t} />
                   </View>
                 ))}
               </>
             )}
-            {data.alreadyAgreed != null && (
-              <View style={[s.row, { marginTop: 6 }]}>
+            {data.alreadyAgreed != null && (keepAnswerOnOnePage(data.alreadyAgreed) ? (
+              <View style={[s.row, { marginTop: 6 }]} wrap={false}>
                 <Text style={s.rowLabel}>{ALREADY_AGREED_LABEL}</Text>
                 <Text style={s.rowValue}>{data.alreadyAgreed}</Text>
               </View>
-            )}
+            ) : (
+              // A long answer: the label sits above it (a side-by-side row
+              // that splits across pages draws its label on the LAST page),
+              // and travels with the answer's first line; the rest flows on.
+              <View style={{ marginTop: 6 }}>
+                <View wrap={false}>
+                  <Text style={{ color: '#555' }}>{ALREADY_AGREED_LABEL}</Text>
+                  <Text style={{ fontWeight: 'bold' }}>{data.alreadyAgreed.split('\n')[0]}</Text>
+                </View>
+                {data.alreadyAgreed.includes('\n') && (
+                  <Text style={{ fontWeight: 'bold' }}>{data.alreadyAgreed.slice(data.alreadyAgreed.indexOf('\n') + 1)}</Text>
+                )}
+              </View>
+            ))}
           </View>
         )}
 
