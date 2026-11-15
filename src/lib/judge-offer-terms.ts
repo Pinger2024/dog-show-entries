@@ -7,13 +7,16 @@
  *   Regional (ruleset wusv), any type      → no terms at all (null)
  *   RKC companion or primary show (not     → no terms at all (null)
  *     held under Regulation F(1))
- *   RKC championship or limited show       → the F(1).21.b invitation wording
+ *   RKC limited show                       → the F(1).21.b invitation wording
  *   RKC open show (incl. premier open)     → the F(1).21.b wording, the
- *                                            Society's three terms, and the
- *                                            "already agreed" question —
+ *     or championship show                   Society's three terms (JEP Level 2
+ *                                            or above at an open show, Level 4
+ *                                            or above at a championship show),
+ *                                            and the "already agreed" question —
  *                                            unless the appointment names no
- *                                            breed (Junior Handling only):
- *                                            then the wording alone
+ *                                            breed (Junior Handling only), or
+ *                                            the judge lives overseas: then
+ *                                            the wording alone
  *
  * RKC Show Regulations 2026, F(1).21.b: "Societies are required to include the
  * following wording in judges' invitation letters" — the two paragraphs below,
@@ -21,8 +24,14 @@
  *
  * The Society's three terms were agreed with the domain expert on 14 Nov 2026:
  * same breed only; "a minimum of level 2", not applicable to overseas judges;
- * always on, no tick box. Remi cannot check a judge's JEP level, so term 1 is
- * the judge's own declaration.
+ * always on, no tick box. On 15 Nov 2026 she extended them to championship
+ * shows at Level 4 ("for the champ show tho it should be level 4"; a judge
+ * invited to give CCs for the first time "will be level 4"), and decided that
+ * a judge marked "Lives overseas" (`judges.lives_overseas`, a fact about the
+ * judge) gets the two F(1).21.b paragraphs only on any show. Term 1 keeps its
+ * "does not apply to a judge who lives overseas" sentence as a safety net for
+ * a judge whose box was never ticked. Remi cannot check a judge's JEP level,
+ * so term 1 is the judge's own declaration.
  *
  * The terms are STORED on the contract when the offer is sent
  * (`judge_contracts.offer_terms`), so a contract only ever shows the terms its
@@ -32,7 +41,7 @@
  *
  * Pure (no db / node imports): the secretary's offer dialog imports it too.
  */
-import { isRkcF1Show, isRkcOpenShow } from './show-types';
+import { isRkcF1Show, isRkcOpenShow, isRkcChampionshipShow } from './show-types';
 
 /** Bump when the shape or the wording of the stored terms changes. */
 export const JUDGE_OFFER_TERMS_VERSION = 1;
@@ -53,6 +62,10 @@ export const ALREADY_AGREED_NONE = 'None declared';
 export const ALREADY_AGREED_YES_NO_DETAILS = 'Yes (no details given)';
 /** The prompt over the text box when the judge answers Yes. */
 export const ALREADY_AGREED_DETAILS_PROMPT = 'Please list each show and its date.';
+/** The secretary's box for a judge who lives overseas, and the line under it. */
+export const LIVES_OVERSEAS_LABEL = 'Lives overseas';
+export const LIVES_OVERSEAS_HINT =
+  "A judge who lives overseas gets the RKC's two paragraphs only, not the Society's terms.";
 
 const F121B_INVITATION_WORDING = [
   'In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.',
@@ -64,7 +77,9 @@ export interface JudgeOfferTerms {
   version: number;
   /** The F(1).21.b paragraphs. */
   invitationParagraphs: string[];
-  /** The Society's own terms as final sentences (empty unless an RKC open show). */
+  /** The Society's own terms as final sentences (empty unless an RKC open or
+   *  championship show whose appointment names a breed, for a judge who does
+   *  not live overseas). */
   societyTerms: string[];
   /** The question the judge must answer when accepting; null = not asked. */
   alreadyAgreedQuestion: string | null;
@@ -99,19 +114,51 @@ export interface JudgeOfferTermsInput {
    *  buildJudgeBreedAndClassification, the same source as the offer's breed
    *  line. Empty when the appointment names no breed (no Society terms then). */
   breedNames: readonly string[];
+  /** `judges.lives_overseas` for this judge, read when the offer is sent.
+   *  Required with no default, so every caller passes the judge's real flag. */
+  judgeLivesOverseas: boolean;
+}
+
+/**
+ * Does an offer on this show carry standard terms at all? F(1).21.b binds only
+ * shows held under Regulation F(1): a regional, companion or primary show
+ * carries none. The secretary's screens show the "Lives overseas" box only
+ * where this is true, since nowhere else does the flag change anything.
+ */
+export function showCarriesJudgeOfferTerms(
+  showType: string | null | undefined,
+  showRuleset: string | null | undefined,
+): boolean {
+  return isRkcF1Show(showType, showRuleset);
+}
+
+/**
+ * The JEP level the Society's first term asks for, by show type; null = the
+ * show carries no Society terms (a limited show; anything outside F(1)).
+ * Open (incl. premier open) → 2; championship → 4.
+ */
+export function societyTermsJepLevel(
+  showType: string | null | undefined,
+  showRuleset: string | null | undefined,
+): 2 | 4 | null {
+  if (isRkcOpenShow(showType, showRuleset)) return 2;
+  if (isRkcChampionshipShow(showType, showRuleset)) return 4;
+  return null;
 }
 
 /** What standard terms this judge's offer carries. Null = none (a regional). */
 export function judgeOfferTerms(input: JudgeOfferTermsInput): JudgeOfferTerms | null {
   // F(1).21.b binds only shows held under Regulation F(1); a regional,
   // companion or primary show carries no standard terms at all.
-  if (!isRkcF1Show(input.showType, input.showRuleset)) return null;
+  if (!showCarriesJudgeOfferTerms(input.showType, input.showRuleset)) return null;
 
   const invitationParagraphs = [...F121B_INVITATION_WORDING];
   // The Society's terms are about judging a breed: an appointment that names
   // no breed (e.g. Junior Handling only) gets the invitation wording alone.
+  // So does a judge who lives overseas, on any show.
   const breed = breedPhrase(input.breedNames);
-  if (!isRkcOpenShow(input.showType, input.showRuleset) || !breed) {
+  const jepLevel = societyTermsJepLevel(input.showType, input.showRuleset);
+  if (jepLevel == null || !breed || input.judgeLivesOverseas) {
     return {
       version: JUDGE_OFFER_TERMS_VERSION,
       invitationParagraphs,
@@ -125,7 +172,7 @@ export function judgeOfferTerms(input: JudgeOfferTermsInput): JudgeOfferTerms | 
     version: JUDGE_OFFER_TERMS_VERSION,
     invitationParagraphs,
     societyTerms: [
-      `The Judge confirms that they are at Level 2 or above of the Royal Kennel Club Judges Education Programme (JEP) for ${breed.one}. This does not apply to a judge who lives overseas.`,
+      `The Judge confirms that they are at Level ${jepLevel} or above of the Royal Kennel Club Judges Education Programme (JEP) for ${breed.one}. This does not apply to a judge who lives overseas.`,
       `From accepting this offer, the Judge will not accept any other appointment to judge ${breed.any} before the date of this show.`,
       `The Judge must tell the Society of every appointment to judge ${breed.any} that they have already agreed to. The Judge does this when accepting.`,
     ],

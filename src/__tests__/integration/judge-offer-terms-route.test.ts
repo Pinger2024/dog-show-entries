@@ -1,6 +1,6 @@
 /**
- * The judge's accept page shows the stored terms and, on an RKC open show,
- * asks "Have you already agreed to judge {breed} anywhere before the date of
+ * The judge's accept page shows the stored terms and, on an RKC open or
+ * championship show, asks "Have you already agreed to judge {breed} anywhere before the date of
  * this show?". The server is the gate: an accept without an answer (or Yes
  * with an empty box) is refused and the contract stays offer_sent.
  */
@@ -29,13 +29,17 @@ import { GET, POST } from '@/app/api/judge-contract/[token]/route';
 
 const F121B = 'In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations';
 
-async function offer(opts: { showType?: 'open' | 'championship'; showRuleset?: 'rkc' | 'wusv' } = {}) {
+async function offer(opts: {
+  showType?: 'open' | 'championship' | 'limited';
+  showRuleset?: 'rkc' | 'wusv';
+  livesOverseas?: boolean;
+} = {}) {
   const { user, org, breed } = await makeSecretaryWithOrgAndBreed();
   const show = await makeShow({
     organisationId: org.id, breedId: breed.id,
     showType: opts.showType ?? 'open', showRuleset: opts.showRuleset ?? 'rkc',
   });
-  const judge = await makeJudge({ contactEmail: 'judge@test.local' });
+  const judge = await makeJudge({ contactEmail: 'judge@test.local', livesOverseas: opts.livesOverseas ?? false });
   await makeJudgeAssignment({ showId: show.id, judgeId: judge.id, breedId: breed.id });
   const contract = await createTestCaller(user).secretary.sendJudgeOffer({
     showId: show.id, judgeId: judge.id, judgeEmail: 'judge@test.local',
@@ -64,7 +68,7 @@ describe('GET — the accept page', () => {
   it('RKC open show: shows the stored terms in order, then the question with No and Yes', async () => {
     const { token, breed } = await offer();
     const page = await (await GET(getReq(token), params(token))).text();
-    const terms = judgeOfferTerms({ showType: 'open', showRuleset: 'rkc', breedNames: [breed.name] })!;
+    const terms = judgeOfferTerms({ showType: 'open', showRuleset: 'rkc', breedNames: [breed.name], judgeLivesOverseas: false })!;
     const order = [
       ...terms.invitationParagraphs,
       ...terms.societyTerms,
@@ -90,10 +94,22 @@ describe('GET — the accept page', () => {
     expect(page).not.toContain('Level 2 or above');
   });
 
-  it('RKC championship: the invitation wording and no question', async () => {
-    const { token } = await offer({ showType: 'championship' });
+  it('RKC championship: the stored Level 4 terms, then the question', async () => {
+    const { token, breed } = await offer({ showType: 'championship' });
+    const page = await (await GET(getReq(token), params(token))).text();
+    const terms = judgeOfferTerms({ showType: 'championship', showRuleset: 'rkc', breedNames: [breed.name], judgeLivesOverseas: false })!;
+    expect(page).toContain(F121B);
+    for (const t of terms.societyTerms) expect(page).toContain(escapeHtml(t));
+    expect(page).toContain('Level 4 or above');
+    expect(page).toContain(escapeHtml(terms.alreadyAgreedQuestion!));
+    expect(page).toContain('name="alreadyAgreed"');
+  });
+
+  it('RKC limited show: the invitation wording and no question', async () => {
+    const { token } = await offer({ showType: 'limited' });
     const page = await (await GET(getReq(token), params(token))).text();
     expect(page).toContain(F121B);
+    expect(page).not.toContain('Judges Education Programme');
     expect(page).not.toContain('name="alreadyAgreed"');
   });
 
@@ -175,11 +191,27 @@ describe('POST accept — the question is the gate', () => {
     expect(secretaryEmail()!.html).not.toContain('Appointments already agreed');
   });
 
-  it('an RKC championship accepts with no question', async () => {
+  it('an RKC championship asks the question: no answer is refused, No accepts', async () => {
     const { token, contract } = await offer({ showType: 'championship' });
+    const refused = await POST(postReq(token, { action: 'accept' }), params(token));
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain('Please answer this question by choosing No or Yes.');
+    expect((await contractRow(contract.id)).stage).toBe('offer_sent');
+
+    const res = await POST(postReq(token, { action: 'accept', alreadyAgreed: 'no' }), params(token));
+    expect(res.status).toBe(200);
+    const row = await contractRow(contract.id);
+    expect(row.stage).toBe('offer_accepted');
+    expect(row.alreadyAgreedElsewhere).toBe(false);
+  });
+
+  it('an RKC limited show accepts with no question', async () => {
+    const { token, contract } = await offer({ showType: 'limited' });
     const res = await POST(postReq(token, { action: 'accept' }), params(token));
     expect(res.status).toBe(200);
-    expect((await contractRow(contract.id)).stage).toBe('offer_accepted');
+    const row = await contractRow(contract.id);
+    expect(row.stage).toBe('offer_accepted');
+    expect(row.alreadyAgreedElsewhere).toBeNull();
   });
 
   it('decline is unchanged: no answer needed', async () => {
@@ -189,6 +221,68 @@ describe('POST accept — the question is the gate', () => {
     const row = await contractRow(contract.id);
     expect(row.stage).toBe('declined');
     expect(row.alreadyAgreedElsewhere).toBeNull();
+  });
+});
+
+describe('a judge who lives overseas', () => {
+  for (const showType of ['open', 'championship'] as const) {
+    it(`${showType} show: the accept page shows the two paragraphs and no question`, async () => {
+      const { token } = await offer({ showType, livesOverseas: true });
+      const page = await (await GET(getReq(token), params(token))).text();
+      expect(page).toContain(F121B);
+      expect(page).not.toContain('Judges Education Programme');
+      expect(page).not.toContain("The Society&#39;s terms");
+      expect(page).not.toContain("The Society's terms");
+      expect(page).not.toContain('name="alreadyAgreed"');
+      expect(page).toContain('Accept Appointment');
+    });
+
+    it(`${showType} show: accepts with no answer`, async () => {
+      const { token, contract } = await offer({ showType, livesOverseas: true });
+      const res = await POST(postReq(token, { action: 'accept' }), params(token));
+      expect(res.status).toBe(200);
+      const row = await contractRow(contract.id);
+      expect(row.stage).toBe('offer_accepted');
+      expect(row.alreadyAgreedElsewhere).toBeNull();
+      expect(secretaryEmail()!.html).not.toContain('Appointments already agreed');
+    });
+  }
+});
+
+describe('a missing answer always reaches the server, which says what is wrong', () => {
+  // Mandy, 15 Nov 2026, on the demo: "it wont let me hit accept". The No radio
+  // carried `required` but the radios are visually hidden, so the browser's own
+  // check blocked Accept with a tiny bubble (on some phones, nothing at all) and
+  // no POST was ever sent. `novalidate` lets the server's clear message show;
+  // the #already-agreed fragment lands the reloaded page on the question.
+  const acceptForm = (page: string) => page.match(/<form class="accept-form"[^>]*>/)?.[0] ?? '';
+
+  it('GET: the accept form has novalidate and lands back on the question', async () => {
+    const { token } = await offer();
+    const page = await (await GET(getReq(token), params(token))).text();
+    const form = acceptForm(page);
+    expect(form).not.toBe('');
+    expect(form).toMatch(/\snovalidate[\s>]/);
+    expect(form).toContain(`action="/api/judge-contract/${token}#already-agreed"`);
+    expect(page).toMatch(/<fieldset[^>]*\sid="already-agreed"/);
+  });
+
+  it('POST with no answer: 400, the red message, and the form still lands on the question', async () => {
+    const { token } = await offer();
+    const res = await POST(postReq(token, { action: 'accept' }), params(token));
+    expect(res.status).toBe(400);
+    const page = await res.text();
+    expect(page).toContain('<p class="error" id="already-agreed-error" role="alert">Please answer this question by choosing No or Yes.</p>');
+    const form = acceptForm(page);
+    expect(form).toMatch(/\snovalidate[\s>]/);
+    expect(form).toContain(`action="/api/judge-contract/${token}#already-agreed"`);
+    expect(page).toMatch(/<fieldset[^>]*\sid="already-agreed"/);
+  });
+
+  it('the page runs no script (it must work without JavaScript)', async () => {
+    const { token } = await offer();
+    const page = await (await GET(getReq(token), params(token))).text();
+    expect(page).not.toMatch(/<script/i);
   });
 });
 
