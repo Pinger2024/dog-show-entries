@@ -40,6 +40,7 @@ export interface RosterRow {
   breedGroup?: { name?: string | null; sortOrder?: number | null } | null;
   /** Only a `custom` role is named by its judge_roles row. */
   judgeRole?: { name: string; shortLabel?: string | null; sortOrder?: number | null } | null;
+  ring?: { number?: number | null } | null;
   subjectToRkcApproval?: boolean | null;
 }
 
@@ -63,6 +64,7 @@ export interface RosterLine {
   groupSortOrder: number | null;
   /** A custom role's own name, short label and sort order. */
   customRole: { name: string; shortLabel: string | null; sortOrder: number | null } | null;
+  ringNumber: number | null;
   subjectToRkcApproval: boolean;
 }
 
@@ -109,6 +111,7 @@ export function judgesForShow(
       customRole: row.kind === 'custom' && row.judgeRole
         ? { name: row.judgeRole.name, shortLabel: row.judgeRole.shortLabel ?? null, sortOrder: row.judgeRole.sortOrder ?? null }
         : null,
+      ringNumber: row.ring?.number ?? null,
       subjectToRkcApproval: row.subjectToRkcApproval === true,
     };
     lines.push(line);
