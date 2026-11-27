@@ -44,9 +44,9 @@ import { findOrCreatePersonByEmail, normaliseEmail } from '@/server/services/peo
 import { takeGuestCheckoutAttempt } from '@/server/services/rate-limit';
 import {
   computeOrderFees,
+  buildFeeContext,
   amountChargedPence,
   type DogEntryInput,
-  type FeeContext,
 } from '@/lib/fee-calc';
 import {
   computeRegionalOrderFees,
@@ -609,16 +609,6 @@ async function placeOrder(
     regionalMembership: input.regionalMembership,
   });
 
-  const feeCtx: FeeContext = {
-    firstEntryFeePence: show.firstEntryFee,
-    subsequentEntryFeePence: show.subsequentEntryFee,
-    nfcEntryFeePence: show.nfcEntryFee,
-    juniorHandlerFeePence: show.juniorHandlerFee,
-    multiDogThreshold: show.multiDogThreshold,
-    multiDogPackagePence: show.multiDogPackagePence,
-    discountGroup: membership.discountGroup,
-  };
-
   // Regional (SV/WUSV) shows price on a tiered per-DISTINCT-DOG scale with a
   // member column — a different model from the RKC first/subsequent-class
   // fees, so they take their own engine (Mandy 2026-07-02). Falls back to
@@ -698,16 +688,21 @@ async function placeOrder(
     // 2026-09-28). ONE owner: priorPackageStanding.
     const feeResult = usePerClassFallback
       ? null
-      : computeOrderFees(dogEntries, {
-          ...feeCtx,
-          prior: hasEntries
-            ? await priorPackageStanding(db, {
-                showId: input.showId,
-                exhibitorId: exhibitorId,
-                show,
-              })
-            : undefined,
-        });
+      : computeOrderFees(
+          dogEntries,
+          // ONE owner for the fee context: buildFeeContext (lib/fee-calc).
+          buildFeeContext({
+            show,
+            discountGroup: membership.discountGroup,
+            prior: hasEntries
+              ? await priorPackageStanding(db, {
+                  showId: input.showId,
+                  exhibitorId: exhibitorId,
+                  show,
+                })
+              : undefined,
+          }),
+        );
     if (feeResult) {
       entriesSubtotal = feeResult.total;
       perEntryBreakdown = feeResult.perEntry.map((e) => ({

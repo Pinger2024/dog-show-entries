@@ -15,6 +15,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { classSelectionFeeContext } from '@/lib/fee-calc';
 
 const SRC = join(process.cwd(), 'src');
 
@@ -65,8 +66,15 @@ describe('RKC package pricing — one owner', () => {
   }
 
   it('the class-picker running total never applies a package', () => {
+    // It prices through the owner's named no-package context, not a
+    // hand-built one with fields left out.
     const src = readFileSync(join(SRC, NO_PACKAGE), 'utf8');
-    expect(src).toMatch(/multiDogThreshold:\s*null/);
+    expect(src).toMatch(/classSelectionFeeContext\(/);
+    const ctx = classSelectionFeeContext({ firstEntryFee: 2000, subsequentEntryFee: 1000 });
+    expect(ctx.multiDogThreshold).toBeNull();
+    expect(ctx.multiDogPackagePence).toBeNull();
+    expect(ctx.discountGroup).toBeNull();
+    expect(ctx.prior).toBeNull();
   });
 
   it('the counting rule itself lives in exactly one file', () => {

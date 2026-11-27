@@ -133,6 +133,99 @@ export type OrderFeeResult = {
   perEntry: EntryFeeBreakdown[];
 };
 
+/**
+ * A show's own fee columns, exactly as every RKC pricing path reads them off
+ * the `shows` row (server) or the `shows.getById` payload (enter page).
+ * Structural — no server import — so the client builds the SAME context. Every
+ * key is required: a query that forgets to select a column fails tsc instead
+ * of quietly pricing without the package or the NFC fee.
+ */
+export type ShowFeeColumns = {
+  firstEntryFee: number | null;
+  subsequentEntryFee: number | null;
+  nfcEntryFee: number | null;
+  juniorHandlerFee: number | null;
+  multiDogThreshold: number | null;
+  multiDogPackagePence: number | null;
+};
+
+/** A show discount group's fee columns — a `show_discount_groups` row, or the
+ *  same fields from `shows.getDiscountGroups`. */
+export type DiscountGroupFeeColumns = {
+  firstEntryFeePence: number;
+  multiDogPackagePence: number | null;
+};
+
+/**
+ * What a declared discount group means to the engine. ONE owner, so the
+ * membership resolver, the entry-change re-pricer and the enter page never
+ * copy the two fields across by hand.
+ */
+export function discountGroupFees(
+  group: DiscountGroupFeeColumns | null | undefined,
+): DiscountGroupConfig | null {
+  if (!group) return null;
+  return {
+    firstEntryFeePence: group.firstEntryFeePence,
+    multiDogPackagePence: group.multiDogPackagePence,
+  };
+}
+
+/**
+ * THE FeeContext builder — ONE owner for turning a show's fee columns, the
+ * exhibitor's declared discount group and their earlier dogs into what
+ * `computeOrderFees` prices with. Every path that prices an RKC entry calls
+ * it: orders.checkout, the secretary's manual entry, entries.update (class
+ * change), the enter-page preview, and `priorPackageStanding`. Before 27 Nov
+ * 2026 each of them copied the same seven fields across by hand (National
+ * gap check, foundation 4) — the next fee rule (CC vs non-CC first fee, the
+ * late-online surcharge) would have had to be added six times.
+ *
+ * Guarded by src/__tests__/guards/fee-context-one-owner.test.ts.
+ */
+export function buildFeeContext(params: {
+  show: ShowFeeColumns;
+  /** The discount group the exhibitor declared, or null for the standard rate. */
+  discountGroup?: DiscountGroupFeeColumns | null;
+  /** The exhibitor's dogs already at this show — `priorPackageStanding`. */
+  prior?: PriorPackageStanding | null;
+}): FeeContext {
+  const { show } = params;
+  return {
+    firstEntryFeePence: show.firstEntryFee,
+    subsequentEntryFeePence: show.subsequentEntryFee,
+    nfcEntryFeePence: show.nfcEntryFee,
+    juniorHandlerFeePence: show.juniorHandlerFee,
+    multiDogThreshold: show.multiDogThreshold,
+    multiDogPackagePence: show.multiDogPackagePence,
+    discountGroup: discountGroupFees(params.discountGroup),
+    prior: params.prior ?? null,
+  };
+}
+
+/**
+ * The context for the class-picker's running total for ONE dog: the show's
+ * first/subsequent rates and nothing else. Deliberately no multi-dog package
+ * and no discount group — the exhibitor hasn't declared one yet and the
+ * package depends on the whole basket; the cart-review preview prices those
+ * (see `computeClassSelectionTotal`). Built here so "no package" is a named
+ * rule, not a set of fields someone left out.
+ */
+export function classSelectionFeeContext(
+  show: Pick<ShowFeeColumns, 'firstEntryFee' | 'subsequentEntryFee'>,
+): FeeContext {
+  return buildFeeContext({
+    show: {
+      firstEntryFee: show.firstEntryFee,
+      subsequentEntryFee: show.subsequentEntryFee,
+      nfcEntryFee: null,
+      juniorHandlerFee: null,
+      multiDogThreshold: null,
+      multiDogPackagePence: null,
+    },
+  });
+}
+
 /** The fee for a dog's second and later normal classes — the show-wide
  *  subsequent rate, falling back to the first-entry fee. Discount groups never
  *  change it (rules above). ONE owner: the engine and `priorPackageStanding`
