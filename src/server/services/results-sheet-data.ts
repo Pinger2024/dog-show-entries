@@ -92,8 +92,7 @@ export async function loadResultsSheetData(db: Database, showId: string): Promis
       judge: ja.judge ? { id: ja.judge.id, name: ja.judge.name } : null,
       breed: ja.breed ? { name: ja.breed.name } : null,
       sex: ja.sex ?? null,
-      isSpecialAwardsClassesJudge: ja.isSpecialAwardsClassesJudge ?? null,
-      judgeRoleId: ja.judgeRoleId ?? null,
+      kind: ja.kind,
     })),
   );
 

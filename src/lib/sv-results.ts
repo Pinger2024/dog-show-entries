@@ -45,6 +45,7 @@ import { comparePlacing } from './placements';
 import { formatRegNumber } from '@/components/catalogue/catalogue-utils';
 import { REGIONAL_BEST_AWARDS } from './best-awards';
 import { awardNameToType } from './top-awards';
+import { isJuniorHandlingRow, isPanelRow, isSpecialAwardsClassesRow, type JudgeAssignmentKind } from './judging/kinds';
 
 export type SvCoat = 'stock' | 'long_stock';
 
@@ -134,9 +135,9 @@ export interface SvJudgeRowInput {
   judge?: { id?: string | null; name?: string | null } | null;
   breed?: { name?: string | null } | null;
   sex?: string | null;
-  isSpecialAwardsClassesJudge?: boolean | null;
+  /** What the row is (src/lib/judging/kinds.ts). */
+  kind: JudgeAssignmentKind;
   subjectToRkcApproval?: boolean | null;
-  judgeRoleId?: string | null;
 }
 
 export interface SvResultsReportInput {
@@ -456,9 +457,9 @@ export function judgeNames(judges: SvJudgeRowInput[]): { breed: string[]; jh: st
     const id = ja.judge?.id;
     const name = ja.judge?.name;
     if (!id || !name) continue;
-    if (ja.isSpecialAwardsClassesJudge) continue;
-    if (ja.judgeRoleId) continue; // panel/group judges handled elsewhere
-    const isJh = !ja.breed?.name && !ja.sex;
+    if (isSpecialAwardsClassesRow(ja)) continue;
+    if (isPanelRow(ja)) continue; // panel/group judges handled elsewhere
+    const isJh = isJuniorHandlingRow(ja);
     if (isJh) jh.set(id, name);
     else breed.set(id, name);
   }

@@ -5,6 +5,7 @@
  * Used by admin "Populate Test Data" action in impersonation mode.
  */
 
+import { assignmentValues, type AssignmentInsertValues } from '@/lib/judging/assignment-values';
 import { db } from '@/server/db';
 import { eq, asc, sql, and, isNull, inArray } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
@@ -771,32 +772,35 @@ export async function populateShowWithTestData(opts: PopulateOptions): Promise<P
     result.ringsCreated = ringIds.length;
 
     // Assign judges to breeds and rings (batch)
-    const assignmentValues: (typeof schema.judgeAssignments.$inferInsert)[] = [];
+    // Breed judges, both sexes — built by assignmentValues, the only writer.
+    const rows: AssignmentInsertValues[] = [];
     if (show.showScope === 'single_breed') {
       for (let i = 0; i < judgeIds.length; i++) {
-        assignmentValues.push({
+        rows.push(assignmentValues({
           showId,
           judgeId: judgeIds[i],
+          kind: 'breed',
           breedId: targetBreeds[0]?.id ?? null,
           ringId: ringIds[i],
-        });
+        }));
       }
     } else {
       const breedsPerJudge = Math.ceil(targetBreeds.length / numJudges);
       for (let j = 0; j < numJudges; j++) {
         const judgeBreeds = targetBreeds.slice(j * breedsPerJudge, (j + 1) * breedsPerJudge);
         for (const breed of judgeBreeds) {
-          assignmentValues.push({
+          rows.push(assignmentValues({
             showId,
             judgeId: judgeIds[j],
+            kind: 'breed',
             breedId: breed.id,
             ringId: ringIds[j],
-          });
+          }));
         }
       }
     }
-    if (assignmentValues.length > 0) {
-      await db.insert(schema.judgeAssignments).values(assignmentValues);
+    if (rows.length > 0) {
+      await db.insert(schema.judgeAssignments).values(rows);
     }
   }
 

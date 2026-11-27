@@ -76,7 +76,7 @@ export async function generateJudgeContractPdf(
     assignments.map((a) => ({
       breed: a.breed ? { name: a.breed.name } : null,
       sex: a.sex,
-      isSpecialAwardsClassesJudge: a.isSpecialAwardsClassesJudge,
+      kind: a.kind,
     })),
     showBreedNames,
     show.name,

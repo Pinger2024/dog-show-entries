@@ -10,6 +10,7 @@ export {
   membershipStatusEnum,
   userRoleEnum,
   achievementTypeEnum,
+  judgeAssignmentKindEnum,
   classTypeEnum,
   dogTitleTypeEnum,
   orderStatusEnum,

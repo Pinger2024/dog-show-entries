@@ -1,4 +1,5 @@
 import type { ScheduleJudge } from '@/components/schedule/shared/types';
+import { isJuniorHandlingRow, isPanelRow, isSpecialAwardsClassesRow, type JudgeAssignmentKind } from '@/lib/judging/kinds';
 
 /** One judge's assignments, aggregated across all their rows for a show. */
 export interface JudgeAggregate {
@@ -12,8 +13,7 @@ export interface JudgeAggregate {
   sexes: Set<string>;
   /** Any assignment with no sex (a "both sexes" breed row sets this too). */
   hasNullSexAssignment: boolean;
-  /** Has a no-breed AND no-sex assignment — the signature of a Junior Handling
-   *  assignment (JH classes FK to neither breed nor sex). */
+  /** Holds a Junior Handling assignment (kind 'junior_handling'). */
   hasJhAssignment: boolean;
   subjectToRkcApproval: boolean;
 }
@@ -52,9 +52,9 @@ export interface JudgeAssignmentRow {
   judge?: { id?: string | null; name?: string | null; kennelClubAffix?: string | null } | null;
   breed?: { id?: string | null; name?: string | null } | null;
   sex?: string | null;
-  isSpecialAwardsClassesJudge?: boolean | null;
+  /** What the row is (src/lib/judging/kinds.ts). */
+  kind: JudgeAssignmentKind;
   subjectToRkcApproval?: boolean | null;
-  judgeRoleId?: string | null;
 }
 
 /**
@@ -75,13 +75,13 @@ export function aggregateJudgeAssignments(
   for (const ja of rows) {
     if (!ja.judge?.id || !ja.judge?.name) continue;
     const subjectToRkcApproval = ja.subjectToRkcApproval === true;
-    if (ja.isSpecialAwardsClassesJudge) {
+    if (isSpecialAwardsClassesRow(ja)) {
       specialAwardsJudges.push({ name: ja.judge.name, affix: ja.judge.kennelClubAffix ?? null, subjectToRkcApproval });
       continue;
     }
-    if (ja.judgeRoleId) continue; // panel judges handled elsewhere
+    if (isPanelRow(ja)) continue; // panel judges handled elsewhere
     const key = ja.judge.id;
-    const isJhAssignment = !ja.breed?.name && !ja.sex;
+    const isJhAssignment = isJuniorHandlingRow(ja);
     const existing = entries.get(key);
     if (existing) {
       if (ja.breed?.name) existing.breeds.add(ja.breed.name);

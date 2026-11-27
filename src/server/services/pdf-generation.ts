@@ -36,6 +36,7 @@ import {
   type CatalogueFormat,
 } from '@/server/services/catalogue-snapshot';
 import { isCatalogueFormat, UnsupportedCatalogueFormatError } from '@/server/services/catalogue-jobs';
+import { isPanelRow, isSpecialAwardsClassesRow } from '@/lib/judging/kinds';
 
 // ── Catalogue PDF ──
 
@@ -233,11 +234,11 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
   for (const ja of judgeAssignments) {
     if (!ja.judge?.id || !ja.judge?.name) continue;
     const subjectToRkcApproval = (ja as { subjectToRkcApproval?: boolean }).subjectToRkcApproval === true;
-    if (ja.isSpecialAwardsClassesJudge) {
+    if (isSpecialAwardsClassesRow(ja)) {
       specialAwardsJudges.push({ name: ja.judge.name, subjectToRkcApproval });
       continue;
     }
-    if (ja.judgeRoleId) continue;
+    if (isPanelRow(ja)) continue;
     const key = ja.judge.id;
     const existing = judgeEntries.get(key);
     if (existing) {
@@ -260,7 +261,7 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
 
   // Multi-breed panel judges (group-level + show-level). Empty for single-breed.
   const panelJudges: SchedulePanelJudge[] = judgeAssignments
-    .filter((ja) => ja.judgeRoleId && ja.judge?.name && ja.judgeRole)
+    .filter((ja) => isPanelRow(ja) && ja.judge?.name && ja.judgeRole)
     .map((ja) => {
       const subjectToRkcApproval = (ja as { subjectToRkcApproval?: boolean }).subjectToRkcApproval === true;
       const baseName = ja.judge!.kennelClubAffix

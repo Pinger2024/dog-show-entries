@@ -26,6 +26,9 @@
  * order referencing one belongs to) — this was purely an insert-order bug.
  */
 import { inferSundryKindFromName } from '@/lib/sundry-kind';
+import { assignmentValues } from '@/lib/judging/assignment-values';
+import { isJudgeAssignmentKind } from '@/lib/judging/kinds';
+import { legacyKindFor, type LegacyClassEvidence } from '@/lib/judging/legacy-kind';
 import type { Database } from '@/server/db';
 import * as schema from '@/server/db/schema';
 import type { ShowFixture } from '../../../scripts/lib/export-show-fixture-core';
@@ -124,6 +127,62 @@ async function insertAll(
   }
 }
 
+/** Fixtures exported before judge_assignments.kind existed carry no kind:
+ *  classify each row with the SAME classifier the startup backfill runs
+ *  (src/lib/judging/legacy-kind.ts) — a SPLIT becomes two rows, exactly as on
+ *  prod — and build the values through assignmentValues, the only writer. */
+function fixtureJudgeAssignmentRows(t: ShowFixture['tables']): Record<string, unknown>[] {
+  const defs = new Map((t.classDefinitions as Array<Record<string, unknown>>).map((d) => [d.id, d]));
+  const roles = new Map((t.judgeRoles as Array<Record<string, unknown>>).map((r) => [r.id, r]));
+  const classesByShow = new Map<unknown, LegacyClassEvidence[]>();
+  for (const sc of t.showClasses as Array<Record<string, unknown>>) {
+    const def = defs.get(sc.classDefinitionId) as { type?: string; name?: string } | undefined;
+    const list = classesByShow.get(sc.showId) ?? [];
+    list.push({
+      breedId: (sc.breedId as string | null) ?? null,
+      sex: (sc.sex as string | null) ?? null,
+      classDefinition: def ? { type: def.type ?? null, name: def.name ?? null } : null,
+    });
+    classesByShow.set(sc.showId, list);
+  }
+  const out: Record<string, unknown>[] = [];
+  for (const raw of t.judgeAssignments as Array<Record<string, unknown>>) {
+    const legacy = {
+      breedId: (raw.breedId as string | null) ?? null,
+      sex: (raw.sex as string | null) ?? null,
+      breedGroupId: (raw.breedGroupId as string | null) ?? null,
+      judgeRoleId: (raw.judgeRoleId as string | null) ?? null,
+      isSpecialAwardsClassesJudge: raw.isSpecialAwardsClassesJudge === true,
+    };
+    const role = roles.get(raw.judgeRoleId) as { name: string } | undefined;
+    const verdict = isJudgeAssignmentKind(raw.kind)
+      ? { verdict: 'kind' as const, kind: raw.kind }
+      : legacyKindFor(legacy, classesByShow.get(raw.showId) ?? [], role ?? null);
+    if (verdict.verdict === 'ambiguous' || verdict.verdict === 'orphan') {
+      throw new Error(`loadShowFixture: judge assignment ${String(raw.id)} cannot be classified (${verdict.reason})`);
+    }
+    const build = (kind: typeof verdict.kind) => assignmentValues({
+      showId: raw.showId as string,
+      judgeId: raw.judgeId as string,
+      kind,
+      breedId: legacy.breedId,
+      sex: legacy.sex as 'dog' | 'bitch' | null,
+      breedGroupId: legacy.breedGroupId,
+      judgeRoleId: legacy.judgeRoleId,
+      showClassId: (raw.showClassId as string | null) ?? null,
+      showDayId: (raw.showDayId as string | null) ?? null,
+      ringId: (raw.ringId as string | null) ?? null,
+      subjectToRkcApproval: raw.subjectToRkcApproval === true,
+    }, { keepLegacyColumns: true });
+    out.push({ ...raw, ...build(verdict.kind) });
+    if (verdict.verdict === 'split') {
+      const { id: _id, ...rest } = raw;
+      out.push({ ...rest, ...build(verdict.twinKind) });
+    }
+  }
+  return out;
+}
+
 export async function loadShowFixture(db: Database, rawFixture: ShowFixture): Promise<LoadedShowFixture> {
   const fixture = reviveDates(rawFixture);
   const t = fixture.tables;
@@ -144,7 +203,7 @@ export async function loadShowFixture(db: Database, rawFixture: ShowFixture): Pr
   await insertAll(db, schema.judges, 'judges', t.judges);
   await insertAll(db, schema.rings, 'rings', t.rings);
   await insertAll(db, schema.judgeRoles, 'judgeRoles', t.judgeRoles);
-  await insertAll(db, schema.judgeAssignments, 'judgeAssignments', t.judgeAssignments);
+  await insertAll(db, schema.judgeAssignments, 'judgeAssignments', fixtureJudgeAssignmentRows(t));
   // showDiscountGroups BEFORE orders — orders.discountGroupId references it
   // (see the file header for the real-fixture failure this fixes).
   await insertAll(db, schema.showDiscountGroups, 'showDiscountGroups', t.showDiscountGroups);

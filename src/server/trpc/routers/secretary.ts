@@ -17,6 +17,9 @@ import { verifyOrgAccess } from '../verify-org-access';
 import { fetchClubImage } from '@/lib/safe-image-fetch';
 import { getBaseUrl } from '@/server/lib/utils';
 import { ACHIEVEMENT_TYPES } from '@/lib/placements';
+import { JUDGE_ASSIGNMENT_KINDS } from '@/lib/judging/kinds';
+import { assignmentValuesOrBadRequest, kindForJudgeRole, kindOfUnstatedRow } from '@/server/services/judge-assignment-kind';
+import { JUDGE_ASSIGNMENT_KEY_COLUMNS } from '@/server/db/schema/judge-assignments';
 import { findClearedPedigreeFields, pedigreeClearMessage } from '@/lib/dog-pedigree';
 import { findDogRegistrationClash, dogRegistrationClashMessage } from '@/lib/dog-registration-clash';
 import { entryRequirements } from '@/lib/entry-requirements';
@@ -2762,21 +2765,26 @@ export const secretaryRouter = createTRPCRouter({
         judgeId: z.string().uuid(),
         breedGroupId: z.string().uuid().nullable().optional(),
         judgeRoleId: z.string().uuid().nullable().optional(),
-      }).refine((d) => d.breedGroupId || d.judgeRoleId, {
-        message: 'At least one of breedGroupId or judgeRoleId must be provided',
+        /** What the row is (src/lib/judging/kinds.ts). Omitted = the stock
+         *  kind of the judge_roles row picked (the panel, slice 1). */
+        kind: z.enum(JUDGE_ASSIGNMENT_KINDS).optional(),
+      }).refine((d) => d.kind || d.judgeRoleId, {
+        message: 'Say which role this judge fills',
       })
     )
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
+      const kind = input.kind ?? (await kindForJudgeRole(ctx.db, input.judgeRoleId!));
       const [assignment] = await ctx.db
         .insert(judgeAssignments)
-        .values({
+        .values(assignmentValuesOrBadRequest({
           showId: input.showId,
           judgeId: input.judgeId,
+          kind,
           breedGroupId: input.breedGroupId ?? null,
           judgeRoleId: input.judgeRoleId ?? null,
-        })
+        }))
         .returning();
       return assignment!;
     }),
@@ -2789,20 +2797,29 @@ export const secretaryRouter = createTRPCRouter({
         breedId: z.string().uuid().nullable().optional(),
         ringId: z.string().uuid().nullable().optional(),
         sex: z.enum(['dog', 'bitch']).nullable().optional(),
+        /** What the row is. Omitted (an older client; the checklist's quick
+         *  add) = read from the show's classes, as the backfill does. */
+        kind: z.enum(JUDGE_ASSIGNMENT_KINDS).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
+      const kind = input.kind ?? (await kindOfUnstatedRow(ctx.db, input.showId, {
+        breedId: input.breedId ?? null,
+        sex: input.sex ?? null,
+        isSpecialAwardsClassesJudge: false,
+      }));
       const [assignment] = await ctx.db
         .insert(judgeAssignments)
-        .values({
+        .values(assignmentValuesOrBadRequest({
           showId: input.showId,
           judgeId: input.judgeId,
+          kind,
           breedId: input.breedId ?? null,
           ringId: input.ringId ?? null,
           sex: input.sex ?? null,
-        })
+        }))
         .returning();
 
       return assignment!;
@@ -2824,9 +2841,11 @@ export const secretaryRouter = createTRPCRouter({
 
       if (input.breedIds.length === 0) return { count: 0 };
 
-      const values = input.breedIds.map((breedId) => ({
+      // One breed judge per breed named — the kind is always 'breed' here.
+      const values = input.breedIds.map((breedId) => assignmentValuesOrBadRequest({
         showId: input.showId,
         judgeId: input.judgeId,
+        kind: 'breed',
         breedId,
         ringId: input.ringId ?? null,
         sex: input.sex ?? null,
@@ -2992,8 +3011,12 @@ export const secretaryRouter = createTRPCRouter({
       assignments: z.array(z.object({
         breedId: z.string().uuid().nullable(),
         sex: z.enum(['dog', 'bitch']).nullable(),
-        /** True for the lunchtime Special Awards Classes judge — breedId/sex ignored
-         *  on the schedule and they render as "Special Awards Classes" instead. */
+        /** What the row is — the wizard sends it for every combo, which is what
+         *  keeps Junior Handling and a both-sexes breed judge (both no breed,
+         *  no sex) apart. */
+        kind: z.enum(JUDGE_ASSIGNMENT_KINDS).optional(),
+        /** LEGACY: what a browser still holding the pre-kind bundle sends for
+         *  the Special Awards Classes combo. Read only when `kind` is absent. */
         isSpecialAwardsClassesJudge: z.boolean().optional(),
       })).min(1),
       ringId: z.string().uuid().nullable().optional(),
@@ -3054,26 +3077,27 @@ export const secretaryRouter = createTRPCRouter({
         }
       }
 
-      // Create assignments (skip duplicates via onConflictDoNothing)
-      const assignmentValues = input.assignments.map((a) => ({
-        showId: input.showId,
-        judgeId: judge!.id,
-        breedId: a.breedId,
-        ringId: input.ringId ?? null,
-        sex: a.sex,
-        isSpecialAwardsClassesJudge: a.isSpecialAwardsClassesJudge ?? false,
-      }));
+      // Create assignments (skip duplicates via onConflictDoNothing on the
+      // kind key — a Junior Handling row and a breed row are different rows).
+      const values = [];
+      for (const a of input.assignments) {
+        const kind = a.kind
+          ?? (a.isSpecialAwardsClassesJudge
+            ? 'special_awards_classes' as const
+            : await kindOfUnstatedRow(ctx.db, input.showId, { breedId: a.breedId, sex: a.sex, isSpecialAwardsClassesJudge: false }));
+        values.push(assignmentValuesOrBadRequest({
+          showId: input.showId,
+          judgeId: judge!.id,
+          kind,
+          breedId: a.breedId,
+          ringId: input.ringId ?? null,
+          sex: a.sex,
+        }));
+      }
 
       const rows = await ctx.db.insert(judgeAssignments)
-        .values(assignmentValues)
-        .onConflictDoNothing({
-          target: [
-            judgeAssignments.showId,
-            judgeAssignments.judgeId,
-            judgeAssignments.breedId,
-            judgeAssignments.sex,
-          ],
-        })
+        .values(values)
+        .onConflictDoNothing({ target: JUDGE_ASSIGNMENT_KEY_COLUMNS })
         .returning();
 
       return { judge, assignmentCount: rows.length };

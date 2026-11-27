@@ -19,6 +19,7 @@
  * (Sensen Mann) — Dogs + Bitches, no breed; Lynne Harvey (Muscava) — one row
  * against the breed with no sex, one with neither.
  */
+import { assignmentValues } from '@/lib/judging/assignment-values';
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
@@ -63,7 +64,7 @@ async function winterSpectacular(opts: { withPureJhRow: boolean }) {
   await db.update(judges).set({ name: 'Sami Baggstrom', kennelClubAffix: 'Sensen Mann' }).where(eq(judges.id, bySex.judgeId));
   await db.update(judges).set({ name: 'Lynne Harvey', kennelClubAffix: 'Muscava' }).where(eq(judges.id, lynneRow.judgeId));
   if (opts.withPureJhRow) {
-    await db.insert(judgeAssignments).values({ showId, judgeId: lynneRow.judgeId, breedId: null, sex: null });
+    await db.insert(judgeAssignments).values(assignmentValues({ showId, judgeId: lynneRow.judgeId, kind: 'junior_handling' }));
   }
   const show = (await db.query.shows.findFirst({ where: eq(shows.id, showId) }))!;
   await db.update(shows).set({ scheduleData: { ...(show.scheduleData ?? {}), awardsDescription: AWARDS } }).where(eq(shows.id, showId));

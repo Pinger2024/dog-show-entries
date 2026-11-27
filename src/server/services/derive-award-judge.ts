@@ -3,6 +3,7 @@ import type { Database } from '@/server/db';
 import { shows, judgeAssignments } from '@/server/db/schema';
 import { awardFilter } from '@/lib/top-awards';
 import type { AchievementType } from '@/lib/placements';
+import { isPanelRow, isSpecialAwardsClassesRow, type JudgeAssignmentKind } from '@/lib/judging/kinds';
 
 /** Minimal show shape the derivation needs. */
 export type ShowForJudgeDerivation = {
@@ -15,9 +16,7 @@ export type JudgeAssignmentForDerivation = {
   judgeId: string;
   sex: string | null;
   breedId: string | null;
-  breedGroupId: string | null;
-  judgeRoleId: string | null;
-  isSpecialAwardsClassesJudge: boolean;
+  kind: JudgeAssignmentKind;
 };
 
 /**
@@ -59,12 +58,15 @@ export function deriveTopAwardJudgeFromAssignments(
 ): string | null {
   if (!show.breedId || show.showScope !== 'single_breed') return null;
 
+  // Read by kind, and kept to EXACTLY the old rule (no role, no group, not
+  // SAC): a Junior Handling row still counts here, so a show with a separate
+  // JH judge derives no judge for BOB. Fixing that is slice 3's
+  // judgeForAward, which replaces this file.
   const breedLevel = assignments.filter(
     (a) =>
       (a.breedId === show.breedId || a.breedId === null) &&
-      a.judgeRoleId == null &&
-      a.breedGroupId == null &&
-      !a.isSpecialAwardsClassesJudge,
+      !isPanelRow(a) &&
+      !isSpecialAwardsClassesRow(a),
   );
   if (breedLevel.length === 0) return null;
 
@@ -95,9 +97,7 @@ export async function deriveTopAwardJudge(
       judgeId: true,
       sex: true,
       breedId: true,
-      breedGroupId: true,
-      judgeRoleId: true,
-      isSpecialAwardsClassesJudge: true,
+      kind: true,
     },
   });
 
