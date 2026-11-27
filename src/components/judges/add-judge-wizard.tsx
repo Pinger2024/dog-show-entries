@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/dialog';
 import { showCarriesJudgeOfferTerms } from '@/lib/judge-offer-terms';
 import { LivesOverseasField } from '@/components/judges/judge-offer-terms-view';
+import { isBreedRow, isJuniorHandlingRow, isSpecialAwardsClassesRow, type JudgeAssignmentKind } from '@/lib/judging/kinds';
 
 // ── Types ───────────────────────────────────────────────
 
@@ -53,6 +54,10 @@ interface FoundJudge {
 }
 
 interface BreedSexCombo {
+  /** What a judge ticked here becomes (src/lib/judging/kinds.ts). Sent with
+   *  the combo: Junior Handling and a both-sexes breed judge are both "no
+   *  breed, no sex", and used to be submitted as the same row. */
+  kind: WizardKind;
   breedId: string | null;
   breedName: string | null;
   sex: string | null;
@@ -78,6 +83,13 @@ interface AddJudgeWizardProps {
 }
 
 import { sexLabel } from './utils';
+
+type WizardKind = Extract<JudgeAssignmentKind, 'breed' | 'junior_handling' | 'special_awards_classes'>;
+
+/** One key per role a combo stands for — the combo's own, and the ones an
+ *  existing assignment row covers (a both-sexes breed row covers each sex). */
+const comboKey = (kind: WizardKind, breedId: string | null, sex: string | null) =>
+  `${kind}:${breedId ?? 'all'}:${sex ?? 'both'}`;
 
 // ── Helpers ─────────────────────────────────────────────
 
@@ -176,7 +188,7 @@ export function AddJudgeWizard({
   // ── Derive show breed+sex combos for the assign step ──
   const showBreedSexCombos = useMemo(() => {
     if (!showData?.showClasses) return [];
-    const combos = new Map<string, { breedId: string | null; breedName: string | null; sex: string | null; isJuniorHandling: boolean; isSpecialAwardsClasses: boolean }>();
+    const combos = new Map<string, { kind: WizardKind; breedId: string | null; breedName: string | null; sex: string | null; isJuniorHandling: boolean; isSpecialAwardsClasses: boolean }>();
     let hasSpecialAwardsClasses = false;
     for (const sc of showData.showClasses) {
       const isJH = sc.classDefinition?.type === 'junior_handler';
@@ -184,11 +196,15 @@ export function AddJudgeWizard({
         hasSpecialAwardsClasses = true;
       }
       // Junior Handling gets its own combo, separate from breed classes
-      const prefix = isJH ? 'jh' : 'breed';
-      const key = `${prefix}:${sc.breed?.id ?? 'all'}:${sc.sex ?? 'both'}`;
+      const kind: WizardKind = isJH ? 'junior_handling' : 'breed';
+      // A Junior Handling judge names no breed, whatever breed the JH class
+      // carries (Winter Spectacular's did); the combo is one per show.
+      const breedId = isJH ? null : (sc.breed?.id ?? null);
+      const key = comboKey(kind, breedId, sc.sex);
       if (!combos.has(key)) {
         combos.set(key, {
-          breedId: sc.breed?.id ?? null,
+          kind,
+          breedId,
           breedName: isJH ? 'Junior Handling' : (sc.breed?.name ?? null),
           sex: sc.sex,
           isJuniorHandling: isJH,
@@ -203,6 +219,7 @@ export function AddJudgeWizard({
     // separate from the breed judge.
     if (hasSpecialAwardsClasses) {
       arr.push({
+        kind: 'special_awards_classes',
         breedId: null,
         breedName: 'Special Awards Classes',
         sex: null,
@@ -234,28 +251,24 @@ export function AddJudgeWizard({
     setSelectedJudge(judge);
 
     // Build a set of already-assigned breed+sex combos from existing assignments
+    // Keyed by KIND as well as breed+sex: a Junior Handling row no longer
+    // marks the both-sexes breed combo (or either sex) as taken.
     const assignedMap = new Map<string, string>(); // key -> judge name
     for (const a of existingAssignments ?? []) {
-      if ((a as { isSpecialAwardsClassesJudge?: boolean }).isSpecialAwardsClassesJudge) {
-        assignedMap.set('sac', a.judge.name);
-        continue;
-      }
-      // An assignment with sex=null covers both sexes
-      if (a.sex === null) {
-        assignedMap.set(`${a.breedId ?? 'all'}:both`, a.judge.name);
-        assignedMap.set(`${a.breedId ?? 'all'}:dog`, a.judge.name);
-        assignedMap.set(`${a.breedId ?? 'all'}:bitch`, a.judge.name);
-      } else {
-        assignedMap.set(`${a.breedId ?? 'all'}:${a.sex}`, a.judge.name);
+      if (isSpecialAwardsClassesRow(a)) {
+        assignedMap.set(comboKey('special_awards_classes', null, null), a.judge.name);
+      } else if (isJuniorHandlingRow(a)) {
+        assignedMap.set(comboKey('junior_handling', null, null), a.judge.name);
+      } else if (isBreedRow(a)) {
+        // A breed row with sex=null covers both sexes
+        const sexes = a.sex === null ? [null, 'dog', 'bitch'] : [a.sex];
+        for (const sex of sexes) assignedMap.set(comboKey('breed', a.breedId, sex), a.judge.name);
       }
     }
 
     // Build breed combos, marking already-assigned ones
     const combos: BreedSexCombo[] = showBreedSexCombos.map((c) => {
-      const key = c.isSpecialAwardsClasses
-        ? 'sac'
-        : `${c.breedId ?? 'all'}:${c.sex ?? 'both'}`;
-      const assignedTo = assignedMap.get(key);
+      const assignedTo = assignedMap.get(comboKey(c.kind, c.breedId, c.sex));
 
       // Prefill rules — Amanda's 2026-05-15 bugs forced a tightening here:
       //  • If the user clicked Add on the SAC coverage cell, ONLY the SAC
@@ -276,6 +289,7 @@ export function AddJudgeWizard({
       }
 
       return {
+        kind: c.kind,
         breedId: c.breedId,
         breedName: c.breedName,
         sex: c.sex,
@@ -370,9 +384,9 @@ export function AddJudgeWizard({
       kennelClubAffix: selectedJudge.kennelClubAffix ?? undefined,
       livesOverseas: selectedJudge.livesOverseasChanged ? selectedJudge.livesOverseas : undefined,
       assignments: selectedCombos.map((c) => ({
+        kind: c.kind,
         breedId: c.breedId,
         sex: c.sex as 'dog' | 'bitch' | null,
-        isSpecialAwardsClassesJudge: c.isSpecialAwardsClasses ?? false,
       })),
     });
   }
