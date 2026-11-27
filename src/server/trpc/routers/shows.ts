@@ -36,7 +36,9 @@ import type { RegionalFeeConfig } from '@/server/db/schema/shows';
 import { PUBLIC_SHOW_STATUSES } from '@/lib/public-show-statuses';
 import { scheduleCatalogueRefresh } from '@/server/services/catalogue-jobs';
 import { listResultsShows, showIdsWithPublishedResults } from '@/server/services/results-shows';
-import { SV_CLASS_AUTO_CREATE_COMBOS, isUnnumberedClassDef } from '@/lib/class-labels';
+import { SV_CLASS_AUTO_CREATE_COMBOS } from '@/lib/class-labels';
+import { compareClassDefinitionDefault } from '@/lib/class-order';
+import { insertClassesInOrder } from '@/server/services/class-order';
 import { newShowClassBreed } from '@/lib/show-class-breed';
 import { ccBreedIdsAtShow } from '@/server/services/show-cc-breeds';
 import type { Database } from '@/server/db';
@@ -612,37 +614,29 @@ export const showsRouter = createTRPCRouter({
 
       // Create show classes from selected class definitions (single-breed flow)
       if (classDefinitionIds && classDefinitionIds.length > 0 && !allBreedClassData) {
-        // Sort class definitions by RKC canonical order
+        // Start in class_definitions.sortOrder — the ONE default
+        // (compareClassDefinitionDefault, lib/class-order.ts).
         const classDefs = await ctx.db.query.classDefinitions.findMany({
           where: inArray(classDefinitions.id, classDefinitionIds),
           columns: { id: true, sortOrder: true, type: true, name: true },
-          orderBy: [asc(classDefinitions.sortOrder)],
         });
+        classDefs.sort(compareClassDefinitionDefault);
         const sortedIds = classDefs.map((cd) => cd.id);
         const classDefTypeMap = new Map(classDefs.map((cd) => [cd.id, cd.type]));
 
         const isSeparateSex = showData.classSexArrangement === 'separate_sex';
-        const values: { showId: string; classDefinitionId: string; entryFee: number; sortOrder: number; sex?: 'dog' | 'bitch'; classNumber: number | null; breedId: string | null; isBreedSpecific: boolean }[] = [];
+        const values: { showId: string; classDefinitionId: string; entryFee: number; sortOrder: number; sex?: 'dog' | 'bitch'; breedId: string | null; isBreedSpecific: boolean }[] = [];
         // Which breed each class is saved with — one owner (lib/show-class-breed.ts).
         // A mixed class here would otherwise be breed-less, the Junior Handling
         // shape (Mandy 8355, 19 Nov 2026).
         const breedFor = (classDefId: string, sex: 'dog' | 'bitch' | null) =>
           newShowClassBreed(show!, { sex, classDefinitionType: classDefTypeMap.get(classDefId) });
         let sortOrder = 0;
-        // Junior Handler and Special Award Classes sit OUTSIDE the RKC-numbered
-        // breed-class sequence (they render as JHA/JHB or A/B/C), so they keep
-        // classNumber:null and don't consume a number — otherwise the breed
-        // numbering shows gaps and the secretary has to click "auto number"
-        // (Mandy 2026-06-01). JH classes also take the show's junior-handler
-        // fee, not the general entry fee. Mirrors autoAssignClassNumbers so the
-        // result is correct at creation without a manual renumber pass.
-        // isUnnumberedClassDef is the single source of truth for "no
-        // classNumber" (CLAUDE.md "One owner per rule", bug-hunt #5) — this
-        // used to hand-roll its own junior_handler/Special-Award-Class test.
-        let classNumber = 0;
+        // JH classes take the show's junior-handler fee, not the general entry
+        // fee. Numbers come from the class order owner below (Junior Handler
+        // and Special Award Classes unnumbered — isUnnumberedClassDef).
         const addedJhIds = new Set<string>();
         const defInfo = new Map(classDefs.map((cd) => [cd.id, { type: cd.type, name: cd.name }]));
-        const isUnnumberedDef = (id: string) => isUnnumberedClassDef(defInfo.get(id));
         const feeForDef = (id: string) =>
           defInfo.get(id)?.type === 'junior_handler' ? (juniorHandlerFee ?? 0) : (entryFee ?? 0);
 
@@ -659,7 +653,6 @@ export const showsRouter = createTRPCRouter({
                     classDefinitionId: classDefId,
                     entryFee: feeForDef(classDefId),
                     sortOrder: sortOrder++,
-                    classNumber: null,
                     ...breedFor(classDefId, null),
                   });
                 }
@@ -670,7 +663,6 @@ export const showsRouter = createTRPCRouter({
                   entryFee: feeForDef(classDefId),
                   sortOrder: sortOrder++,
                   sex,
-                  classNumber: isUnnumberedDef(classDefId) ? null : ++classNumber,
                   ...breedFor(classDefId, sex),
                 });
               }
@@ -683,15 +675,15 @@ export const showsRouter = createTRPCRouter({
               classDefinitionId: classDefId,
               entryFee: feeForDef(classDefId),
               sortOrder: sortOrder++,
-              classNumber: isUnnumberedDef(classDefId) ? null : ++classNumber,
               ...breedFor(classDefId, null),
             });
           }
         }
 
-        if (values.length > 0) {
-          await ctx.db.insert(showClasses).values(values);
-        }
+        // THE order and its numbers, one owner (lib/class-order.ts) — the
+        // same path a later bulk add takes, so a show's numbers at creation
+        // are the numbers Auto-number would give.
+        await insertClassesInOrder(ctx.db, show!.id, values, { numbers: true });
       }
 
       // Create show classes for all-breed shows (per-breed classes)
@@ -754,13 +746,12 @@ export const showsRouter = createTRPCRouter({
           }
         }
 
-        // Insert in batches of 500 to avoid exceeding parameter limits
-        const BATCH_SIZE = 500;
-        const batches = [];
-        for (let i = 0; i < allValues.length; i += BATCH_SIZE) {
-          batches.push(ctx.db.insert(showClasses).values(allValues.slice(i, i + BATCH_SIZE)));
-        }
-        await Promise.all(batches);
+        // THE order and its numbers, one owner (lib/class-order.ts): group by
+        // group in RKC order (breed_groups.sortOrder), breeds by name, sections,
+        // numbered 1..N. This path used to insert with no class numbers at all
+        // (every class unnumbered until the secretary pressed Auto-number) and
+        // in the order the breeds were ticked.
+        await insertClassesInOrder(ctx.db, show!.id, allValues, { numbers: true });
       }
 
       // SV/WUSV ruleset auto-setup: spin up the full SV age-class structure
@@ -780,7 +771,6 @@ export const showsRouter = createTRPCRouter({
           svCoatType: 'stock' | 'long_stock' | null;
           entryFee: number;
           sortOrder: number;
-          classNumber: number;
         }> = [];
         let idx = 0;
         for (const def of svAgeDefs) {
@@ -792,14 +782,13 @@ export const showsRouter = createTRPCRouter({
               svCoatType: coat,
               entryFee: fee,
               sortOrder: idx,
-              classNumber: idx + 1,
             });
             idx++;
           }
         }
-        if (svValues.length > 0) {
-          await ctx.db.insert(showClasses).values(svValues);
-        }
+        // The SV order (age band, bitch before dog, Long before Short) through
+        // the class order owner, which keeps it via canonicalSvClassOrder.
+        await insertClassesInOrder(ctx.db, show!.id, svValues, { numbers: true });
       }
 
       return show!;

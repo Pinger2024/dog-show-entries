@@ -18,6 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { isMultiBreedShow } from '@/lib/class-order';
 import { trpc } from '@/lib/trpc';
 import type { AchievementType } from '@/lib/placements';
 import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, isPuppyOnShowDate, awardFilter, isMostPromisingClass } from '@/lib/top-awards';
@@ -544,9 +545,8 @@ function BestOfBreedSection({
   // Veteran class carries a breed id while the other 20 are breed-null, so the
   // moment Veteran gets a 1st the winner-breed count hit 2 and the old
   // `size === 1` gate flipped the UI to the hard-coded multi-breed CC screen
-  // mid-show (C1). Fall back to the winner count only when scope is absent.
-  const isSingleBreedShow =
-    showScope != null ? showScope === 'single_breed' : classWinnersByBreed.size === 1;
+  // mid-show (C1). The scope decides, through the one owner (isMultiBreedShow).
+  const isSingleBreedShow = !isMultiBreedShow({ showScope });
   if (!isWusv && isSingleBreedShow) {
     const topAwards = resolveTopAwards(showType, customAwards, showRuleset);
     if (topAwards.length === 0) return null;

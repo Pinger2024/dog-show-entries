@@ -33,7 +33,7 @@
  */
 import { specialAwardClassFee, type ClassFeeInput } from './class-labels';
 import { isCcShow } from './effective-achievement-type';
-import { showHoldsOneBreed } from './show-class-breed';
+import { isMultiBreedShow } from './class-order';
 
 /**
  * Platform handling fee the exhibitor pays on top of the club-collected
@@ -380,7 +380,7 @@ export type FeeBandShow = {
  * Which first-entry band a NORMAL class is in (Special Award Classes, JH and
  * NFC keep their own rules and never reach this):
  *  - single-breed show: every class is a class of the show's one breed,
- *    whatever its breed_id says (most rows carry none — `showHoldsOneBreed`),
+ *    whatever its breed_id says (most rows carry none — `isMultiBreedShow` is false),
  *    so never `variety`; it is `cc` when the show awards CCs for that breed
  *    (`isCcShow`: an RKC single-breed championship show), else `breed`;
  *  - group / general show: a class with a breed is `cc` when that breed has
@@ -388,7 +388,7 @@ export type FeeBandShow = {
  *    Imported Register, stakes, variety classes) is `variety`.
  */
 export function classFeeBand(cls: { breedId?: string | null }, show: FeeBandShow): FeeBand {
-  if (showHoldsOneBreed(show)) {
+  if (!isMultiBreedShow(show)) {
     return isCcShow({ showType: show.showType, showScope: show.showScope, showRuleset: show.showRuleset ?? null }) ? 'cc' : 'breed';
   }
   if (!cls.breedId) return 'variety';
@@ -412,7 +412,7 @@ export function firstEntryBandBoxes(
   show: { showType: string | null | undefined; showScope: string | null | undefined; showRuleset?: string | null },
   breeds: readonly { ccOffered: boolean }[],
 ): { cc: boolean; variety: boolean } {
-  if (show.showRuleset === 'wusv' || showHoldsOneBreed(show)) return { cc: false, variety: false };
+  if (show.showRuleset === 'wusv' || !isMultiBreedShow(show)) return { cc: false, variety: false };
   const cc = show.showType === 'championship' && (breeds.length > 1 || breeds.some((b) => !b.ccOffered));
   return { cc, variety: true };
 }

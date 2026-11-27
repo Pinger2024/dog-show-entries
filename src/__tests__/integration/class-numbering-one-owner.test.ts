@@ -72,11 +72,14 @@ describe('class numbering exemption — one owner', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('secretary.ts and shows.ts both import the owner rather than redefining it', () => {
+  it('secretary.ts and shows.ts number classes through the owner rather than redefining it', () => {
+    // Since the class order owner (27 Nov 2026) they number through
+    // applyShowClassOrder / insertClassesInOrder, whose numberShowClasses
+    // (lib/class-order.ts) calls isUnnumberedClassDef.
     for (const rel of ['server/trpc/routers/secretary.ts', 'server/trpc/routers/shows.ts']) {
       const src = readFileSync(join(SRC, rel), 'utf8');
-      expect(src).toMatch(/isUnnumberedClassDef/);
-      expect(src).toMatch(/from ['"]@\/lib\/class-labels['"]/);
+      expect(src).toMatch(/from ['"]@\/server\/services\/class-order['"]/);
     }
+    expect(readFileSync(join(SRC, 'lib/class-order.ts'), 'utf8')).toMatch(/isUnnumberedClassDef\(/);
   });
 });
