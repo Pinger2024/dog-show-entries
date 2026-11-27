@@ -2768,9 +2768,12 @@ export const secretaryRouter = createTRPCRouter({
         judgeId: z.string().uuid(),
         breedGroupId: z.string().uuid().nullable().optional(),
         judgeRoleId: z.string().uuid().nullable().optional(),
-        /** What the row is (src/lib/judging/kinds.ts). Omitted = the stock
-         *  kind of the judge_roles row picked (the panel, slice 1). */
+        /** What the row is (src/lib/judging/kinds.ts). The panel sends it
+         *  (slice 2); omitted = the stock kind of the judge_roles row picked. */
         kind: z.enum(JUDGE_ASSIGNMENT_KINDS).optional(),
+        /** "Change": the row this judge takes over. It is replaced, not
+         *  joined — the panel used to add a second holder of the role. */
+        replaceAssignmentId: z.string().uuid().optional(),
       }).refine((d) => d.kind || d.judgeRoleId, {
         message: 'Say which role this judge fills',
       })
@@ -2779,17 +2782,27 @@ export const secretaryRouter = createTRPCRouter({
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
       const kind = input.kind ?? (await kindForJudgeRole(ctx.db, input.judgeRoleId!));
-      const [assignment] = await ctx.db
-        .insert(judgeAssignments)
-        .values(assignmentValuesOrBadRequest({
-          showId: input.showId,
-          judgeId: input.judgeId,
-          kind,
-          breedGroupId: input.breedGroupId ?? null,
-          judgeRoleId: input.judgeRoleId ?? null,
-        }))
-        .returning();
-      return assignment!;
+      const values = assignmentValuesOrBadRequest({
+        showId: input.showId,
+        judgeId: input.judgeId,
+        kind,
+        breedGroupId: input.breedGroupId ?? null,
+        judgeRoleId: input.judgeRoleId ?? null,
+      });
+      return ctx.db.transaction(async (tx) => {
+        if (input.replaceAssignmentId) {
+          const old = await tx.query.judgeAssignments.findFirst({
+            where: and(eq(judgeAssignments.id, input.replaceAssignmentId), eq(judgeAssignments.showId, input.showId)),
+            columns: { id: true, kind: true, breedGroupId: true },
+          });
+          if (!old || old.kind !== kind || (old.breedGroupId ?? null) !== (input.breedGroupId ?? null)) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: 'That is not the role being changed' });
+          }
+          await tx.delete(judgeAssignments).where(eq(judgeAssignments.id, old.id));
+        }
+        const [assignment] = await tx.insert(judgeAssignments).values(values).returning();
+        return assignment!;
+      });
     }),
 
   assignJudge: secretaryProcedure
