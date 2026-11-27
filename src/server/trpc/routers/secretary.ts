@@ -3021,6 +3021,9 @@ export const secretaryRouter = createTRPCRouter({
         /** LEGACY: what a browser still holding the pre-kind bundle sends for
          *  the Special Awards Classes combo. Read only when `kind` is absent. */
         isSpecialAwardsClassesJudge: z.boolean().optional(),
+        /** A `class` judge's one class (stakes, handling, AV on a multi-breed
+         *  show). The class must be on this show. */
+        showClassId: z.string().uuid().nullable().optional(),
       })).min(1),
       ringId: z.string().uuid().nullable().optional(),
     }))
@@ -3082,6 +3085,16 @@ export const secretaryRouter = createTRPCRouter({
 
       // Create assignments (skip duplicates via onConflictDoNothing on the
       // kind key — a Junior Handling row and a breed row are different rows).
+      const classIds = input.assignments.map((a) => a.showClassId).filter((id): id is string => !!id);
+      if (classIds.length > 0) {
+        const onShow = await ctx.db.query.showClasses.findMany({
+          where: and(eq(showClasses.showId, input.showId), inArray(showClasses.id, classIds)),
+          columns: { id: true },
+        });
+        if (onShow.length !== new Set(classIds).size) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'That class is not on this show' });
+        }
+      }
       const values = [];
       for (const a of input.assignments) {
         const kind = a.kind
@@ -3095,6 +3108,7 @@ export const secretaryRouter = createTRPCRouter({
           breedId: a.breedId,
           ringId: input.ringId ?? null,
           sex: a.sex,
+          showClassId: a.showClassId ?? null,
         }));
       }
 

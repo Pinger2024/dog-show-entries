@@ -294,3 +294,84 @@ export function legacyCoverage(showScope: string | null, classes: LegacyCoverage
   });
   return coverage;
 }
+
+// ── the Add Judge wizard's boxes (src/components/judges/add-judge-wizard.tsx) ─
+
+type LegacyWizardKind = Extract<JudgeAssignmentKind, 'breed' | 'junior_handling' | 'special_awards_classes'>;
+const legacyComboKey = (kind: LegacyWizardKind, breedId: string | null, sex: string | null) =>
+  `${kind}:${breedId ?? 'all'}:${sex ?? 'both'}`;
+
+export interface LegacyWizardClass {
+  sex: string | null;
+  breed?: { id: string; name: string } | null;
+  classDefinition?: { type?: string | null; name?: string | null } | null;
+}
+
+/** showBreedSexCombos, verbatim. */
+export function legacyWizardCombos(showClasses: LegacyWizardClass[]) {
+  const combos = new Map<string, { kind: LegacyWizardKind; breedId: string | null; breedName: string | null; sex: string | null; isJuniorHandling: boolean; isSpecialAwardsClasses: boolean }>();
+  let hasSpecialAwardsClasses = false;
+  for (const sc of showClasses) {
+    const isJH = sc.classDefinition?.type === 'junior_handler';
+    if (sc.classDefinition?.name?.startsWith('Special Award Class')) {
+      hasSpecialAwardsClasses = true;
+    }
+    const kind: LegacyWizardKind = isJH ? 'junior_handling' : 'breed';
+    const breedId = isJH ? null : (sc.breed?.id ?? null);
+    const key = legacyComboKey(kind, breedId, sc.sex);
+    if (!combos.has(key)) {
+      combos.set(key, {
+        kind,
+        breedId,
+        breedName: isJH ? 'Junior Handling' : (sc.breed?.name ?? null),
+        sex: sc.sex,
+        isJuniorHandling: isJH,
+        isSpecialAwardsClasses: false,
+      });
+    }
+  }
+  const arr = Array.from(combos.values());
+  if (hasSpecialAwardsClasses) {
+    arr.push({
+      kind: 'special_awards_classes',
+      breedId: null,
+      breedName: 'Special Awards Classes',
+      sex: null,
+      isJuniorHandling: false,
+      isSpecialAwardsClasses: true,
+    });
+  }
+  return arr;
+}
+
+/** goToAssign's assignedMap + prefill, verbatim. */
+export function legacyWizardBoxes(
+  showClasses: LegacyWizardClass[],
+  existingAssignments: { kind: JudgeAssignmentKind; breedId: string | null; sex: string | null; judge: { name: string } }[],
+  prefill: { breedId?: string | null; sex?: string | null; specialAwards?: boolean },
+) {
+  const assignedMap = new Map<string, string>();
+  for (const a of existingAssignments) {
+    if (isSpecialAwardsClassesRow(a)) {
+      assignedMap.set(legacyComboKey('special_awards_classes', null, null), a.judge.name);
+    } else if (isJuniorHandlingRow(a)) {
+      assignedMap.set(legacyComboKey('junior_handling', null, null), a.judge.name);
+    } else if (a.kind === 'breed') {
+      const sexes = a.sex === null ? [null, 'dog', 'bitch'] : [a.sex];
+      for (const sex of sexes) assignedMap.set(legacyComboKey('breed', a.breedId, sex), a.judge.name);
+    }
+  }
+  return legacyWizardCombos(showClasses).map((c) => {
+    const assignedTo = assignedMap.get(legacyComboKey(c.kind, c.breedId, c.sex));
+    let isPrefilled = false;
+    if (prefill.specialAwards) {
+      isPrefilled = !assignedTo && c.isSpecialAwardsClasses === true;
+    } else if (!c.isJuniorHandling && !c.isSpecialAwardsClasses) {
+      isPrefilled = !assignedTo
+        && prefill.breedId !== undefined
+        && c.breedId === prefill.breedId
+        && (prefill.sex === undefined || c.sex === prefill.sex);
+    }
+    return { ...c, selected: isPrefilled, alreadyAssigned: assignedTo };
+  });
+}
