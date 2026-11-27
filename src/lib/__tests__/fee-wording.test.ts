@@ -53,4 +53,13 @@ describe('fee wording — bands', () => {
     expect(firstEntryFeePhrase(SINGLE, [group])).toBe('first entry: £20.00, £20.00 stakes only');
     expect(firstEntryFeePhrase(SINGLE, [group], group)).toBe('first entry: £17.00, £10.00 stakes only');
   });
+
+  it("a group's price is still worded when the show has no standard first-entry fee (as the schedules always did)", () => {
+    const show = { firstEntryFee: null, firstEntryFeeCc: null, firstEntryFeeVariety: null };
+    const members = { label: 'Members', firstEntryFeePence: 400, firstEntryFeeCcPence: null, firstEntryFeeVarietyPence: null };
+    expect(firstEntryFeePhrase(show, [members], members)).toBe('£4.00 first entry');
+    expect(firstEntryFeeRows(show, [members], members)).toEqual([{ label: 'Members (first entry)', pence: 400 }]);
+    expect(firstEntryFeePhrase(show, [members])).toBeNull();
+    expect(firstEntryFeeRows(show, [members])).toEqual([]);
+  });
 });

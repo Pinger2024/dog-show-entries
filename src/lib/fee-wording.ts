@@ -61,15 +61,17 @@ function bandedPrices(
  * Fee-table rows for the standard rate (`group` omitted) or for one discount
  * group. No bands: one row, "First entry" / "Members (first entry)" — the old
  * labels. Bands: one row per price, e.g. "First entry, breeds with CCs".
- * Empty when the show has no first-entry fee.
+ * Empty when the standard rate is asked for and the show has none.
  */
 export function firstEntryFeeRows(
   show: ShowBandColumns,
   groups: readonly FeeWordingGroup[],
   group?: FeeWordingGroup | null,
 ): FirstEntryFeeRow[] {
-  if (show.firstEntryFee == null) return [];
+  // A group's row prints from the group's own price even when the show has
+  // no standard first-entry fee (the schedules always did).
   const base = group ? group.firstEntryFeePence : show.firstEntryFee;
+  if (base == null) return [];
   const lead = group ? `${group.label} (first entry` : 'First entry';
   const close = group ? ')' : '';
   const banded = bandedPrices(show, groups, group);
@@ -89,15 +91,15 @@ export function firstEntryFeeRows(
  * The first-entry price as a phrase inside a sentence, for the standard rate
  * or one group. No bands: "£20 first entry" (the old wording). Bands: "first
  * entry: £31 (breeds with CCs), £19 (other breeds), £19 stakes only". Null
- * when the show has no first-entry fee.
+ * when the standard rate is asked for and the show has none.
  */
 export function firstEntryFeePhrase(
   show: ShowBandColumns,
   groups: readonly FeeWordingGroup[],
   group?: FeeWordingGroup | null,
 ): string | null {
-  if (show.firstEntryFee == null) return null;
   const base = group ? group.firstEntryFeePence : show.firstEntryFee;
+  if (base == null) return null;
   const banded = bandedPrices(show, groups, group);
   if (!banded) return `${formatCurrency(base)} first entry`;
   const { prices, showCc } = banded;
