@@ -131,6 +131,29 @@ export function entryFeesSentence(
 }
 
 /**
+ * The enter page's one-line fee hints. No bands, as before: "First class
+ * £20, each extra £10" and, beside a discount group, "£17/first class".
+ * Bands: the band sentence, and the group's band phrase.
+ */
+export function classPickerFeeHint(
+  show: ShowBandColumns & { subsequentEntryFee: number | null },
+  groups: readonly FeeWordingGroup[],
+): string | null {
+  if (show.firstEntryFee == null || show.subsequentEntryFee == null) return null;
+  if (bandedPrices(show, groups)) return entryFeesSentence(show, groups);
+  return `First class ${formatCurrency(show.firstEntryFee)}, each extra ${formatCurrency(show.subsequentEntryFee)}`;
+}
+
+export function discountGroupFeeHint(
+  show: ShowBandColumns,
+  groups: readonly FeeWordingGroup[],
+  group: FeeWordingGroup,
+): string {
+  if (!bandedPrices(show, groups, group)) return `${formatCurrency(group.firstEntryFeePence)}/first class`;
+  return firstEntryFeePhrase(show, groups, group) ?? '';
+}
+
+/**
  * The cheapest first entry anyone pays at the standard rate — the "from £X"
  * on the Enter button, the shows list and the JSON-LD offer price. No bands:
  * the first entry fee, as before. Null when the show has no first-entry fee.

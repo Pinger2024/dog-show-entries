@@ -1,3 +1,4 @@
+import { lowestFirstEntryFee } from './fee-wording';
 import { displayShowTypeTitle } from '@/lib/show-types';
 
 interface ShowForJsonLd {
@@ -12,6 +13,8 @@ interface ShowForJsonLd {
   startTime?: string | null;
   entryCloseDate?: Date | null;
   firstEntryFee?: number | null;
+  firstEntryFeeCc?: number | null;
+  firstEntryFeeVariety?: number | null;
   kcLicenceNo?: string | null;
   organisation?: {
     name: string;
@@ -124,11 +127,16 @@ export function buildShowJsonLd(
     }));
   }
 
-  // Entry fee as offer
-  if (show.firstEntryFee != null) {
+  // Entry fee as offer — the cheapest first entry (fee bands: lib/fee-wording).
+  const fromPence = lowestFirstEntryFee({
+    firstEntryFee: show.firstEntryFee ?? null,
+    firstEntryFeeCc: show.firstEntryFeeCc,
+    firstEntryFeeVariety: show.firstEntryFeeVariety,
+  });
+  if (fromPence != null) {
     const offer: Record<string, unknown> = {
       '@type': 'Offer',
-      price: (show.firstEntryFee / 100).toFixed(2),
+      price: (fromPence / 100).toFixed(2),
       priceCurrency: 'GBP',
       url: showUrl,
     };

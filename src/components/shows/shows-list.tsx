@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import { format, parseISO, differenceInDays } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/lib/date-utils';
+import { lowestFirstEntryFee } from '@/lib/fee-wording';
 import { PUBLIC_SHOW_STATUSES } from '@/lib/public-show-statuses';
 import { showTypeLabels, displayShowTypeLabel } from '@/lib/show-types';
 import { effectiveShowStatus, isShowLive, publicShowStatus } from '@/lib/show-status';
@@ -53,6 +54,8 @@ type ShowListItem = {
   venue: { name: string } | null;
   // Not selected by the `nearby` query (near-me results simply omit a fee).
   firstEntryFee?: number | null;
+  firstEntryFeeCc?: number | null;
+  firstEntryFeeVariety?: number | null;
 };
 
 const statusLabels: Record<string, string> = {
@@ -985,9 +988,9 @@ function ShowCard({
               </span>
             )}
 
-            {show.firstEntryFee != null && show.firstEntryFee > 0 && (
+            {(lowestFirstEntryFee({ firstEntryFee: show.firstEntryFee ?? null, firstEntryFeeCc: show.firstEntryFeeCc, firstEntryFeeVariety: show.firstEntryFeeVariety }) ?? 0) > 0 && (
               <span className="ml-auto shrink-0 whitespace-nowrap text-[12.5px] text-se-ink2">
-                from <b className="text-[15px] font-bold tracking-[-0.015em] text-se-fresh-deep">{formatCurrency(show.firstEntryFee)}</b>
+                from <b className="text-[15px] font-bold tracking-[-0.015em] text-se-fresh-deep">{formatCurrency(lowestFirstEntryFee({ firstEntryFee: show.firstEntryFee ?? null, firstEntryFeeCc: show.firstEntryFeeCc, firstEntryFeeVariety: show.firstEntryFeeVariety })!)}</b>
               </span>
             )}
           </div>

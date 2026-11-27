@@ -47,6 +47,7 @@ import { svCoatDisplayName } from '@/lib/class-labels';
 import { trpc } from '@/lib/trpc/client';
 import { formatDogName } from '@/lib/utils';
 import { readReferralSource } from '@/lib/referral-source';
+import { classPickerFeeHint, discountGroupFeeHint } from '@/lib/fee-wording';
 import { computeOrderFees, buildFeeContext, classPricingInputs, calculatePlatformFee, amountChargedPence, type DogEntryInput, type FeeBandShow } from '@/lib/fee-calc';
 import {
   computeRegionalOrderFees,
@@ -1976,11 +1977,12 @@ export default function EnterShowPage() {
                   per-dog-per-class fee, no first/subsequent tier). */}
               {cart.activeEntry?.entryType === 'standard' &&
                 show?.showRuleset !== 'wusv' &&
-                show?.firstEntryFee != null &&
-                show?.subsequentEntryFee != null && (
-                  <div className="mt-3 flex items-center justify-center gap-2 text-[12.5px] text-se-ink3">
-                    <Info className="size-3.5" />
-                    First class {formatCurrency(show.firstEntryFee)}, each extra {formatCurrency(show.subsequentEntryFee)}
+                show != null &&
+                classPickerFeeHint(show, discountGroups ?? []) != null && (
+                  <div className="mt-3 flex items-center justify-center gap-2 text-center text-[12.5px] text-se-ink3">
+                    <Info className="size-3.5 shrink-0" />
+                    {/* ONE owner for fee wording (fee bands): lib/fee-wording. */}
+                    {classPickerFeeHint(show, discountGroups ?? [])}
                   </div>
                 )}
 
@@ -2308,7 +2310,7 @@ export default function EnterShowPage() {
                     <span className="text-sm">
                       <span className="font-medium text-se-ink">I am a {asRole(g.label)}</span>
                       <span className="ml-2 text-xs text-se-ink3">
-                        {formatCurrency(g.firstEntryFeePence)}/first class
+                        {show && discountGroupFeeHint(show, discountGroups, g)}
                       </span>
                     </span>
                   </label>
