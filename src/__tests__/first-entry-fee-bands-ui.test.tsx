@@ -88,6 +88,14 @@ describe('FirstEntryFeeBands', () => {
   });
 });
 
+describe('the discount-group dialog', () => {
+  it('mounts afresh on every opening, so Edit starts from that group and never saves a stale blank over a band price', () => {
+    const src = read('app/(secretary)/secretary/shows/[id]/_components/discounts-section.tsx');
+    expect(src).toMatch(/<DiscountGroupDialog\s+key=\{dialogSeq\}/);
+    expect(src).not.toMatch(/setEditingGroup\([^)]*\);\s*setGroupDialogOpen\(true\)/);
+  });
+});
+
 describe('bandBlankHelp — what leaving a box blank charges', () => {
   it('show box', () => {
     expect(bandBlankHelp('cc', { firstEntryFee: 1900 })).toBe('Leave blank to charge the normal first entry fee (£19.00)');

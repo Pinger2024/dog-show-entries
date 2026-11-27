@@ -15,8 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import type { ShowBandColumns } from '@/lib/fee-calc';
-import { bandBlankHelp } from '@/lib/fee-wording';
+import { showHasFeeBands, type ShowBandColumns } from '@/lib/fee-calc';
+import { bandBlankHelp, firstEntryFeePhrase } from '@/lib/fee-wording';
 import {
   FirstEntryFeeBands,
   penceToPoundsInput,
@@ -59,6 +59,16 @@ export function DiscountsSection({ showId, multiDog, onMultiDogChange, bandBoxes
   const [expanded, setExpanded] = useState(false);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<DiscountGroup | null>(null);
+  // Each opening mounts the dialog afresh, so its boxes start from the group
+  // being edited (its useState seeds ran once, at first mount, before — so
+  // Edit opened on the previous group's values, and saving would have
+  // cleared a saved band price).
+  const [dialogSeq, setDialogSeq] = useState(0);
+  function openGroupDialog(group: DiscountGroup | null) {
+    setEditingGroup(group);
+    setDialogSeq((n) => n + 1);
+    setGroupDialogOpen(true);
+  }
 
   const { data: groups, isLoading } = trpc.secretary.listDiscountGroups.useQuery({ showId });
 
@@ -122,13 +132,9 @@ export function DiscountsSection({ showId, multiDog, onMultiDogChange, bandBoxes
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{g.label}</p>
                       <p className="text-xs text-muted-foreground">
-                        First-entry £{(g.firstEntryFeePence / 100).toFixed(2)}
-                        {g.firstEntryFeeCcPence != null && (
-                          <span> · CC breeds £{(g.firstEntryFeeCcPence / 100).toFixed(2)}</span>
-                        )}
-                        {g.firstEntryFeeVarietyPence != null && (
-                          <span> · Stakes only £{(g.firstEntryFeeVarietyPence / 100).toFixed(2)}</span>
-                        )}
+                        {bandShow && showHasFeeBands(bandShow, groups)
+                          ? capitalise(firstEntryFeePhrase(bandShow, groups, g) ?? '')
+                          : <>First-entry £{(g.firstEntryFeePence / 100).toFixed(2)}</>}
                         {g.multiDogPackagePence != null && (
                           <span> · Multi-dog package £{(g.multiDogPackagePence / 100).toFixed(2)}</span>
                         )}
@@ -140,10 +146,7 @@ export function DiscountsSection({ showId, multiDog, onMultiDogChange, bandBoxes
                         variant="ghost"
                         size="icon"
                         className="size-8"
-                        onClick={() => {
-                          setEditingGroup(g);
-                          setGroupDialogOpen(true);
-                        }}
+                        onClick={() => openGroupDialog(g)}
                       >
                         <Pencil className="size-3.5" />
                       </Button>
@@ -172,10 +175,7 @@ export function DiscountsSection({ showId, multiDog, onMultiDogChange, bandBoxes
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => {
-                setEditingGroup(null);
-                setGroupDialogOpen(true);
-              }}
+              onClick={() => openGroupDialog(null)}
               className="min-h-[2.75rem] w-full"
             >
               <Plus className="size-4" />
@@ -248,10 +248,7 @@ export function DiscountsSection({ showId, multiDog, onMultiDogChange, bandBoxes
                                 <button
                                   type="button"
                                   className="text-primary hover:underline"
-                                  onClick={() => {
-                                    setEditingGroup(g);
-                                    setGroupDialogOpen(true);
-                                  }}
+                                  onClick={() => openGroupDialog(g)}
                                 >
                                   Set group price
                                 </button>
@@ -292,6 +289,7 @@ export function DiscountsSection({ showId, multiDog, onMultiDogChange, bandBoxes
       )}
 
       <DiscountGroupDialog
+        key={dialogSeq}
         showId={showId}
         open={groupDialogOpen}
         onOpenChange={setGroupDialogOpen}
@@ -494,4 +492,8 @@ function DiscountGroupDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

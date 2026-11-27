@@ -9,7 +9,7 @@
  * show's fee settings, the setup wizard and the discount-group dialog, so
  * the three can never word or show it differently.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -64,7 +64,13 @@ export function FirstEntryFeeBands({
   // A box with a price already saved is always shown, so it can be cleared.
   const showCc = boxes.cc || cc.trim() !== '';
   const showVariety = boxes.variety || variety.trim() !== '';
-  const [open, setOpen] = useState(cc.trim() !== '' || variety.trim() !== '');
+  const hasPrice = cc.trim() !== '' || variety.trim() !== '';
+  const [open, setOpen] = useState(hasPrice);
+  // A saved price that arrives after mount (a dialog re-seeding its boxes
+  // when it opens) opens the boxes too, so it is never hidden.
+  useEffect(() => {
+    if (hasPrice) setOpen(true);
+  }, [hasPrice]);
   if (!showCc && !showVariety) return null;
 
   const question = showCc
