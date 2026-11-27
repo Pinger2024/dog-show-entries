@@ -1,5 +1,6 @@
 import { pgEnum } from 'drizzle-orm/pg-core';
 import { ACHIEVEMENT_TYPES } from '@/lib/placements';
+import { JUDGE_ASSIGNMENT_KINDS } from '@/lib/judging/kinds';
 
 export const showTypeEnum = pgEnum('show_type', [
   'companion',
@@ -372,3 +373,7 @@ export const svGradeEnum = pgEnum('sv_grade', [
   'p',
   'wv',
 ]);
+
+// What a judge-assignment row is (judge-assignment redesign, 27 Nov 2026).
+// JUDGE_ASSIGNMENT_KINDS is the canonical list — see src/lib/judging/kinds.ts.
+export const judgeAssignmentKindEnum = pgEnum('judge_assignment_kind', JUDGE_ASSIGNMENT_KINDS);
