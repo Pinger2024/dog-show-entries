@@ -1,7 +1,7 @@
 /**
  * The multi-dog package can never cost more than the dogs' own first fees —
- * through orders.checkout, the money path, and the secretary's Add Entry
- * preview, on a Toydog-shaped group Championship show.
+ * through orders.checkout, the money path, on a Toydog-shaped group
+ * Championship show. (The engine cases are in lib/__tests__/fee-calc.test.ts.)
  *
  * UK Toydog Society Ch 2026: first class £31 for a CC breed, £19 for a non-CC
  * breed (Australian Silky Terrier, Russian Toy), "five or more dogs for a

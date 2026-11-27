@@ -256,11 +256,14 @@ async function buildMultiBreedShow(opts: {
  *
  * NOT REPRESENTABLE YET (schema as of this slice):
  *  - The schedule's AVNSC heading has three classes per group (PD/B, PGD/B,
- *    OD/B); `class_definitions.name` is unique, so there is one AVNSC class
- *    per group here, not three.
+ *    OD/B). In Remi "Any Variety Not Separately Classified" is itself the
+ *    class definition, so a show class cannot be both AVNSC and Puppy /
+ *    Post Graduate / Open — there is nowhere to say "AVNSC Puppy". One AVNSC
+ *    class per group here, not three.
  *  - The AV stakes are "AV Puppy / Junior / Graduate / Limit / Open Dog or
- *    Bitch" — five stakes that reuse the age/achievement names; they are
- *    stored as one "Puppy Stakes" + one "Variety Class" (type 'special').
+ *    Bitch" — the same problem: a stake is a variety class AND an age /
+ *    achievement class. Stored as one "Puppy Stakes" + one "Variety Class"
+ *    (type 'special').
  *  - Adult Handling (AH 17-30 … 60+) has no class type of its own; only the
  *    junior handling classes are scheduled.
  *  - Membership fees (Single 75p, Joint £1) and the £3 pre-paid catalogue
