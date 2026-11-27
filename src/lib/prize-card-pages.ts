@@ -43,6 +43,8 @@
  * classes (Special Award, Junior Handling) get no suffix.
  */
 
+import { judgeDisplayName } from './judging/display-name';
+
 export type PrizeCardClassInput = {
   /** Confirmed entries in this class (see getPrizeCardCounts for the exact
    *  status='confirmed' AND deletedAt IS NULL filter this must be computed
@@ -81,7 +83,7 @@ export type PrizeCardPage = {
 };
 
 function formatJudgeLine(name: string, affix?: string | null): string {
-  return affix ? `Judge: ${name} (${affix})` : `Judge: ${name}`;
+  return `Judge: ${judgeDisplayName({ name, affix })}`;
 }
 
 /** No shared name+sex formatter exists elsewhere in the codebase

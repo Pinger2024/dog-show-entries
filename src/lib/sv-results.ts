@@ -45,7 +45,8 @@ import { comparePlacing } from './placements';
 import { formatRegNumber } from '@/components/catalogue/catalogue-utils';
 import { REGIONAL_BEST_AWARDS } from './best-awards';
 import { awardNameToType } from './top-awards';
-import { isJuniorHandlingRow, isPanelRow, isSpecialAwardsClassesRow, type JudgeAssignmentKind } from './judging/kinds';
+import { type JudgeAssignmentKind } from './judging/kinds';
+import { judgesForShow, reportJudgeNames } from './judging/roster';
 
 export type SvCoat = 'stock' | 'long_stock';
 
@@ -450,20 +451,11 @@ function computeSvAgeClasses(input: SvResultsReportInput): SvComputedClass[] {
     });
 }
 
+/** The results reports' judge lines — the roster's reportJudgeNames
+ *  (src/lib/judging/roster.ts): breed (and referee/class) judges, and the
+ *  Junior Handling judges, each person once. */
 export function judgeNames(judges: SvJudgeRowInput[]): { breed: string[]; jh: string[] } {
-  const breed = new Map<string, string>();
-  const jh = new Map<string, string>();
-  for (const ja of judges) {
-    const id = ja.judge?.id;
-    const name = ja.judge?.name;
-    if (!id || !name) continue;
-    if (isSpecialAwardsClassesRow(ja)) continue;
-    if (isPanelRow(ja)) continue; // panel/group judges handled elsewhere
-    const isJh = isJuniorHandlingRow(ja);
-    if (isJh) jh.set(id, name);
-    else breed.set(id, name);
-  }
-  return { breed: [...breed.values()], jh: [...jh.values()] };
+  return reportJudgeNames(judgesForShow(judges, []));
 }
 
 // ── Public builders ─────────────────────────────────────────────────

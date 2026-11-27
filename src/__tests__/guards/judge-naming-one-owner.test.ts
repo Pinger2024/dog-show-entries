@@ -38,6 +38,18 @@ describe('judge naming has one owner', () => {
     expect(builders.filter((f) => f !== OWNER && !KNOWN_COPIES_TO_REMOVE.includes(f))).toEqual([]);
   });
 
+  // Slice 2 (27 Nov 2026): the schedules, the regional schedule's JH line and
+  // the overprint each spelt "Name (Affix)" by hand; they call
+  // judgeDisplayName now.
+  it('only the owner (and the known schedule copies) spells "Name (Affix)" by hand', () => {
+    const NAME_AFFIX = /\$\{[\w.!?]*name\}\s*\(\$\{[\w.!?]*affix\}\)/;
+    const builders = findFiles('src', ['.ts', '.tsx'])
+      .filter((f) => !f.includes(`${path.sep}__tests__${path.sep}`))
+      .filter((f) => NAME_AFFIX.test(codeOnly(readFileSync(f, 'utf8'))))
+      .map((f) => path.relative(process.cwd(), f));
+    expect(builders.filter((f) => f !== OWNER && !KNOWN_COPIES_TO_REMOVE.includes(f))).toEqual([]);
+  });
+
   it('the catalogue builds its judges with the owner and renders the structured list', () => {
     const snapshot = readFileSync(path.join('src', 'server', 'services', 'catalogue-snapshot.ts'), 'utf8');
     expect(snapshot).toMatch(/toScheduleJudges\(judgesForShow\(|toScheduleJudges\(roster\)/);

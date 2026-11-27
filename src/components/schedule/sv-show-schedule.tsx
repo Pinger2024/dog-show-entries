@@ -55,6 +55,7 @@ import { formatLondonLongDate, formatLondonAbbrevDate } from '@/lib/date-utils';
 import { what3wordsAddress } from '@/lib/what3words';
 import { isCatalogueKind } from '@/lib/sundry-kind';
 import { regionalAwardsText } from '@/lib/regional-awards';
+import { judgeDisplayName } from '@/lib/judging/display-name';
 
 // ── Formatting helpers ─────────────────────────────────────────────────────
 //
@@ -1220,13 +1221,10 @@ export function SvShowSchedule({
   );
   // Awards copy is static (Amanda 2026-05-22) — see SvOverview.
 
-  // Junior Handling judge label, if one is assigned.
+  // Junior Handling judge label, if one is assigned — named by the one
+  // owner (judgeDisplayName), as every printed document names a judge.
   const jhJudge = judges.find((j) => j.role === 'Junior Handling') ?? null;
-  const jhJudgeLabel = jhJudge
-    ? jhJudge.affix
-      ? `${jhJudge.name} (${jhJudge.affix})`
-      : jhJudge.name
-    : null;
+  const jhJudgeLabel = jhJudge ? judgeDisplayName({ name: jhJudge.name, affix: jhJudge.affix }) : null;
 
   return (
     <Document title={`Schedule — ${show.name}`} author="Remi Show Manager">

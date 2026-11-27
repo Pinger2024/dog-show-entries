@@ -235,7 +235,10 @@ describe('SV/WUSV results — coat type + canonical label (2026-09-05)', () => {
     });
     void user;
     const judge = await makeJudge({ contactEmail: 'jh@test.local' });
-    await makeJudgeAssignment({ showId: show.id, judgeId: judge.id, breedId: breed.id });
+    // The Junior Handling judge — the JH class is theirs to approve (slice 2:
+    // the approval page lists the classes judgeForClass gives the judge; a
+    // breed judge's page never carries Junior Handling).
+    await makeJudgeAssignment({ showId: show.id, judgeId: judge.id, kind: 'junior_handling' });
     const steward = await makeUser({ role: 'steward' });
     await makeStewardAssignment({ userId: steward.id, showId: show.id });
 

@@ -39,6 +39,7 @@ import { entryDeclaration } from '@/lib/rkc-entry-declaration';
 import { isRkcJudgesWelfareStatement } from '@/lib/rkc-statements';
 import { what3wordsAddress } from '@/lib/what3words';
 import { displayShowTypeLabel } from '@/lib/show-types';
+import { judgeDisplayName } from '@/lib/judging/display-name';
 
 // Re-export so existing consumers (route.ts, pdf-generation.ts, tests,
 // preview scripts) continue importing from this module path.
@@ -586,7 +587,7 @@ export function ShowSchedule({
               // "Dogs & Bitches" etc.); fall back to breed list for multi-breed shows.
               const roleLabel = judge.role
                 ?? (judge.breeds.length > 0 ? judge.breeds.join(', ') : 'Breed Classes');
-              const nameWithAffix = judge.affix ? `${judge.name} (${judge.affix})` : judge.name;
+              const nameWithAffix = judgeDisplayName({ name: judge.name, affix: judge.affix });
               return (
                 <View key={i} style={s.judgeRow}>
                   <Text style={s.judgeName}>{nameWithAffix}</Text>
@@ -1201,7 +1202,7 @@ export function ShowSchedule({
             {sacJudges.length > 0 && (
               <View style={{ marginTop: 6, marginBottom: 4 }}>
                 {sacJudges.map((j, i) => {
-                  const namePart = j.affix ? `${j.name} (${j.affix})` : j.name;
+                  const namePart = judgeDisplayName({ name: j.name, affix: j.affix });
                   return (
                     <Text key={i} style={{ fontFamily: 'Inter', fontSize: 9, fontWeight: 'bold', textAlign: 'center', color: C.textDark }}>
                       Judge: {namePart}
