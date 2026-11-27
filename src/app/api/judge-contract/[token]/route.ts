@@ -12,7 +12,7 @@ import { BRAND } from '@/lib/brand';
 import { displayShowTypeLabel } from '@/lib/show-types';
 import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
 import { isContractOfferExpired } from '@/lib/judge-contract-offer';
-import { buildJudgeBreedAndClassification, showBreedNamesForJudging } from '@/lib/judge-breed-classification';
+import { buildJudgeBreedAndClassification, judgeClassificationWith, showBreedNamesForJudging } from '@/lib/judge-breed-classification';
 import {
   readStoredJudgeOfferTerms,
   checkAlreadyAgreedAnswer,
@@ -214,7 +214,7 @@ async function offerPage(
       eq(judgeAssignments.showId, contract.showId),
       eq(judgeAssignments.judgeId, contract.judgeId)
     ),
-    with: { breed: true },
+    with: judgeClassificationWith,
   });
 
   const show = contract.show;

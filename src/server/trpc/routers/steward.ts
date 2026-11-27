@@ -24,7 +24,7 @@ import {
   critiqueDocuments,
 } from '@/server/db/schema';
 import { isUuid } from '@/lib/slugify';
-import { buildJudgeBreedAndClassification } from '@/lib/judge-breed-classification';
+import { buildJudgeBreedAndClassification, judgeClassificationWith } from '@/lib/judge-breed-classification';
 import { buildClassLabelMap, svDisplayAge } from '@/lib/class-labels';
 import { publicOrgColumns } from '../public-org-columns';
 import { sendJudgeApprovalRequestEmail } from '@/server/services/email';
@@ -1438,7 +1438,7 @@ export const stewardRouter = createTRPCRouter({
           eq(judgeAssignments.showId, input.showId),
           eq(judgeAssignments.judgeId, input.judgeId)
         ),
-        with: { breed: true },
+        with: judgeClassificationWith,
       });
 
       if (assignments.length === 0) {
