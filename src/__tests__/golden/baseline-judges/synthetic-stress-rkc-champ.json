@@ -64,6 +64,26 @@
       "German Shepherd Dog": "1"
     }
   },
+  "scheduleJudges": [
+    {
+      "name": "Ychn Iwpeno Hdryo Qutim",
+      "affix": null,
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Ychn Iwpeno Hdryo Qutim"
+    },
+    {
+      "name": "Qkhx Qizmjo PY Gcsdy",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — Qkhx Qizmjo PY Gcsdy"
+    }
+  ],
   "classJudges": [
     "1 Minor Puppy dog => Ychn Iwpeno Hdryo Qutim",
     "2 Minor Puppy bitch => Ychn Iwpeno Hdryo Qutim",

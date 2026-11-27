@@ -28,6 +28,18 @@
       "German Shepherd Dog": "1"
     }
   },
+  "scheduleJudges": [
+    {
+      "name": "Upid Wdpwlrez Csbny",
+      "affix": null,
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Upid Wdpwlrez Csbny"
+    }
+  ],
   "classJudges": [
     "1 SV Young Dog dog => Upid Wdpwlrez Csbny",
     "2 SV Young Dog dog => Upid Wdpwlrez Csbny",

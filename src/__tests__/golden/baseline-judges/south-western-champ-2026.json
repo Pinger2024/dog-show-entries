@@ -89,6 +89,34 @@
     },
     "judgeRingNumbers": null
   },
+  "scheduleJudges": [
+    {
+      "name": "Qbgn Wi Fnximr",
+      "affix": "Posdrvbeot",
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Qbgn Wi Fnximr (Posdrvbeot)"
+    },
+    {
+      "name": "Mb Y Dcupogn",
+      "affix": "Levqrztxvjyl",
+      "breeds": [],
+      "sex": null,
+      "role": "Special Awards Classes",
+      "displayLabel": "Special Awards Classes — Mb Y Dcupogn (Levqrztxvjyl)"
+    },
+    {
+      "name": "Zlfod LcJbhjj",
+      "affix": "Ihxahfu",
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — Zlfod LcJbhjj (Ihxahfu)"
+    }
+  ],
   "classJudges": [
     "1 Baby Puppy dog => Qbgn Wi Fnximr",
     "2 Minor Puppy dog => Qbgn Wi Fnximr",

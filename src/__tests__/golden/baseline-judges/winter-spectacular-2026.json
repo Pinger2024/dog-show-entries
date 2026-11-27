@@ -38,6 +38,26 @@
     "judgesByBreedName": {},
     "judgeRingNumbers": null
   },
+  "scheduleJudges": [
+    {
+      "name": "Yzzo Hrygkrjbm",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Yzzo Hrygkrjbm (subject to RKC approval)"
+    },
+    {
+      "name": "XMG",
+      "affix": null,
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — XMG"
+    }
+  ],
   "classJudges": [
     "1 Baby Puppy bitch => Yzzo Hrygkrjbm",
     "2 Baby Puppy bitch => Yzzo Hrygkrjbm",

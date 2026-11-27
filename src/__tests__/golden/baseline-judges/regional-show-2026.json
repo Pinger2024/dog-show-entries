@@ -38,6 +38,24 @@
     "judgesByBreedName": {},
     "judgeRingNumbers": null
   },
+  "scheduleJudges": [
+    {
+      "name": "Zohoao Uklsjwtavrygtz",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Zohoao Uklsjwtavrygtz"
+    },
+    {
+      "name": "It Lphrz",
+      "affix": "Inqbchk",
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — It Lphrz (Inqbchk)"
+    }
+  ],
   "classJudges": [
     "1 Baby Puppy dog => Zohoao Uklsjwtavrygtz",
     "2 Baby Puppy dog => Zohoao Uklsjwtavrygtz",

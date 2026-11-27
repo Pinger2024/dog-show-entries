@@ -62,6 +62,26 @@
     },
     "judgeRingNumbers": null
   },
+  "scheduleJudges": [
+    {
+      "name": "Dbc K Fpyl",
+      "affix": "Mygwkgmi",
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Dbc K Fpyl (Mygwkgmi)"
+    },
+    {
+      "name": "Ofudgh Wbrypmnz",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — Ofudgh Wbrypmnz"
+    }
+  ],
   "classJudges": [
     "2 Minor Puppy dog => Dbc K Fpyl",
     "3 Puppy dog => Dbc K Fpyl",

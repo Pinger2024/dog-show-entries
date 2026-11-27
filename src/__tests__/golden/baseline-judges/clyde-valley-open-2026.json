@@ -60,6 +60,24 @@
     "judgesByBreedName": {},
     "judgeRingNumbers": null
   },
+  "scheduleJudges": [
+    {
+      "name": "Qzqe J Zjrbcskje",
+      "affix": "Iolxacq",
+      "breeds": [],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Qzqe J Zjrbcskje (Iolxacq)"
+    },
+    {
+      "name": "Khucxnn Dvytrj",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — Khucxnn Dvytrj"
+    }
+  ],
   "classJudges": [
     "1 Minor Puppy dog => Qzqe J Zjrbcskje",
     "2 Puppy dog => Qzqe J Zjrbcskje",

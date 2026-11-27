@@ -34,6 +34,7 @@ import { deriveTopAwardJudge } from '@/server/services/derive-award-judge';
 import { loadResultsSheetData } from '@/server/services/results-sheet-data';
 import { loadSvResultsData } from '@/server/services/sv-results-data';
 import { judgeNames } from '@/lib/sv-results';
+import { aggregateJudgeAssignments, buildScheduleJudges } from '@/lib/schedule-judges';
 import type { AchievementType } from '@/lib/placements';
 import type { ShowFixture } from '../../../scripts/lib/export-show-fixture-core';
 
@@ -81,6 +82,20 @@ async function judgeOutputs(showId: string) {
     with: { classDefinition: true },
     orderBy: [asc(schema.showClasses.sortOrder), asc(schema.showClasses.classNumber)],
   });
+  // The raw ScheduleJudge list, built exactly as the catalogue snapshot builds
+  // it (catalogue-snapshot.ts) — breeds, sex and role included, which the
+  // display lists above do not show.
+  const { entries: aggEntries, specialAwardsJudges } = aggregateJudgeAssignments(rows);
+  const scheduleJudges = buildScheduleJudges(aggEntries.values(), specialAwardsJudges, {
+    hasJuniorHandlerClasses: classes.some((sc) => sc.classDefinition?.type === 'junior_handler'),
+    juniorClassBreedIds: new Set(
+      classes.filter((sc) => sc.breedId && sc.classDefinition?.type === 'junior_handler').map((sc) => sc.breedId!),
+    ),
+    breedClassBreedIds: new Set(
+      classes.filter((sc) => sc.breedId && sc.classDefinition?.type !== 'junior_handler').map((sc) => sc.breedId!),
+    ),
+  });
+
   const judgeForClass = resolveJudgeForClass(rows);
   const classJudges = classes.map((sc) => {
     const j = judgeForClass(sc);
@@ -101,6 +116,7 @@ async function judgeOutputs(showId: string) {
   return {
     offers,
     catalogue,
+    scheduleJudges,
     classJudges,
     coverage: {
       coveredCount: coverage.coveredCount,

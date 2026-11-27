@@ -64,6 +64,24 @@
     "judgesByBreedName": {},
     "judgeRingNumbers": null
   },
+  "scheduleJudges": [
+    {
+      "name": "Ju Y Phqfj",
+      "affix": "Hzespomb",
+      "breeds": [],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Ju Y Phqfj (Hzespomb)"
+    },
+    {
+      "name": "Tz Q I Ecciyun",
+      "affix": "Uqyhgjdcc",
+      "breeds": [],
+      "sex": null,
+      "role": "Special Awards Classes",
+      "displayLabel": "Special Awards Classes — Tz Q I Ecciyun (Uqyhgjdcc)"
+    }
+  ],
   "classJudges": [
     "1 Minor Puppy dog => Ju Y Phqfj",
     "2 Puppy dog => Ju Y Phqfj",

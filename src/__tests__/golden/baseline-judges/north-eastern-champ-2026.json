@@ -41,6 +41,26 @@
     },
     "judgeRingNumbers": null
   },
+  "scheduleJudges": [
+    {
+      "name": "Wnubgsbp Tcbm Dfzv Oz",
+      "affix": null,
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Wnubgsbp Tcbm Dfzv Oz"
+    },
+    {
+      "name": "Wnubgsbp Tcbm Dfzv Oz",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — Wnubgsbp Tcbm Dfzv Oz"
+    }
+  ],
   "classJudges": [
     "1 Veteran mixed => Wnubgsbp Tcbm Dfzv Oz",
     "- JHA Handling (6-11) mixed => Wnubgsbp Tcbm Dfzv Oz",

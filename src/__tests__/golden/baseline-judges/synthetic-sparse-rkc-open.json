@@ -41,6 +41,18 @@
       "German Shepherd Dog": "1"
     }
   },
+  "scheduleJudges": [
+    {
+      "name": "Ugnx Pltoig Lrrqc",
+      "affix": null,
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Ugnx Pltoig Lrrqc"
+    }
+  ],
   "classJudges": [
     "1 Puppy dog => Ugnx Pltoig Lrrqc",
     "2 Puppy bitch => Ugnx Pltoig Lrrqc",

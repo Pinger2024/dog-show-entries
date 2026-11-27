@@ -41,6 +41,18 @@
       "Rottweiler": "1"
     }
   },
+  "scheduleJudges": [
+    {
+      "name": "Hlzv Weleg Sawoi",
+      "affix": null,
+      "breeds": [
+        "Rottweiler"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Hlzv Weleg Sawoi"
+    }
+  ],
   "classJudges": [
     "1 Puppy dog => Hlzv Weleg Sawoi",
     "2 Puppy bitch => Hlzv Weleg Sawoi",

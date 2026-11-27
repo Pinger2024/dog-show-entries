@@ -91,6 +91,34 @@
       "German Shepherd Dog": "1"
     }
   },
+  "scheduleJudges": [
+    {
+      "name": "Dmuw Lyqiz Pvqjm",
+      "affix": "Qymfvqlsw",
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Dmuw Lyqiz Pvqjm (Qymfvqlsw)"
+    },
+    {
+      "name": "Ozrh DBP Fokcx",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Special Awards Classes",
+      "displayLabel": "Special Awards Classes — Ozrh DBP Fokcx"
+    },
+    {
+      "name": "Jqqs IM Twioc",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — Jqqs IM Twioc"
+    }
+  ],
   "classJudges": [
     "1 Minor Puppy dog => Dmuw Lyqiz Pvqjm",
     "2 Puppy dog => Dmuw Lyqiz Pvqjm",
