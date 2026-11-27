@@ -206,6 +206,15 @@ export const shows = pgTable(
     // the per-dog first-class fees are replaced by this flat package price.
     multiDogThreshold: integer('multi_dog_threshold'),
     multiDogPackagePence: integer('multi_dog_package_pence'),
+    // Late online entry surcharge (27 Nov 2026, Mandy): "Add £__ per dog for
+    // entries made after __". UK Toydog: "£2 surcharge" after the postal
+    // close; National Terrier: "£2.00 for each first entry made online after
+    // midnight on Tuesday 10th February". The date is stored as 00:00 UK time
+    // on the day the secretary picked. Both null (every existing show) = no
+    // surcharge; either one null = off. Read ONLY through
+    // showLateEntrySurcharge (lib/fee-calc.ts).
+    lateEntrySurchargePence: integer('late_entry_surcharge_pence'),
+    lateEntrySurchargeFrom: timestamp('late_entry_surcharge_from', { withTimezone: true }),
     // Regional (SV/WUSV) tiered fee config — the BRG per-dog scale + member
     // column + first-time/donation options. Null on RKC shows, which keep the
     // firstEntryFee/subsequentEntryFee model above. Priced by regional-fee-calc.
