@@ -962,7 +962,14 @@ export const entriesRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const show = await ctx.db.query.shows.findFirst({
         where: eq(shows.id, input.showId),
-        columns: { multiDogThreshold: true, firstEntryFee: true, subsequentEntryFee: true },
+        columns: {
+          firstEntryFee: true,
+          subsequentEntryFee: true,
+          nfcEntryFee: true,
+          juniorHandlerFee: true,
+          multiDogThreshold: true,
+          multiDogPackagePence: true,
+        },
       });
       if (!show) return { payingDogCount: 0, firstClassPaidPence: 0 };
       return priorPackageStanding(ctx.db, {

@@ -47,7 +47,7 @@ import { svCoatDisplayName, specialAwardClassFee, isSpecialAwardClass } from '@/
 import { trpc } from '@/lib/trpc/client';
 import { formatDogName } from '@/lib/utils';
 import { readReferralSource } from '@/lib/referral-source';
-import { computeOrderFees, calculatePlatformFee, amountChargedPence, type DogEntryInput, type FeeContext } from '@/lib/fee-calc';
+import { computeOrderFees, buildFeeContext, calculatePlatformFee, amountChargedPence, type DogEntryInput } from '@/lib/fee-calc';
 import {
   computeRegionalOrderFees,
   regionalClassFlatFee,
@@ -590,21 +590,13 @@ export default function EnterShowPage() {
 
     if (!show || show.firstEntryFee == null) return null;
     const selectedGroup = discountGroups?.find((g) => g.id === cart.discountGroupId) ?? null;
-    const feeCtx: FeeContext = {
-      firstEntryFeePence: show.firstEntryFee,
-      subsequentEntryFeePence: show.subsequentEntryFee,
-      nfcEntryFeePence: show.nfcEntryFee,
-      juniorHandlerFeePence: show.juniorHandlerFee,
-      multiDogThreshold: show.multiDogThreshold ?? null,
-      multiDogPackagePence: show.multiDogPackagePence ?? null,
-      discountGroup: selectedGroup
-        ? {
-            firstEntryFeePence: selectedGroup.firstEntryFeePence,
-            multiDogPackagePence: selectedGroup.multiDogPackagePence,
-          }
-        : null,
+    // The SAME fee context the server checkout builds — ONE owner,
+    // buildFeeContext (lib/fee-calc).
+    const feeCtx = buildFeeContext({
+      show,
+      discountGroup: selectedGroup,
       prior: packagePriorStanding ?? null,
-    };
+    });
     const classTypeById = new Map(
       (allShowClasses ?? []).map((sc) => [sc.id, sc]),
     );

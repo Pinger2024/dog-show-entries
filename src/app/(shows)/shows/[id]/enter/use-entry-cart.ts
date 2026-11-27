@@ -1,6 +1,6 @@
 import { useReducer, useCallback, useEffect } from 'react';
 import type { SundryKind } from '@/lib/sundry-kind';
-import { computeOrderFees } from '@/lib/fee-calc';
+import { computeOrderFees, classSelectionFeeContext } from '@/lib/fee-calc';
 
 export type EntryType = 'standard' | 'junior_handler';
 
@@ -84,14 +84,11 @@ export function computeClassSelectionTotal(
         specialClassFees,
       },
     ],
-    {
-      firstEntryFeePence,
-      subsequentEntryFeePence,
-      nfcEntryFeePence: null,
-      juniorHandlerFeePence: null,
-      multiDogThreshold: null,
-      multiDogPackagePence: null,
-    },
+    // ONE owner: the class-picker context (no package, no discount group).
+    classSelectionFeeContext({
+      firstEntryFee: firstEntryFeePence,
+      subsequentEntryFee: subsequentEntryFeePence,
+    }),
   );
   return result.total;
 }

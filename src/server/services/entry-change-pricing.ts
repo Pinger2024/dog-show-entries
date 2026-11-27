@@ -36,8 +36,9 @@ import { countPriorRegionalPayingDogs } from '@/server/services/regional-pricing
 import { priorPackageStanding } from '@/server/services/package-pricing';
 import {
   computeOrderFees,
+  buildFeeContext,
+  type DiscountGroupFeeColumns,
   type DogEntryInput,
-  type FeeContext,
 } from '@/lib/fee-calc';
 import {
   computeRegionalOrderFees,
@@ -281,7 +282,7 @@ export async function priceEntryClassChange(
         ? 'nfc'
         : 'standard';
 
-    let discountGroup: FeeContext['discountGroup'] = null;
+    let discountGroup: DiscountGroupFeeColumns | null = null;
     // When this order was placed — earlier baskets count toward the package,
     // later ones never re-price it (see priorPackageStanding).
     let placedAt: Date = entry.createdAt;
@@ -319,22 +320,13 @@ export async function priceEntryClassChange(
         const dg = await database.query.showDiscountGroups.findFirst({
           where: eq(showDiscountGroups.id, orderRow.discountGroupId),
         });
-        if (dg) {
-          discountGroup = {
-            firstEntryFeePence: dg.firstEntryFeePence,
-            multiDogPackagePence: dg.multiDogPackagePence,
-          };
-        }
+        if (dg) discountGroup = dg;
       }
     }
 
-    const feeCtx: FeeContext = {
-      firstEntryFeePence: entry.show.firstEntryFee,
-      subsequentEntryFeePence: entry.show.subsequentEntryFee,
-      nfcEntryFeePence: entry.show.nfcEntryFee,
-      juniorHandlerFeePence: entry.show.juniorHandlerFee,
-      multiDogThreshold: entry.show.multiDogThreshold,
-      multiDogPackagePence: entry.show.multiDogPackagePence,
+    // ONE owner for the fee context: buildFeeContext (lib/fee-calc).
+    const feeCtx = buildFeeContext({
+      show: entry.show,
       discountGroup,
       // The exhibitor's dogs from baskets placed BEFORE this one count toward
       // the multi-dog package (per exhibitor per show, Mandy 2026-09-28), so
@@ -347,7 +339,7 @@ export async function priceEntryClassChange(
         excludeOrderId: orderId,
         placedBefore: placedAt,
       }),
-    };
+    });
 
     // Special Award Classes charge their own fee, not the tier (Mandy
     // 2026-07-19). ONE owner: specialAwardClassFee. The edited entry's

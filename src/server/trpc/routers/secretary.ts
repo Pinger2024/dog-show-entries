@@ -20,7 +20,6 @@ import { ACHIEVEMENT_TYPES } from '@/lib/placements';
 import { findClearedPedigreeFields, pedigreeClearMessage } from '@/lib/dog-pedigree';
 import { findDogRegistrationClash, dogRegistrationClashMessage } from '@/lib/dog-registration-clash';
 import { entryRequirements } from '@/lib/entry-requirements';
-import { computeOrderFees, type FeeContext } from '@/lib/fee-calc';
 import { computeRegionalOrderFees, regionalClassFlatFee } from '@/lib/regional-fee-calc';
 import { countPriorRegionalPayingDogs } from '@/server/services/regional-pricing';
 import { validateSundrySelection } from '@/server/services/sundry-selection';

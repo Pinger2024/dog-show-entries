@@ -13,7 +13,7 @@
  */
 import type { db as Database } from '@/server/db';
 import type { shows } from '@/server/db/schema';
-import { computeOrderFees, type FeeContext } from '@/lib/fee-calc';
+import { computeOrderFees, buildFeeContext } from '@/lib/fee-calc';
 import { computeRegionalOrderFees, regionalClassFlatFee } from '@/lib/regional-fee-calc';
 import { specialAwardClassFee } from '@/lib/class-labels';
 import { countPriorRegionalPayingDogs } from './regional-pricing';
@@ -49,13 +49,9 @@ export async function priceManualEntry(
   // subsequent — overcharging the exhibitor and inflating club revenue
   // reports (bug hunt #2). Legacy shows with no show-level fee keep the
   // per-class fallback, matching orders.checkout.
-  const feeCtx: FeeContext = {
-    firstEntryFeePence: show.firstEntryFee,
-    subsequentEntryFeePence: show.subsequentEntryFee,
-    nfcEntryFeePence: show.nfcEntryFee,
-    juniorHandlerFeePence: show.juniorHandlerFee,
-    multiDogThreshold: show.multiDogThreshold,
-    multiDogPackagePence: show.multiDogPackagePence,
+  // ONE owner for the fee context: buildFeeContext (lib/fee-calc).
+  const feeCtx = buildFeeContext({
+    show,
     discountGroup: membership.discountGroup,
     // The exhibitor's dogs already at this show count toward the multi-dog
     // package, same as checkout (Mandy 2026-09-28). ONE owner:
@@ -63,7 +59,7 @@ export async function priceManualEntry(
     prior: exhibitorId
       ? await priorPackageStanding(database, { showId: show.id, exhibitorId, show })
       : null,
-  };
+  });
   // Regional (SV/WUSV) shows price on the tiered per-dog scale, NOT the RKC
   // first/subsequent-class fees — and until 2026-09-16 this path used the RKC
   // engine regardless, so a manually-keyed regional dog was charged full

@@ -18,7 +18,7 @@ import { TRPCError } from '@trpc/server';
 import { and, eq } from 'drizzle-orm';
 import type { db as Database } from '@/server/db';
 import { showDiscountGroups, type shows } from '@/server/db/schema';
-import type { FeeContext } from '@/lib/fee-calc';
+import { discountGroupFees, type FeeContext } from '@/lib/fee-calc';
 import { regionalMembershipOptions, type RegionalFeeTier } from '@/lib/regional-fee-calc';
 
 export type MembershipDeclaration = {
@@ -60,7 +60,7 @@ export async function resolveEntryMembership(
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'Discount group not valid for this show' });
     }
     out.discountGroupId = dg.id;
-    out.discountGroup = { firstEntryFeePence: dg.firstEntryFeePence, multiDogPackagePence: dg.multiDogPackagePence };
+    out.discountGroup = discountGroupFees(dg);
   }
 
   const regionalCfg = show.showRuleset === 'wusv' ? show.regionalFeeConfig : null;
