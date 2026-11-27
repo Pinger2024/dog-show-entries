@@ -65,10 +65,12 @@ import {
  * show's own scope, never guessed from how many breeds its classes carry: a
  * general show with two breeds scheduled is still a general show, and a breed
  * club show whose classes happen to name a breed is still one breed.
- * An unknown scope counts as single-breed: every live show is one.
+ * A show with no scope counts as single-breed (every live show is one); any
+ * scope other than single_breed (group, general) is multi-breed.
  */
 export function isMultiBreedShow(show: { showScope?: string | null } | null | undefined): boolean {
-  return show?.showScope === 'group' || show?.showScope === 'general';
+  const scope = show?.showScope;
+  return scope != null && scope !== 'single_breed';
 }
 
 // ── RKC group order ─────────────────────────────────────────────────────────

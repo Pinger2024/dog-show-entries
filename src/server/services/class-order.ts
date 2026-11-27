@@ -98,7 +98,7 @@ export function orderRows<T extends OrderableClass>(ordered: readonly T[]) {
  * when `numbers` — in one statement. Returns the written rows in order.
  */
 export async function applyShowClassOrder(
-  db: Database,
+  db: ClassOrderDb,
   showId: string,
   opts: { numbers: boolean; secretaryOrder?: readonly string[] },
 ) {
@@ -121,7 +121,7 @@ export async function applyShowClassOrder(
  * classes have none until the secretary numbers them.
  */
 export async function insertClassesInOrder<V extends typeof showClasses.$inferInsert>(
-  db: Database,
+  db: ClassOrderDb,
   showId: string,
   values: readonly V[],
   opts: { numbers: boolean },

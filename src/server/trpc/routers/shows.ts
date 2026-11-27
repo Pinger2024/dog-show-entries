@@ -766,7 +766,6 @@ export const showsRouter = createTRPCRouter({
           svCoatType: 'stock' | 'long_stock' | null;
           entryFee: number;
           sortOrder: number;
-          classNumber: number;
         }> = [];
         let idx = 0;
         for (const def of svAgeDefs) {
@@ -778,7 +777,6 @@ export const showsRouter = createTRPCRouter({
               svCoatType: coat,
               entryFee: fee,
               sortOrder: idx,
-              classNumber: idx + 1,
             });
             idx++;
           }

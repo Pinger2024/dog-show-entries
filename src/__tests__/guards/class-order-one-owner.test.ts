@@ -70,8 +70,13 @@ describe('class order — one owner', () => {
   });
 
   it('no hand-rolled class numbering: numbers come from numberShowClasses', () => {
-    // `++numbered` / `++classNumber` counters were each path's own numbering.
-    const found = sourceMatches(/\+\+(numbered|classNumber)\b/);
+    // `++numbered` / `++classNumber` counters and `classNumber: base + idx + 1`
+    // were each path's own numbering (the regional class editor numbered
+    // Junior Handling that way until 27 Nov 2026).
+    const found = [
+      ...sourceMatches(/\+\+(numbered|classNumber)\b/),
+      ...sourceMatches(/classNumber:\s*\w+\s*\+/),
+    ];
     expect(found, `a class-number counter of its own; use numberShowClasses (${MSG}):\n${show(found)}`).toEqual([]);
   });
 });

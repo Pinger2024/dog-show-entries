@@ -7148,9 +7148,8 @@ export const secretaryRouter = createTRPCRouter({
         throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Junior Handler (12-16) class definition not found' });
       }
 
-      const nonManaged = existing.filter((sc) => !managedIds.includes(sc.id));
-      const baseClassNumber = nonManaged.reduce((max, sc) => Math.max(max, sc.classNumber ?? 0), 0);
-
+      // Order and numbers come from the class order owner (the SV order via
+      // canonicalSvClassOrder; Junior Handling unnumbered, isUnnumberedClassDef).
       const values: {
         showId: string;
         classDefinitionId: string;
@@ -7158,10 +7157,10 @@ export const secretaryRouter = createTRPCRouter({
         svCoatType: 'stock' | 'long_stock' | null;
         entryFee: number;
         sortOrder: number;
-        classNumber: number;
       }[] = [];
 
-      let idx = 0;
+      // Placeholder running order — insertClassesInOrder writes the real one.
+      let sortOrder = 0;
       for (const def of ageDefs) {
         for (const { sex, coat } of SV_CLASS_AUTO_CREATE_COMBOS) {
           values.push({
@@ -7170,39 +7169,25 @@ export const secretaryRouter = createTRPCRouter({
             sex,
             svCoatType: coat,
             entryFee: input.entryFee,
-            sortOrder: nonManaged.length + idx,
-            classNumber: baseClassNumber + idx + 1,
+            sortOrder: sortOrder++,
           });
-          idx++;
         }
       }
 
-      if (input.includeJh6_11) {
-        const def = jhDefs.find((d) => d.name === 'Junior Handler (6-11)')!;
+      for (const [include, name] of [
+        [input.includeJh6_11, 'Junior Handler (6-11)'],
+        [input.includeJh12_16, 'Junior Handler (12-16)'],
+      ] as const) {
+        if (!include) continue;
+        const def = jhDefs.find((d) => d.name === name)!;
         values.push({
           showId: input.showId,
           classDefinitionId: def.id,
           sex: null,
           svCoatType: null,
           entryFee: 0,
-          sortOrder: nonManaged.length + idx,
-          classNumber: baseClassNumber + idx + 1,
+          sortOrder: sortOrder++,
         });
-        idx++;
-      }
-
-      if (input.includeJh12_16) {
-        const def = jhDefs.find((d) => d.name === 'Junior Handler (12-16)')!;
-        values.push({
-          showId: input.showId,
-          classDefinitionId: def.id,
-          sex: null,
-          svCoatType: null,
-          entryFee: 0,
-          sortOrder: nonManaged.length + idx,
-          classNumber: baseClassNumber + idx + 1,
-        });
-        idx++;
       }
 
       await ctx.db.transaction(async (tx) => {
@@ -7211,7 +7196,9 @@ export const secretaryRouter = createTRPCRouter({
         }
 
         if (hasClasses && values.length > 0) {
-          await tx.insert(showClasses).values(values);
+          await insertClassesInOrder(tx, input.showId, values, { numbers: true });
+        } else if (managedIds.length > 0) {
+          await applyShowClassOrder(tx, input.showId, { numbers: true });
         }
       });
 

@@ -268,6 +268,40 @@ describe('class order owner — single-breed shows', () => {
     expect(afterNumber.map((r) => r.classNumber)).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it('the regional class editor (setupWusvClasses) numbers through the owner: SV order, Junior Handling unnumbered', async () => {
+    const { user, org, breed } = await makeSecretaryWithOrgAndBreed();
+    const caller = createTestCaller(user as TestSessionUser);
+    const show = await makeShow({ organisationId: org.id, breedId: breed!.id, showRuleset: 'wusv' });
+    const [junior, puppy] = await Promise.all([
+      makeClassDef({ name: 'Junior', type: 'sv_age', sortOrder: 40 }),
+      makeClassDef({ name: 'Puppy', type: 'sv_age', sortOrder: 30 }),
+      makeClassDef({ name: 'Junior Handler (6-11)', type: 'junior_handler', sortOrder: 360 }),
+      makeClassDef({ name: 'Junior Handler (12-16)', type: 'junior_handler', sortOrder: 361 }),
+    ]);
+    await caller.secretary.setupWusvClasses({
+      showId: show!.id,
+      entryFee: 2500,
+      selectedAgeDefIds: [junior!.id, puppy!.id],
+      includeJh6_11: true,
+      includeJh12_16: true,
+    });
+    const list = await testDb.query.showClasses.findMany({
+      where: eq(showClasses.showId, show!.id),
+      with: { classDefinition: { columns: { name: true } } },
+    });
+    const label = (r: (typeof list)[number]) =>
+      `${r.classDefinition.name}${r.sex ? ` ${r.sex}` : ''}${r.svCoatType ? ` ${r.svCoatType}` : ''}`;
+    const inOrder = [...list].sort((a, b) => a.sortOrder - b.sortOrder);
+    // Age band, bitch before dog, Long before Short (canonicalSvClassOrder).
+    expect(inOrder.map(label)).toEqual([
+      'Puppy bitch long_stock', 'Puppy bitch stock', 'Puppy dog long_stock', 'Puppy dog stock',
+      'Junior bitch long_stock', 'Junior bitch stock', 'Junior dog long_stock', 'Junior dog stock',
+      'Junior Handler (6-11)', 'Junior Handler (12-16)',
+    ]);
+    // Before: Junior Handling took numbers 9 and 10.
+    expect(inOrder.map((r) => r.classNumber)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, null, null]);
+  });
+
   it('renumbering is ONE statement, inside a transaction (applyShowClassOrder, which every renumber path calls)', async () => {
     const fx = await makeClevelandShapedShow();
     const counts = { transaction: 0, execute: 0, update: 0, insert: 0 };
