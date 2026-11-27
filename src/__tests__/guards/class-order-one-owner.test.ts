@@ -79,4 +79,19 @@ describe('class order — one owner', () => {
     ];
     expect(found, `a class-number counter of its own; use numberShowClasses (${MSG}):\n${show(found)}`).toEqual([]);
   });
+
+  it('no NEW "Any Breed" grouping: a class’s breed comes from showBreedFold', () => {
+    // Known copies still standing (not yet routed through showBreedFold): each
+    // groups a single-breed show's breed-less classes under "Any Breed" and its
+    // Veteran / Special Award Classes under the breed. Remove a line when it is
+    // routed; never add one.
+    const KNOWN = [
+      'src/app/(shows)/shows/[id]/schedule/_lib/breed-class-groups.ts',
+      'src/app/(steward)/steward/shows/[id]/page.tsx',
+      'src/app/api/results-approval/[token]/route.ts',
+      'src/server/trpc/routers/steward.ts',
+    ];
+    const files = [...new Set(sourceMatches(/\?\?\s*['"]Any Breed['"]/).map((m) => m.file))].sort();
+    expect(files, `a breed fold of its own; use showBreedFold (${MSG})`).toEqual(KNOWN);
+  });
 });

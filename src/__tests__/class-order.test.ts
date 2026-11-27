@@ -36,11 +36,14 @@ const c = (id: string, sortOrder: number, o: Partial<OrderableClass> & { type?: 
 const ids = (list: OrderableClass[]) => list.map((x) => x.id);
 
 describe('isMultiBreedShow — the scope decides', () => {
-  it('group and general are multi-breed; single-breed and unknown are not', () => {
+  it('group and general are multi-breed; single-breed and no scope are not', () => {
     expect(isMultiBreedShow({ showScope: 'group' })).toBe(true);
     expect(isMultiBreedShow({ showScope: 'general' })).toBe(true);
     expect(isMultiBreedShow({ showScope: 'single_breed' })).toBe(false);
     expect(isMultiBreedShow({})).toBe(false);
+    expect(isMultiBreedShow({ showScope: null })).toBe(false);
+    // Any other scope is multi-breed (an older test fixture says 'multi_breed').
+    expect(isMultiBreedShow({ showScope: 'multi_breed' })).toBe(true);
   });
 });
 
