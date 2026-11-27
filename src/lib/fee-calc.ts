@@ -21,7 +21,19 @@
  *    entered in earlier paid baskets count toward the threshold, and what was
  *    already paid for their first classes comes off the package, so a 3rd dog
  *    entered a week later pays only what is left of it. See `prior`.
+ *  - First-entry fee BANDS (group / general shows, 27 Nov 2026): every normal
+ *    class is in one band — `cc` (a breed with CCs at this show), `breed` (any
+ *    other breed class) or `variety` (no breed: AV, AVNSC, stakes). A dog's
+ *    first-entry fee is the HIGHEST band fee among its normal classes, charged
+ *    on the class that earned it; every other normal class is the subsequent
+ *    fee. A band with no price of its own is the normal first entry fee, so a
+ *    show that sets none prices exactly as before. UK Toydog: CC breed £31,
+ *    other breeds £19, stakes only £19 (stakes £5 when the dog is also in its
+ *    breed). See `classFeeBand`, `classPricingInputs`, `firstEntryFeeForBand`.
  */
+import { specialAwardClassFee, type ClassFeeInput } from './class-labels';
+import { isCcShow } from './effective-achievement-type';
+import { showHoldsOneBreed } from './show-class-breed';
 
 /**
  * Platform handling fee the exhibitor pays on top of the club-collected
@@ -57,6 +69,19 @@ export function orderAmountChargedPence(order: { totalAmount: number; platformFe
   return amountChargedPence(order.totalAmount, order.platformFeePence);
 }
 
+/** Which first-entry price a normal class takes — see `classFeeBand`. */
+export type FeeBand = 'cc' | 'breed' | 'variety';
+
+/**
+ * How the engine prices ONE of a dog's classes:
+ *  - `{ ownFeePence }` → a Special Award Class: its own flat fee, OUTSIDE the
+ *    first/subsequent tier and the multi-dog package (Mandy 2026-07-19);
+ *  - `{ band }` → a normal class in that first-entry band.
+ * Never written by hand outside this file — `classPricingInputs` builds it
+ * from the dog's show classes (guard: fee-context-one-owner.test.ts).
+ */
+export type ClassPricing = { ownFeePence: number } | { band: FeeBand };
+
 export type DogEntryInput = {
   /** Stable id used as the key in the per-entry breakdown (typically entry.id). */
   key: string;
@@ -65,27 +90,32 @@ export type DogEntryInput = {
   /** Number of classes entered for this dog. */
   classCount: number;
   /**
-   * Optional per-class override for Special Award Classes, aligned to the same
-   * order the caller lists this dog's classes (so `perClassFees[i]` still lines
-   * up with the caller's `classIds[i]`). Each slot is either:
-   *   - a number → this class is a Special Award Class, charged this own fee,
-   *     OUTSIDE the first/subsequent tier and the multi-dog package; or
-   *   - null/undefined → a normal tier-priced class.
-   * When omitted entirely, every class is tier-priced (unchanged behaviour).
-   * A dog whose classes are ALL special isn't a "paying dog" — it pays only its
-   * special fees, never a first-entry fee (Mandy 2026-07-19).
+   * Per-class pricing, aligned to the same order the caller lists this dog's
+   * classes (so `perClassFees[i]` still lines up with the caller's
+   * `classIds[i]`) — build it with `classPricingInputs`. When omitted, or for
+   * a missing slot, the class is a normal class in the `breed` band (the
+   * normal first entry fee). A dog whose classes are ALL Special Award
+   * Classes isn't a "paying dog" — it pays only their own fees, never a
+   * first-entry fee (Mandy 2026-07-19).
    */
-  specialClassFees?: (number | null)[];
+  classPricing?: (ClassPricing | null | undefined)[];
 };
 
 export type DiscountGroupConfig = {
   firstEntryFeePence: number;
+  /** This group's CC-band / variety-band first fee. Null/absent = the show's
+   *  band price, then this group's firstEntryFeePence (`firstEntryFeeForBand`). */
+  firstEntryFeeCcPence?: number | null;
+  firstEntryFeeVarietyPence?: number | null;
   /** Package price for this group when multi-dog threshold is met. Null = use standard package. */
   multiDogPackagePence: number | null;
 };
 
 export type FeeContext = {
   firstEntryFeePence: number | null;
+  /** The show's CC-band / variety-band first fee. Null/absent = firstEntryFeePence. */
+  firstEntryFeeCcPence?: number | null;
+  firstEntryFeeVarietyPence?: number | null;
   subsequentEntryFeePence: number | null;
   nfcEntryFeePence: number | null;
   juniorHandlerFeePence: number | null;
@@ -144,6 +174,9 @@ export type OrderFeeResult = {
  */
 export type ShowFeeColumns = {
   firstEntryFee: number | null;
+  /** shows.first_entry_fee_cc / first_entry_fee_variety — null = firstEntryFee. */
+  firstEntryFeeCc: number | null;
+  firstEntryFeeVariety: number | null;
   subsequentEntryFee: number | null;
   nfcEntryFee: number | null;
   juniorHandlerFee: number | null;
@@ -155,6 +188,8 @@ export type ShowFeeColumns = {
  *  same fields from `shows.getDiscountGroups`. */
 export type DiscountGroupFeeColumns = {
   firstEntryFeePence: number;
+  firstEntryFeeCcPence: number | null;
+  firstEntryFeeVarietyPence: number | null;
   multiDogPackagePence: number | null;
 };
 
@@ -169,6 +204,8 @@ export function discountGroupFees(
   if (!group) return null;
   return {
     firstEntryFeePence: group.firstEntryFeePence,
+    firstEntryFeeCcPence: group.firstEntryFeeCcPence ?? null,
+    firstEntryFeeVarietyPence: group.firstEntryFeeVarietyPence ?? null,
     multiDogPackagePence: group.multiDogPackagePence,
   };
 }
@@ -195,6 +232,8 @@ export function buildFeeContext(params: {
   const { show } = params;
   return {
     firstEntryFeePence: show.firstEntryFee,
+    firstEntryFeeCcPence: show.firstEntryFeeCc,
+    firstEntryFeeVarietyPence: show.firstEntryFeeVariety,
     subsequentEntryFeePence: show.subsequentEntryFee,
     nfcEntryFeePence: show.nfcEntryFee,
     juniorHandlerFeePence: show.juniorHandlerFee,
@@ -214,11 +253,13 @@ export function buildFeeContext(params: {
  * rule, not a set of fields someone left out.
  */
 export function classSelectionFeeContext(
-  show: Pick<ShowFeeColumns, 'firstEntryFee' | 'subsequentEntryFee'>,
+  show: Pick<ShowFeeColumns, 'firstEntryFee' | 'firstEntryFeeCc' | 'firstEntryFeeVariety' | 'subsequentEntryFee'>,
 ): FeeContext {
   return buildFeeContext({
     show: {
       firstEntryFee: show.firstEntryFee,
+      firstEntryFeeCc: show.firstEntryFeeCc,
+      firstEntryFeeVariety: show.firstEntryFeeVariety,
       subsequentEntryFee: show.subsequentEntryFee,
       nfcEntryFee: null,
       juniorHandlerFee: null,
@@ -238,9 +279,84 @@ export function subsequentClassFee(
   return ctx.subsequentEntryFeePence ?? ctx.firstEntryFeePence ?? 0;
 }
 
-function payingFirstClassFee(ctx: FeeContext): number {
-  if (ctx.discountGroup) return ctx.discountGroup.firstEntryFeePence;
-  return ctx.firstEntryFeePence ?? 0;
+/**
+ * What a dog's first-entry fee is when its dearest normal class is in `band`
+ * — THE resolution, exactly: the declared group's own band price, else the
+ * show's band price, else the group's normal first fee, else the show's.
+ * (`breed` has no column of its own: it IS the normal first fee.) So NTC
+ * members (£28, stakes box blank) on a show with £15 stakes pay £15 for a
+ * stakes-only dog, and a group's blank CC box on a show with a CC price
+ * charges the show's CC price.
+ *
+ * ONE owner: the engine prices with it, and the fee wording
+ * (lib/fee-wording.ts) prints from it.
+ */
+export function firstEntryFeeForBand(
+  ctx: Pick<FeeContext, 'firstEntryFeePence' | 'firstEntryFeeCcPence' | 'firstEntryFeeVarietyPence' | 'discountGroup'>,
+  band: FeeBand,
+): number {
+  const group = ctx.discountGroup ?? null;
+  const groupBand =
+    band === 'cc' ? group?.firstEntryFeeCcPence : band === 'variety' ? group?.firstEntryFeeVarietyPence : null;
+  const showBand =
+    band === 'cc' ? ctx.firstEntryFeeCcPence : band === 'variety' ? ctx.firstEntryFeeVarietyPence : null;
+  return groupBand ?? showBand ?? group?.firstEntryFeePence ?? ctx.firstEntryFeePence ?? 0;
+}
+
+/** The show as the band rule needs it. */
+export type FeeBandShow = {
+  showScope: string | null | undefined;
+  showType: string | null | undefined;
+  showRuleset?: string | null | undefined;
+  /** Breeds with CCs at THIS show (show_breeds.cc_offered). Server:
+   *  `ccBreedIdsAtShow` (server/services/show-cc-breeds.ts); enter page: the
+   *  `ccBreedIds` that shows.getById returns, which that same loader fills. */
+  ccBreedIds: readonly string[];
+};
+
+/**
+ * Which first-entry band a NORMAL class is in (Special Award Classes, JH and
+ * NFC keep their own rules and never reach this):
+ *  - single-breed show: every class is a class of the show's one breed,
+ *    whatever its breed_id says (most rows carry none — `showHoldsOneBreed`),
+ *    so never `variety`; it is `cc` when the show awards CCs for that breed
+ *    (`isCcShow`: an RKC single-breed championship show), else `breed`;
+ *  - group / general show: a class with a breed is `cc` when that breed has
+ *    CCs at this show, else `breed`; a class with no breed (AV, AVNSC, AV
+ *    Imported Register, stakes, variety classes) is `variety`.
+ */
+export function classFeeBand(cls: { breedId?: string | null }, show: FeeBandShow): FeeBand {
+  if (showHoldsOneBreed(show)) return isCcShow(show) ? 'cc' : 'breed';
+  if (!cls.breedId) return 'variety';
+  return show.ccBreedIds.includes(cls.breedId) ? 'cc' : 'breed';
+}
+
+/** A show class as `classPricingInputs` needs it. */
+export type ClassForPricing = ClassFeeInput & { breedId?: string | null };
+
+/**
+ * THE builder of the engine's per-class pricing for one dog: its show
+ * classes, in the order the caller stores them, to `ClassPricing[]`. A
+ * Special Award Class keeps its own fee (`specialAwardClassFee`); every other
+ * class gets its band (`classFeeBand`); a class that could not be found is a
+ * normal `breed`-band class (the normal first fee).
+ *
+ * Every pricing path calls it: orders.checkout, the enter-page preview and
+ * class-picker total, the secretary's manual entry and entry class changes.
+ * Before 27 Nov 2026 each of those mapped `specialAwardClassFee` across by
+ * hand (five copies) — the band would have had to be added five times.
+ * Guarded by src/__tests__/guards/fee-context-one-owner.test.ts.
+ */
+export function classPricingInputs(
+  classes: readonly (ClassForPricing | null | undefined)[],
+  show: FeeBandShow,
+): ClassPricing[] {
+  return classes.map((cls) => {
+    if (!cls) return { band: 'breed' };
+    const own = specialAwardClassFee(cls);
+    if (own != null) return { ownFeePence: own };
+    return { band: classFeeBand(cls, show) };
+  });
 }
 
 function paidPackagePence(ctx: FeeContext): number | null {
@@ -256,22 +372,37 @@ export function computeOrderFees(
   ctx: FeeContext,
 ): OrderFeeResult {
   const subsequent = subsequentClassFee(ctx);
-  const firstFee = payingFirstClassFee(ctx);
   const packagePence = paidPackagePence(ctx);
+
+  // Slot i of a dog: a Special Award Class's own fee, or the band of a normal
+  // class (missing → `breed`, the normal first fee).
+  const ownFeeAt = (e: DogEntryInput, i: number): number | null => {
+    const p = e.classPricing?.[i];
+    return p != null && 'ownFeePence' in p ? p.ownFeePence : null;
+  };
+  const bandAt = (e: DogEntryInput, i: number): FeeBand => {
+    const p = e.classPricing?.[i];
+    return p != null && 'band' in p ? p.band : 'breed';
+  };
 
   // A dog counts as a "paying dog" (toward the multi-dog package + the first/
   // subsequent tier) only if it has at least one NORMAL (non-special) class.
   // A dog entered only in Special Award Classes pays just those flat fees.
-  const regularClassCount = (e: DogEntryInput): number => {
-    if (e.specialClassFees == null) return e.classCount;
-    let n = 0;
-    for (let i = 0; i < e.classCount; i++) if (e.specialClassFees[i] == null) n++;
-    return n;
+  // Its first-entry fee is the dearest band among its normal classes, charged
+  // on the first class in that band (`firstSlotIndex`).
+  type DogFirst = { index: number; fee: number };
+  const dogFirst = (e: DogEntryInput): DogFirst | null => {
+    let best: DogFirst | null = null;
+    for (let i = 0; i < e.classCount; i++) {
+      if (ownFeeAt(e, i) != null) continue;
+      const fee = firstEntryFeeForBand(ctx, bandAt(e, i));
+      if (best == null || fee > best.fee) best = { index: i, fee };
+    }
+    return best;
   };
-  const payingEntries = entries.filter(
-    (e) => e.kind === 'standard' && regularClassCount(e) > 0,
-  );
-  const payingDogCount = payingEntries.length;
+  const firstByEntry = entries.map((e) => (e.kind === 'standard' ? dogFirst(e) : null));
+  const payingFirsts = firstByEntry.filter((f): f is DogFirst => f != null);
+  const payingDogCount = payingFirsts.length;
   // Dogs from earlier paid baskets count toward the threshold (per exhibitor
   // per show), and what their first classes already cost comes off the
   // package.
@@ -284,8 +415,9 @@ export function computeOrderFees(
     payingDogCount > 0 &&
     showPayingDogCount >= ctx.multiDogThreshold;
 
-  // What this basket's dogs' first classes would cost on their own.
-  const ownFirstFees = firstFee * payingDogCount;
+  // What this basket's dogs' first classes would cost on their own — each
+  // dog's own band first fee.
+  const ownFirstFees = payingFirsts.reduce((sum, f) => sum + f.fee, 0);
   // What they cost between them under the package: whatever is left of it
   // after the earlier baskets (nothing earlier → the package price itself),
   // and NEVER more than their own first-class fees. The package is a cap,
@@ -302,19 +434,28 @@ export function computeOrderFees(
   const multiDogApplied = thresholdMet && firstClassBudget < ownFirstFees;
 
   // Split it across the paying entries' first-class slot so the
-  // entry_classes breakdown lines up. Rounding remainder lands on the last
-  // paying entry so the per-entry sum exactly equals the budget.
+  // entry_classes breakdown lines up: each dog's share is in proportion to
+  // its own first fee (so a £19 dog in a £130 package with four £31 dogs is
+  // never shown paying more than its own £19). When every dog's first fee is
+  // the same — every show before fee bands — this is exactly the old even
+  // split. Rounding remainder lands on the last paying entry so the
+  // per-entry sum exactly equals the budget.
   const packageSplits: number[] = [];
   if (multiDogApplied && payingDogCount > 0) {
-    const perDog = Math.floor(firstClassBudget / payingDogCount);
-    const remainder = firstClassBudget - perDog * payingDogCount;
+    let allotted = 0;
     for (let i = 0; i < payingDogCount; i++) {
-      packageSplits.push(i === payingDogCount - 1 ? perDog + remainder : perDog);
+      if (i === payingDogCount - 1) {
+        packageSplits.push(firstClassBudget - allotted);
+      } else {
+        const share = Math.floor((firstClassBudget * payingFirsts[i]!.fee) / ownFirstFees);
+        packageSplits.push(share);
+        allotted += share;
+      }
     }
   }
 
   let payingIdx = 0;
-  const perEntry: EntryFeeBreakdown[] = entries.map((entry) => {
+  const perEntry: EntryFeeBreakdown[] = entries.map((entry, entryIdx) => {
     if (entry.kind === 'junior_handler') {
       const jh = ctx.juniorHandlerFeePence ?? 0;
       // JH is a flat per-entry fee — attribute to the first class slot,
@@ -338,20 +479,19 @@ export function computeOrderFees(
     }
 
     // Standard entry. Special Award Classes are charged their own fee and sit
-    // OUTSIDE the tier + package; the dog's normal classes are priced first /
-    // subsequent as usual. A dog with no normal classes never pays a first fee.
-    const hasRegular = regularClassCount(entry) > 0;
-    const firstSlot = multiDogApplied && hasRegular ? packageSplits[payingIdx]! : firstFee;
-    if (hasRegular) payingIdx++;
-    let seenRegular = false;
+    // OUTSIDE the tier + package; the dog's first-entry fee goes on the class
+    // that earned it, every other normal class is subsequent. A dog with no
+    // normal classes never pays a first fee.
+    const first = firstByEntry[entryIdx] ?? null;
+    const firstSlotFee = first == null ? 0 : multiDogApplied ? packageSplits[payingIdx]! : first.fee;
+    if (first != null) payingIdx++;
     const perClassFees: number[] = [];
     for (let i = 0; i < entry.classCount; i++) {
-      const specialFee = entry.specialClassFees?.[i];
+      const specialFee = ownFeeAt(entry, i);
       if (specialFee != null) {
         perClassFees.push(specialFee); // Special Award Class — its own fee
-      } else if (!seenRegular) {
-        seenRegular = true;
-        perClassFees.push(firstSlot); // first normal class
+      } else if (first != null && i === first.index) {
+        perClassFees.push(firstSlotFee); // the class that earned the first fee
       } else {
         perClassFees.push(subsequent); // subsequent normal class
       }

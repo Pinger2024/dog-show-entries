@@ -48,3 +48,19 @@ export function newShowClassBreed(
   }
   return { breedId: null, isBreedSpecific: false };
 }
+
+/**
+ * Does this show hold exactly ONE breed, so that every one of its classes is a
+ * class of that breed whatever its `breed_id` says? True on a single-breed
+ * show: most of its show_classes rows carry no breed_id at all (the breed is
+ * implicit — see `newShowClassBreed` above: Dog and Bitch classes stay
+ * breed-less), so "no breed" there never means "Any Variety".
+ *
+ * The ONE owner for that fold (27 Nov 2026). Before, it was written privately
+ * in lib/championship-class-requirements.ts; the fee bands
+ * (`classFeeBand` in lib/fee-calc.ts) need the same rule, so a breed-less
+ * Puppy Dog on a GSD show is never charged the stakes / AV price.
+ */
+export function showHoldsOneBreed(show: { showScope: string | null | undefined }): boolean {
+  return show.showScope === 'single_breed';
+}

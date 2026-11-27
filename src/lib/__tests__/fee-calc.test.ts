@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { computeOrderFees, calculatePlatformFee, amountChargedPence, orderAmountChargedPence, type FeeContext, type DogEntryInput } from '../fee-calc';
+import { computeOrderFees, calculatePlatformFee, amountChargedPence, orderAmountChargedPence, type FeeContext, type DogEntryInput, type ClassPricing } from '../fee-calc';
+
+/** Per-class pricing from Special Award Class own fees (null = a normal class). */
+const specials = (fees: (number | null)[]): ClassPricing[] =>
+  fees.map((f) => (f != null ? { ownFeePence: f } : { band: 'breed' }));
 
 // Locked with Amanda 2026-05-14. The live show her demo user described:
 //   non-member single class:  £20
@@ -240,7 +244,7 @@ describe('computeOrderFees — Special Award Classes (own fee, outside tier)', (
 
   it("a dog entered ONLY in a special class pays the class's own fee, not the first fee", () => {
     const r = computeOrderFees(
-      [{ key: 'k', kind: 'standard', classCount: 1, specialClassFees: [SPECIAL] }],
+      [{ key: 'k', kind: 'standard', classCount: 1, classPricing: specials([SPECIAL]) }],
       STD,
     );
     expect(r.total).toBe(SPECIAL);
@@ -250,7 +254,7 @@ describe('computeOrderFees — Special Award Classes (own fee, outside tier)', (
 
   it('the Kathryn case: member, special class only, £3 not the £18 member first fee', () => {
     const r = computeOrderFees(
-      [{ key: 'k', kind: 'standard', classCount: 1, specialClassFees: [SPECIAL] }],
+      [{ key: 'k', kind: 'standard', classCount: 1, classPricing: specials([SPECIAL]) }],
       { ...STD_WITH_MULTI, discountGroup: MEMBER_GROUP },
     );
     expect(r.total).toBe(SPECIAL);
@@ -259,7 +263,7 @@ describe('computeOrderFees — Special Award Classes (own fee, outside tier)', (
   it('normal class + special class: first fee for the normal, own fee for the special', () => {
     // Denise/Miss G Davis: 1 normal (£20 first) + 1 special (£3), in that order.
     const r = computeOrderFees(
-      [{ key: 'd', kind: 'standard', classCount: 2, specialClassFees: [null, SPECIAL] }],
+      [{ key: 'd', kind: 'standard', classCount: 2, classPricing: specials([null, SPECIAL]) }],
       STD,
     );
     expect(r.perEntry[0].perClassFees).toEqual([2000, SPECIAL]);
@@ -269,7 +273,7 @@ describe('computeOrderFees — Special Award Classes (own fee, outside tier)', (
 
   it('keeps perClassFees aligned when the special class comes FIRST', () => {
     const r = computeOrderFees(
-      [{ key: 'd', kind: 'standard', classCount: 2, specialClassFees: [SPECIAL, null] }],
+      [{ key: 'd', kind: 'standard', classCount: 2, classPricing: specials([SPECIAL, null]) }],
       STD,
     );
     // special slot = £3, the normal slot is the dog's first normal class = £20
@@ -279,7 +283,7 @@ describe('computeOrderFees — Special Award Classes (own fee, outside tier)', (
 
   it('two normal + one special: first + subsequent + own fee', () => {
     const r = computeOrderFees(
-      [{ key: 'd', kind: 'standard', classCount: 3, specialClassFees: [null, null, SPECIAL] }],
+      [{ key: 'd', kind: 'standard', classCount: 3, classPricing: specials([null, null, SPECIAL]) }],
       STD,
     );
     expect(r.perEntry[0].perClassFees).toEqual([2000, 1000, SPECIAL]);
@@ -292,7 +296,7 @@ describe('computeOrderFees — Special Award Classes (own fee, outside tier)', (
     const r = computeOrderFees(
       [
         dog('a'), dog('b'), dog('c'),
-        { key: 'x', kind: 'standard', classCount: 1, specialClassFees: [SPECIAL] },
+        { key: 'x', kind: 'standard', classCount: 1, classPricing: specials([SPECIAL]) },
       ],
       STD_WITH_MULTI,
     );
@@ -303,7 +307,7 @@ describe('computeOrderFees — Special Award Classes (own fee, outside tier)', (
 
   it('a dog in two special classes pays both own fees, nothing else', () => {
     const r = computeOrderFees(
-      [{ key: 'z', kind: 'standard', classCount: 2, specialClassFees: [SPECIAL, 500] }],
+      [{ key: 'z', kind: 'standard', classCount: 2, classPricing: specials([SPECIAL, 500]) }],
       { ...STD, discountGroup: MEMBER_GROUP },
     );
     expect(r.perEntry[0].perClassFees).toEqual([SPECIAL, 500]);
@@ -513,8 +517,8 @@ describe("computeOrderFees — the package never costs more than the dogs' own f
   });
 
   it('Special Award Classes stay outside the comparison: own firsts £48 + specials, not £50 + specials', () => {
-    const withSpecial = (k: string): DogEntryInput => ({ key: k, kind: 'standard', classCount: 2, specialClassFees: [null, SAC] });
-    const specialOnly: DogEntryInput = { key: 'x', kind: 'standard', classCount: 1, specialClassFees: [SAC] };
+    const withSpecial = (k: string): DogEntryInput => ({ key: k, kind: 'standard', classCount: 2, classPricing: specials([null, SAC]) });
+    const specialOnly: DogEntryInput = { key: 'x', kind: 'standard', classCount: 1, classPricing: specials([SAC]) };
     const r = computeOrderFees([withSpecial('a'), withSpecial('b'), withSpecial('c'), specialOnly], {
       ...STD_WITH_MULTI,
       discountGroup: { firstEntryFeePence: 1600, multiDogPackagePence: 5000 },

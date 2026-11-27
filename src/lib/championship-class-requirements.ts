@@ -33,6 +33,8 @@
  * a single implicit-breed bucket with no name.
  */
 
+import { showHoldsOneBreed } from './show-class-breed';
+
 export type ChampionshipClassSex = 'dog' | 'bitch';
 
 export interface ChampionshipClassInput {
@@ -85,7 +87,7 @@ export function missingChampionshipClasses({
 }: ChampionshipClassRequirementsInput): MissingChampionshipClass[] {
   if (showType !== 'championship' || showRuleset === 'wusv') return [];
 
-  const isSingleBreed = showScope === 'single_breed';
+  const isSingleBreed = showHoldsOneBreed({ showScope });
   const fallbackBreed = isSingleBreed
     ? classes.find((c) => c.breedId && c.breedName)
     : undefined;
@@ -172,6 +174,6 @@ export function championshipClassesComplete(input: ChampionshipClassRequirements
   if (input.showType !== 'championship' || input.showRuleset === 'wusv') return true;
   if (input.classes.length === 0) return true;
   const hasABreedGroup =
-    input.showScope === 'single_breed' || input.classes.some((c) => c.breedId || c.breedName);
+    showHoldsOneBreed(input) || input.classes.some((c) => c.breedId || c.breedName);
   return hasABreedGroup && missingChampionshipClasses(input).length === 0;
 }
