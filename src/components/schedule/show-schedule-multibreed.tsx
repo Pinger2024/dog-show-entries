@@ -35,6 +35,7 @@ import { getRkcScheduleProfile } from '@/lib/rkc-schedule-profile';
 import { entryDeclaration } from '@/lib/rkc-entry-declaration';
 import { isRkcJudgesWelfareStatement } from '@/lib/rkc-statements';
 import { what3wordsAddress } from '@/lib/what3words';
+import { judgeDisplayName } from '@/lib/judging/display-name';
 
 // ── Main Component ─────────────────────────────────────────────────────────────
 //
@@ -524,7 +525,7 @@ export function ShowScheduleMultibreed({
               // "Dogs & Bitches" etc.); fall back to breed list for multi-breed shows.
               const roleLabel = judge.role
                 ?? (judge.breeds.length > 0 ? judge.breeds.join(', ') : 'Breed Classes');
-              const nameWithAffix = judge.affix ? `${judge.name} (${judge.affix})` : judge.name;
+              const nameWithAffix = judgeDisplayName({ name: judge.name, affix: judge.affix });
               return (
                 <View key={i} style={s.judgeRow}>
                   <Text style={s.judgeName}>{nameWithAffix}</Text>
@@ -1000,7 +1001,7 @@ export function ShowScheduleMultibreed({
                   wrap={false}
                 >
                   {sacJudges.map((j, ji) => {
-                    const namePart = j.affix ? `${j.name} (${j.affix})` : j.name;
+                    const namePart = judgeDisplayName({ name: j.name, affix: j.affix });
                     return (
                       <Text key={ji} style={{ fontFamily: 'Inter', fontSize: 7.5, color: C.textDark, marginVertical: 0.5 }}>
                         <Text style={{ fontWeight: 'bold', color: C.primary }}>Judge:</Text> {namePart}

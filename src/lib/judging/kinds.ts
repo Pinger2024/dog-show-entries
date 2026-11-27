@@ -44,6 +44,9 @@ export type KindLevel = 'breed' | 'group' | 'show' | 'custom';
 export interface KindMeta {
   /** How the role is named to a secretary. */
   label: string;
+  /** The short form printed in tight places (the schedule's BIS & Group
+   *  panel: "BIS", "Puppy Group") — the stock judge_roles.shortLabel. */
+  shortLabel: string;
   level: KindLevel;
   sortOrder: number;
   /** The RKC-stock judge_roles.name this kind replaces (scripts/seed-judge-roles.ts),
@@ -55,29 +58,46 @@ export interface KindMeta {
 /** Total over the kinds: a new kind with no entry fails the type-check (the
  *  AWARD_HOLDER_SCOPE pattern in lib/top-awards.ts). */
 export const KIND_META: Record<JudgeAssignmentKind, KindMeta> = {
-  breed: { label: 'Breed classes', level: 'breed', sortOrder: 10, stockRoleName: null },
-  referee: { label: 'Referee', level: 'breed', sortOrder: 20, stockRoleName: null },
-  special_awards_classes: { label: 'Special Awards Classes', level: 'breed', sortOrder: 30, stockRoleName: null },
-  junior_handling: { label: 'Junior Handling', level: 'breed', sortOrder: 40, stockRoleName: null },
-  class: { label: 'Class judge', level: 'breed', sortOrder: 50, stockRoleName: null },
-  group: { label: 'Group', level: 'group', sortOrder: 110, stockRoleName: 'Group Judge' },
-  puppy_group: { label: 'Puppy Group', level: 'group', sortOrder: 120, stockRoleName: 'Puppy Group Judge' },
-  veteran_group: { label: 'Veteran Group', level: 'group', sortOrder: 130, stockRoleName: 'Veteran Group Judge' },
-  special_beginners_group: {
-    label: 'Special Beginners Group', level: 'group', sortOrder: 140, stockRoleName: 'Special Beginners Group Judge',
+  breed: { label: 'Breed classes', shortLabel: 'Breed', level: 'breed', sortOrder: 10, stockRoleName: null },
+  referee: { label: 'Referee', shortLabel: 'Referee', level: 'breed', sortOrder: 20, stockRoleName: null },
+  special_awards_classes: {
+    label: 'Special Awards Classes', shortLabel: 'Special Awards', level: 'breed', sortOrder: 30, stockRoleName: null,
   },
-  breeders_group: { label: 'Breeders Group', level: 'group', sortOrder: 150, stockRoleName: 'Breeders Group Judge' },
-  junior_group: { label: 'Junior Group', level: 'group', sortOrder: 160, stockRoleName: 'Junior Group Judge' },
-  best_in_show: { label: 'Best in Show', level: 'show', sortOrder: 210, stockRoleName: 'Best in Show Judge' },
-  best_puppy_in_show: { label: 'Best Puppy in Show', level: 'show', sortOrder: 220, stockRoleName: 'Best Puppy in Show Judge' },
+  junior_handling: {
+    label: 'Junior Handling', shortLabel: 'Junior Handling', level: 'breed', sortOrder: 40, stockRoleName: null,
+  },
+  class: { label: 'Class judge', shortLabel: 'Class', level: 'breed', sortOrder: 50, stockRoleName: null },
+  group: { label: 'Group', shortLabel: 'Group', level: 'group', sortOrder: 110, stockRoleName: 'Group Judge' },
+  puppy_group: {
+    label: 'Puppy Group', shortLabel: 'Puppy Group', level: 'group', sortOrder: 120, stockRoleName: 'Puppy Group Judge',
+  },
+  veteran_group: {
+    label: 'Veteran Group', shortLabel: 'Veteran Group', level: 'group', sortOrder: 130, stockRoleName: 'Veteran Group Judge',
+  },
+  special_beginners_group: {
+    label: 'Special Beginners Group', shortLabel: 'SB Group', level: 'group', sortOrder: 140,
+    stockRoleName: 'Special Beginners Group Judge',
+  },
+  breeders_group: {
+    label: 'Breeders Group', shortLabel: 'Breeders Group', level: 'group', sortOrder: 150, stockRoleName: 'Breeders Group Judge',
+  },
+  junior_group: {
+    label: 'Junior Group', shortLabel: 'Junior Group', level: 'group', sortOrder: 160, stockRoleName: 'Junior Group Judge',
+  },
+  best_in_show: { label: 'Best in Show', shortLabel: 'BIS', level: 'show', sortOrder: 210, stockRoleName: 'Best in Show Judge' },
+  best_puppy_in_show: {
+    label: 'Best Puppy in Show', shortLabel: 'BPIS', level: 'show', sortOrder: 220, stockRoleName: 'Best Puppy in Show Judge',
+  },
   best_veteran_in_show: {
-    label: 'Best Veteran in Show', level: 'show', sortOrder: 230, stockRoleName: 'Best Veteran in Show Judge',
+    label: 'Best Veteran in Show', shortLabel: 'BVIS', level: 'show', sortOrder: 230, stockRoleName: 'Best Veteran in Show Judge',
   },
   best_special_beginner_in_show: {
-    label: 'Best Special Beginner in Show', level: 'show', sortOrder: 240, stockRoleName: null,
+    label: 'Best Special Beginner in Show', shortLabel: 'BSBIS', level: 'show', sortOrder: 240, stockRoleName: null,
   },
-  breeders_competition: { label: 'Breeders Competition', level: 'show', sortOrder: 250, stockRoleName: null },
-  custom: { label: 'Other role', level: 'custom', sortOrder: 900, stockRoleName: null },
+  breeders_competition: {
+    label: 'Breeders Competition', shortLabel: 'Breeders', level: 'show', sortOrder: 250, stockRoleName: null,
+  },
+  custom: { label: 'Other role', shortLabel: 'Other', level: 'custom', sortOrder: 900, stockRoleName: null },
 };
 
 /** The group-level kinds: a row of one of these names its breed group. */
@@ -122,6 +142,17 @@ export function isPanelRow(row: HasKind): boolean {
 /** Judging the breed's own classes, by sex or both. */
 export function isBreedRow(row: HasKind): boolean {
   return row.kind === 'breed';
+}
+
+/** The referee of a breed judged by sex: decides between the dog and bitch
+ *  judges, and judges no class of their own. */
+export function isRefereeRow(row: HasKind): boolean {
+  return row.kind === 'referee';
+}
+
+/** The judge of one named class (stakes, handling, Any Variety). */
+export function isClassRow(row: HasKind): boolean {
+  return row.kind === 'class';
 }
 
 /** RKC: a judge may not exhibit in what they judge — except Junior Handling,

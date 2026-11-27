@@ -11,6 +11,7 @@
  * Special Award classes are left out: the page gives them their own section.
  */
 import { sectionClasses, type ClassSection, type SectionableClass } from '@/lib/class-labels';
+import type { JudgedClass } from '@/lib/judging/class-judge';
 
 export type BreedGroupClass = SectionableClass & {
   id: string;
@@ -42,4 +43,25 @@ export function breedClassGroups<T extends BreedGroupClass>(
       sections: sectionClasses(breedClasses, (c) => c),
     }))
     .sort((a, b) => a.groupSortOrder - b.groupSortOrder || a.breedName.localeCompare(b.breedName));
+}
+
+/**
+ * A breed group's "Judge:" line: whoever judges its classes, in running
+ * order, each person once — the one matcher (judgeForClass). The page used to
+ * add every row naming the breed, and every row naming NO breed to every
+ * breed, so on a multi-breed show a stakes or group judge read as every
+ * breed's judge.
+ */
+export function breedGroupJudgeNames<T extends BreedGroupClass & JudgedClass>(
+  group: BreedClassGroup<T>,
+  whoJudges: (cls: T) => { name: string } | null,
+): string[] {
+  const names: string[] = [];
+  for (const section of group.sections) {
+    for (const sc of section.classes) {
+      const name = whoJudges(sc)?.name;
+      if (name && !names.includes(name)) names.push(name);
+    }
+  }
+  return names;
 }

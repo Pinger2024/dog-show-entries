@@ -15,18 +15,21 @@
  * assigned" on the checklist while the coverage dashboard still showed the
  * breed classes uncovered.
  *
- * This function is the moved-verbatim body of the old `getJudgeCoverage` —
- * same queries, same lanes, same exact-over-catch-all matching preference —
- * plus `allCovered`. Every caller that needs to know "is this show's judging
- * fully covered" (the dashboard, the checklist, anything future) must go
+ * Slice 2 of the judge-assignment redesign (27 Nov 2026): the requirement
+ * list is `judgingSlots` and "who covers it" is the shared class matcher
+ * (src/lib/judging/), so coverage, the add-judge wizard and the printed
+ * documents read one rule. The old catch-all matching let a Junior Handling
+ * row (no breed, no sex) "cover" a mixed Veteran class.
+ *
+ * Every caller that needs to know "is this show's judging fully covered" (the dashboard, the checklist, anything future) must go
  * through this. Do not hand-roll a second copy — see CLAUDE.md "One owner
  * per rule".
  */
 import { eq } from 'drizzle-orm';
 import type { db as Database } from '@/server/db';
 import { shows, showClasses, judgeAssignments } from '@/server/db/schema';
-import { isSpecialAwardClass } from '@/lib/class-labels';
-import { isSpecialAwardsClassesRow } from '@/lib/judging/kinds';
+import { judgingSlots, slotCoverage } from '@/lib/judging/slots';
+import type { ClassNeed } from '@/lib/judging/class-judge';
 
 export type JudgeCoverageItem = {
   breedId: string | null;
@@ -35,6 +38,11 @@ export type JudgeCoverageItem = {
   sex: string | null;
   classCount: number;
   isSpecialAwards: boolean;
+  /** The kind of judge this line needs (src/lib/judging/class-judge.ts) —
+   *  the wizard's "Add" pre-ticks the matching box by it. */
+  need: ClassNeed;
+  /** need 'class': the one class (a stakes or variety class). */
+  showClassId: string | null;
   covered: boolean;
   judges: { judgeId: string; judgeName: string; assignmentId: string }[];
   judgeName: string | null;
@@ -63,11 +71,10 @@ export async function computeJudgeCoverage(
   db: typeof Database,
   showId: string,
 ): Promise<JudgeCoverageResult> {
-  // Get the show (for single-breed name) and all classes + assignments in parallel
-  const [show, classes, assignmentRows] = await Promise.all([
+  const [show, classes, assignments] = await Promise.all([
     db.query.shows.findFirst({
       where: eq(shows.id, showId),
-      columns: { showScope: true },
+      columns: { showScope: true, breedId: true },
     }),
     db.query.showClasses.findMany({
       where: eq(showClasses.showId, showId),
@@ -78,103 +85,34 @@ export async function computeJudgeCoverage(
       with: { judge: true, breed: true },
     }),
   ]);
-  const assignments = assignmentRows;
+  const judgingShow = { showScope: show?.showScope ?? null, breedId: show?.breedId ?? null };
 
-  // Build unique requirements from classes. Split by:
-  //   1. breedId + sex (the original axes)
-  //   2. AND whether the class is a Special Award Class — those need
-  //      a separate "Special Awards Classes" judge per Amanda's spec
-  //      2026-05-14, and must never be lumped with the breed's
-  //      regular null-sex classes (e.g. Veteran).
-  const requirementsMap = new Map<string, {
-    breedId: string | null;
-    breedName: string | null;
-    label: string;
-    sex: string | null;
-    classCount: number;
-    isSpecialAwards: boolean;
-  }>();
+  // What needs a judge, and who covers it: the slot list and the matcher
+  // the printed documents use (src/lib/judging/slots.ts) — so "covered"
+  // here means a name prints in the judges' book.
+  const slots = judgingSlots(judgingShow, classes);
+  const covers = slotCoverage(judgingShow, assignments, slots, (a) => a.judgeId);
 
-
-  for (const sc of classes) {
-    const sac = isSpecialAwardClass(sc);
-    const key = sac
-      ? `sac:${sc.breedId ?? 'all'}`
-      : `${sc.breedId ?? 'all'}:${sc.sex ?? 'both'}`;
-    const existing = requirementsMap.get(key);
-    if (existing) {
-      existing.classCount++;
-    } else {
-      // For breed-less classes: use breed name, class name (JH), or scope-aware fallback
-      const isJuniorHandling = sc.classDefinition?.type === 'junior_handler';
-      const label = sac
-        ? (sc.breed?.name ? `${sc.breed.name} — Special Awards Classes` : 'Special Awards Classes')
-        : (sc.breed?.name
-            ?? (isJuniorHandling ? 'Junior Handling'
-              : show?.showScope === 'single_breed' ? 'Breed Classes' : 'All Breeds'));
-      requirementsMap.set(key, {
-        breedId: sc.breedId,
-        breedName: sc.breed?.name ?? null,
-        label,
-        sex: sac ? null : sc.sex,
-        classCount: 1,
-        isSpecialAwards: sac,
-      });
-    }
-  }
-
-  // Check which requirements are covered by assignments
-  const coverage: JudgeCoverageItem[] = Array.from(requirementsMap.values()).map((req) => {
-    // SAC assignments and "regular breed-judge" assignments live in
-    // different lanes — keep them apart so a SAC assignment doesn't
-    // appear to cover Junior Handling and vice versa.
-    const lanedAssignments = req.isSpecialAwards
-      ? assignments.filter((a) => isSpecialAwardsClassesRow(a))
-      : assignments.filter((a) => !isSpecialAwardsClassesRow(a));
-
-    // Find ALL matching assignments. breed=null or sex=null on an
-    // assignment is treated as a catch-all — "any breed" / "any sex".
-    const matching = lanedAssignments.filter((a) => {
-      const breedMatch = req.breedId
-        ? a.breedId === req.breedId || a.breedId === null
-        : a.breedId === null;
-      const sexMatch = req.sex === null
-        ? a.sex === null
-        : (a.sex === null || a.sex === req.sex);
-      return breedMatch && sexMatch;
-    });
-
-    // Prefer assignments that match BOTH breed and sex exactly over
-    // catch-all matches. Without this, a null-breed null-sex assignment
-    // (e.g. Junior Handling) wrongly claims coverage of a breed-
-    // specific mixed-sex class like Veteran — they have the same
-    // shape in the DB. Exact breed + exact sex wins; catch-alls
-    // only appear when nothing more specific exists.
-    const exact = matching.filter(
-      (a) =>
-        a.sex === req.sex &&
-        (req.breedId ? a.breedId === req.breedId : a.breedId === null),
-    );
-    const best = exact.length > 0 ? exact : matching;
-
+  const coverage: JudgeCoverageItem[] = slots.map((slot, i) => {
     // Deduplicate by judge
     const seen = new Set<string>();
     const judges: { judgeId: string; judgeName: string; assignmentId: string }[] = [];
-    for (const a of best) {
+    for (const a of covers[i]!.rows) {
       if (!seen.has(a.judgeId)) {
         seen.add(a.judgeId);
         judges.push({ judgeId: a.judgeId, judgeName: a.judge.name, assignmentId: a.id });
       }
     }
-
     return {
-      breedId: req.breedId,
-      breedName: req.breedName,
-      label: req.label,
-      sex: req.sex,
-      classCount: req.classCount,
-      isSpecialAwards: req.isSpecialAwards,
-      covered: judges.length > 0,
+      breedId: slot.breedId,
+      breedName: slot.breedName,
+      label: slot.label,
+      sex: slot.sex,
+      classCount: slot.classes.length,
+      isSpecialAwards: slot.isSpecialAwards,
+      need: slot.need,
+      showClassId: slot.showClassId,
+      covered: covers[i]!.covered,
       judges,
       // Keep flat fields for backwards compat
       judgeName: judges[0]?.judgeName ?? null,
