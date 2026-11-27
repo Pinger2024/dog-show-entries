@@ -408,6 +408,8 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
     juniorHandlerFee: show.juniorHandlerFee ?? null,
     multiDogThreshold: show.multiDogThreshold ?? null,
     multiDogPackagePence: show.multiDogPackagePence ?? null,
+    lateEntrySurchargePence: show.lateEntrySurchargePence ?? null,
+    lateEntrySurchargeFrom: show.lateEntrySurchargeFrom ?? null,
     regionalFeeConfig:
       (show as { regionalFeeConfig?: RegionalFeeConfig | null }).regionalFeeConfig ?? null,
     discountGroups: discountGroups.map((g) => ({

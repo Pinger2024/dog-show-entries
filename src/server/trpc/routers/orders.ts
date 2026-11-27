@@ -17,6 +17,7 @@ import { priceOrderExtras } from '@/server/services/order-extras-pricing';
 import { sundryViolationError } from '@/server/services/sundry-selection';
 import { sendExtrasAddedEmail, sendOrderPaidEmails } from '@/server/services/email';
 import { priorPackageStanding } from '@/server/services/package-pricing';
+import { onlineCheckoutLateEntryNow } from '@/server/services/late-entry-surcharge';
 import {
   orders,
   entries,
@@ -45,6 +46,7 @@ import { takeGuestCheckoutAttempt } from '@/server/services/rate-limit';
 import {
   computeOrderFees,
   buildFeeContext,
+  entriesSubtotalPence,
   classPricingInputs,
   amountChargedPence,
   type DogEntryInput,
@@ -631,6 +633,11 @@ async function placeOrder(
   // rows below — sourced from whichever engine applies.
   let entriesSubtotal = 0;
   let perEntryBreakdown: { fee: number; perClassFees: number[] }[] | null = null;
+  // Late online entry surcharge — RKC engine path only (computeOrderFees
+  // decides it; regional shows and the legacy per-class fallback never
+  // charge it). Club money, inside entriesSubtotal → totalAmount, and kept on
+  // the order so every receipt and the settlement can itemise it.
+  let lateEntrySurchargeTotalPence = 0;
 
   if (isRegional) {
     // Dogs this exhibitor already has at this show count towards the scale —
@@ -682,6 +689,8 @@ async function placeOrder(
       // classPricingInputs. Aligned to classIds order so perClassFees[idx]
       // matches.
       classPricing: classPricingInputs(e.classIds.map((cid) => classMap.get(cid)), bandShow),
+      // For the late-entry surcharge's once-per-dog rule.
+      dogId: e.entryType === 'standard' ? e.dogId ?? null : null,
     }));
     const usePerClassFallback = show.firstEntryFee == null;
     // Dogs this exhibitor already has at this show count toward the
@@ -702,10 +711,17 @@ async function placeOrder(
                   show,
                 })
               : undefined,
+            // An online basket checked out NOW (server time — never the
+            // client's): the late-entry surcharge is due on each NEW paying
+            // dog when the show charges one and its date has come. Dogs
+            // already at the show (any basket, any owner) never pay it twice.
+            lateEntry: await onlineCheckoutLateEntryNow(db, { show, dogIds }),
           }),
         );
     if (feeResult) {
-      entriesSubtotal = feeResult.total;
+      // Entry fees + late-entry surcharge — ONE sum, entriesSubtotalPence.
+      entriesSubtotal = entriesSubtotalPence(feeResult);
+      lateEntrySurchargeTotalPence = feeResult.lateEntrySurchargePence;
       perEntryBreakdown = feeResult.perEntry.map((e) => ({
         fee: e.fee,
         perClassFees: e.perClassFees,
@@ -773,6 +789,7 @@ async function placeOrder(
       totalAmount,
       platformFeePence,
       donationPence,
+      lateEntrySurchargeTotalPence,
       donationAffix:
         donationPence > 0 ? input.donationAffix?.trim() || null : null,
       referralSource: input.referralSource?.toLowerCase() ?? null,
@@ -944,6 +961,7 @@ async function placeOrder(
     entryCount: String(input.entries.length),
     platformFeePence: String(platformFeePence),
     subtotalPence: String(totalAmount),
+    lateEntrySurchargePence: String(lateEntrySurchargeTotalPence),
   });
 
   // Update order with Stripe PI ID
@@ -969,6 +987,7 @@ async function placeOrder(
     totalAmount,
     platformFeePence,
     grossAmount,
+    lateEntrySurchargeTotalPence,
     entryCount: createdEntries.length,
     freeEntry: false,
   };

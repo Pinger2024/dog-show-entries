@@ -635,6 +635,19 @@ export async function runStartupMigrations() {
       ADD COLUMN IF NOT EXISTS first_entry_fee_variety_pence INTEGER;
   `);
 
+  // ── 2026-11-27: late online entry surcharge — "£__ per dog for entries made
+  // online from __" on the show, and what each order paid of it. Show columns
+  // nullable, no default: null = no surcharge, so every existing show prices
+  // exactly as before. The order column defaults to 0 (nothing paid). ──
+  await db.execute(sql`
+    ALTER TABLE shows
+      ADD COLUMN IF NOT EXISTS late_entry_surcharge_pence INTEGER,
+      ADD COLUMN IF NOT EXISTS late_entry_surcharge_from TIMESTAMPTZ;
+  `);
+  await db.execute(sql`
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS late_entry_surcharge_total_pence INTEGER NOT NULL DEFAULT 0;
+  `);
+
   // -- 2026-11-14: judge-offer terms + the judge's answer (see migrateJudgeOfferTerms above) --
   await migrateJudgeOfferTerms(db);
 

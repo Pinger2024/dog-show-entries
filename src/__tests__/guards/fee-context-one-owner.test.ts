@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { findFiles, PROJECT_ROOT } from '../helpers/static-scan';
-import { buildFeeContext, discountGroupFees, type ShowFeeColumns } from '@/lib/fee-calc';
+import { buildFeeContext, discountGroupFees, LATE_ENTRY_EXEMPT, onlineCheckoutLateEntry, type ShowFeeColumns } from '@/lib/fee-calc';
 
 // GUARD (27 Nov 2026): the RKC fee engine's input — the FeeContext — was
 // assembled by hand in six places (orders.checkout, manual entry, entry
@@ -118,7 +118,7 @@ describe('the FeeContext has one owner — buildFeeContext', () => {
     };
     const prior = { payingDogCount: 2, firstClassPaidPence: 6200 };
     const group = { firstEntryFeePence: 1900, firstEntryFeeCcPence: 2900, firstEntryFeeVarietyPence: null, multiDogPackagePence: null };
-    expect(buildFeeContext({ show, discountGroup: group, prior })).toEqual({
+    expect(buildFeeContext({ show, discountGroup: group, prior, lateEntry: LATE_ENTRY_EXEMPT.notABasket })).toEqual({
       firstEntryFeePence: 3100,
       firstEntryFeeCcPence: 3400,
       firstEntryFeeVarietyPence: 1900,
@@ -129,7 +129,17 @@ describe('the FeeContext has one owner — buildFeeContext', () => {
       multiDogPackagePence: 13000,
       discountGroup: group,
       prior,
+      lateEntry: null,
     });
+    // The late-entry surcharge reaches the context ONLY through its channel:
+    // an online basket after the date carries it, every exempt path never does.
+    const late = { ...show, lateEntrySurchargePence: 200, lateEntrySurchargeFrom: new Date('2027-02-10T00:00:00Z') };
+    expect(
+      buildFeeContext({ show: late, discountGroup: null, prior: null, lateEntry: onlineCheckoutLateEntry(late, new Date('2027-02-10T00:00:00Z'), ['d1']) }).lateEntry,
+    ).toEqual({ surchargePence: 200, alreadyEnteredDogIds: ['d1'] });
+    for (const exempt of Object.values(LATE_ENTRY_EXEMPT)) {
+      expect(buildFeeContext({ show: late, discountGroup: null, prior: null, lateEntry: exempt }).lateEntry).toBeNull();
+    }
     // A discount-group ROW (extra columns) becomes just the two fee fields.
     expect(
       discountGroupFees({ id: 'x', label: 'Members', firstEntryFeePence: 1600, multiDogPackagePence: 4000 } as never),

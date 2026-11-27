@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
+import { parseLondonDateTimeInput } from '@/lib/date-utils';
 import { and, eq, gte, lte, sql, asc, isNull, or, inArray, isNotNull, exists, count } from 'drizzle-orm';
 import {
   publicProcedure,
@@ -851,13 +852,19 @@ export const showsRouter = createTRPCRouter({
         juniorHandlerFee: z.number().int().min(0).nullable().optional(),
         multiDogThreshold: z.number().int().min(2).nullable().optional(),
         multiDogPackagePence: z.number().int().min(0).nullable().optional(),
+        // Late online entry surcharge (27 Nov 2026): pence per dog, and the
+        // DAY it starts as the secretary picked it (YYYY-MM-DD), stored as
+        // 00:00 UK time that day. Charged only through lib/fee-calc
+        // showLateEntrySurcharge.
+        lateEntrySurchargePence: z.number().int().min(0).nullable().optional(),
+        lateEntrySurchargeFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
         // Regional (SV/WUSV) tiered fee config — the club-editable per-dog scale
         // + member column + first-time/donation options.
         regionalFeeConfig: regionalFeeConfigSchema.nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, entriesOpenDate, entryCloseDate, postalCloseDate, ...rest } = input;
+      const { id, entriesOpenDate, entryCloseDate, postalCloseDate, lateEntrySurchargeFrom, ...rest } = input;
 
       await verifyShowAccess(ctx.db, ctx.session.user.id, id, { callerIsAdmin: ctx.callerIsAdmin });
 
@@ -980,6 +987,19 @@ export const showsRouter = createTRPCRouter({
         updateData.postalCloseDate = postalCloseDate
           ? new Date(postalCloseDate)
           : null;
+      }
+      if (lateEntrySurchargeFrom !== undefined) {
+        // A picked day means 00:00 UK time on it — the date-utils owner, never
+        // `new Date('YYYY-MM-DD')` (UTC midnight, an hour late in summer).
+        let from: Date | null = null;
+        if (lateEntrySurchargeFrom) {
+          const iso = parseLondonDateTimeInput(lateEntrySurchargeFrom);
+          if (!iso) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: 'Please pick a real date for the late entry charge.' });
+          }
+          from = new Date(iso);
+        }
+        updateData.lateEntrySurchargeFrom = from;
       }
 
       const [updated] = await ctx.db

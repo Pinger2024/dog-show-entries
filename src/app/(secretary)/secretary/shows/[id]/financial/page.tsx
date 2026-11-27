@@ -41,6 +41,7 @@ import {
 import { useShowId } from '../_lib/show-context';
 import { computeClassBreakdown } from '@/lib/class-breakdown';
 import { orderAmountChargedPence } from '@/lib/fee-calc';
+import { LATE_ENTRY_CHARGE_LABEL } from '@/lib/fee-wording';
 import type { RouterOutputs } from '@/server/trpc/router';
 
 type RefundableOrder = RouterOutputs['secretary']['getRefundableOrders'][number];
@@ -986,6 +987,15 @@ function OrderRefundCard({
             <span>{formatCurrency(line.quantity * line.unitPrice)}</span>
           </div>
         ))}
+        {/* Late online entry surcharge — club money on the ORDER, not in any
+            dog's fee: "Refund fee" on a dog gives back that dog's entry fee
+            only, and "Refund entire order" gives this back too. */}
+        {order.lateEntrySurchargeTotalPence > 0 && (
+          <div className="flex items-center justify-between gap-3 py-1 text-muted-foreground">
+            <p className="min-w-0">{LATE_ENTRY_CHARGE_LABEL}</p>
+            <span className="shrink-0">{formatCurrency(order.lateEntrySurchargeTotalPence)}</span>
+          </div>
+        )}
         {order.platformFeePence > 0 && (
           <div className="flex items-center justify-between gap-3 py-1 text-muted-foreground text-xs">
             <p>Platform fee (£1 + 1%)</p>
@@ -1007,7 +1017,7 @@ function OrderRefundCard({
           {refunded === 0 && (
             <span>
               {order.entries.length > 0
-                ? `Entry fees ${formatCurrency(entryFeesTotal)}${sundryTotal > 0 ? ` + sundries ${formatCurrency(sundryTotal)}` : ''}`
+                ? `Entry fees ${formatCurrency(entryFeesTotal)}${order.lateEntrySurchargeTotalPence > 0 ? ` + late entry charge ${formatCurrency(order.lateEntrySurchargeTotalPence)}` : ''}${sundryTotal > 0 ? ` + sundries ${formatCurrency(sundryTotal)}` : ''}`
                 : `Sundries ${formatCurrency(sundryTotal)}`}
               {' + platform fee'}
             </span>

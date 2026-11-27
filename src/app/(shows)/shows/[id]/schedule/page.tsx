@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { formatCurrency, parseLocalDate } from '@/lib/date-utils';
-import { firstEntryFeeRows } from '@/lib/fee-wording';
+import { firstEntryFeeRows, lateEntrySurchargeSentence } from '@/lib/fee-wording';
 import { displayShowTypeLabel } from '@/lib/show-types';
 import { buildClassLabelMap, CLASS_SECTION_SCREEN_TITLES, sectionClasses } from '@/lib/class-labels';
 import { breedClassGroups } from './_lib/breed-class-groups';
@@ -282,6 +282,10 @@ export default function SchedulePage({
               <InfoCard label="Junior Handler" value={formatCurrency(showAny.juniorHandlerFee)} />
             )}
           </div>
+          {/* Late online entry surcharge — ONE owner for its wording: lib/fee-wording. */}
+          {lateEntrySurchargeSentence(show) && (
+            <p className="mt-2 text-sm text-foreground">{lateEntrySurchargeSentence(show)}</p>
+          )}
           {show.entryCloseDate && (
             <p className="mt-2 text-xs text-muted-foreground">
               Entries close: {format(new Date(show.entryCloseDate), 'd MMMM yyyy')}

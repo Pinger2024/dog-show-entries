@@ -38,6 +38,7 @@ import {
   computeOrderFees,
   buildFeeContext,
   classPricingInputs,
+  LATE_ENTRY_EXEMPT,
   type DiscountGroupFeeColumns,
   type DogEntryInput,
 } from '@/lib/fee-calc';
@@ -340,6 +341,11 @@ export async function priceEntryClassChange(
         excludeOrderId: orderId,
         placedBefore: placedAt,
       }),
+      // A class change is on a dog already entered: it never pays the late
+      // online entry surcharge, and what the order already paid of it
+      // (orders.late_entry_surcharge_total_pence) is never in an entry fee,
+      // so oldFee / newFee / the sibling re-slot below never touch it.
+      lateEntry: LATE_ENTRY_EXEMPT.classChange,
     });
 
     // Special Award Classes charge their own fee, every other class its

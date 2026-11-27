@@ -93,6 +93,44 @@ describe('entry confirmation email payload (TESTING_MAP #126)', () => {
     expect(html).not.toMatch(/Total Paid<\/td>\s*<td[^>]*>£20\.00</);
   });
 
+  it('a late online entry: the late entry charge is its own line, inside Total Paid', async () => {
+    // Late online entry surcharge (27 Nov 2026): £2 for one late dog, carried
+    // on the order (orders.late_entry_surcharge_total_pence) inside totalAmount.
+    const { org } = await makeSecretaryWithOrg();
+    const breed = await makeBreed();
+    const show = await makeShow({ organisationId: org.id, breedId: breed.id, name: 'Toy Show', status: 'entries_open' });
+    const exhibitor = await makeUser({ role: 'exhibitor', email: 'late@test.local', name: 'Late Exhibitor' });
+    const dog = await makeDog({ ownerId: exhibitor.id, breedId: breed.id, registeredName: 'Latecomer' });
+    const showClass = await makeShowClass({ showId: show.id, breedId: breed.id });
+    const order = await makeOrder({ showId: show.id, exhibitorId: exhibitor.id, status: 'paid', totalAmount: 3300 });
+    await testDb.update(orders).set({ platformFeePence: 133, lateEntrySurchargeTotalPence: 200 }).where(eq(orders.id, order.id));
+    const entry = await makeEntry({ showId: show.id, dogId: dog.id, exhibitorId: exhibitor.id, orderId: order.id, status: 'confirmed', totalFee: 3100 });
+    await makeEntryClass({ entryId: entry.id, showClassId: showClass.id });
+
+    await sendEntryConfirmationEmail(order.id);
+
+    const html = (resendMocks.send.mock.calls as unknown as Array<[{ html: string }]>)[0]![0].html;
+    expect(html).toMatch(/Late entry charge<\/td>\s*<td[^>]*>£2\.00</);
+    expect(html).toMatch(/Total Paid<\/td>\s*<td[^>]*>£34\.33</);
+  });
+
+  it('no late entry charge line on an order without one', async () => {
+    const { org } = await makeSecretaryWithOrg();
+    const breed = await makeBreed();
+    const show = await makeShow({ organisationId: org.id, breedId: breed.id, status: 'entries_open' });
+    const exhibitor = await makeUser({ role: 'exhibitor', email: 'ontime@test.local' });
+    const dog = await makeDog({ ownerId: exhibitor.id, breedId: breed.id });
+    const showClass = await makeShowClass({ showId: show.id, breedId: breed.id });
+    const order = await makeOrder({ showId: show.id, exhibitorId: exhibitor.id, status: 'paid', totalAmount: 2000 });
+    const entry = await makeEntry({ showId: show.id, dogId: dog.id, exhibitorId: exhibitor.id, orderId: order.id, status: 'confirmed' });
+    await makeEntryClass({ entryId: entry.id, showClassId: showClass.id });
+
+    await sendEntryConfirmationEmail(order.id);
+
+    const html = (resendMocks.send.mock.calls as unknown as Array<[{ html: string }]>)[0]![0].html;
+    expect(html).not.toContain('Late entry charge');
+  });
+
   it('does not send when the order has no exhibitor email', async () => {
     const { org } = await makeSecretaryWithOrg();
     const show = await makeShow({ organisationId: org.id, status: 'entries_open' });
