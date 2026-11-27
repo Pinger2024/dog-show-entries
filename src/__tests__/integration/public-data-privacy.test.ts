@@ -424,6 +424,22 @@ describe('public show payloads never include judge approval tokens or judge cont
     expect(ja.approvalNote ?? null).toBeNull();
   });
 
+  // The public show page and schedule page tell the Special Awards Classes
+  // and Junior Handling judges apart by the row's kind (src/lib/judging/kinds.ts);
+  // a payload without it would drop the SAC judge from the public schedule.
+  it('anonymous visitors get each judge row\'s kind', async () => {
+    const { org } = await makeSecretaryWithOrg();
+    const show = await makeShow({ organisationId: org.id, status: 'in_progress' });
+    const [sac, jh] = await Promise.all([makeJudge(), makeJudge()]);
+    await makeJudgeAssignment({ showId: show.id, judgeId: sac.id, kind: 'special_awards_classes' });
+    await makeJudgeAssignment({ showId: show.id, judgeId: jh.id, kind: 'junior_handling' });
+    const result = await anon().shows.getById({ id: show.id });
+    const kinds = result.judgeAssignments
+      .map((ja) => `${(ja.judge as { name: string }).name}:${(ja as { kind?: string }).kind}`)
+      .sort();
+    expect(kinds).toEqual([`${jh.name}:junior_handling`, `${sac.name}:special_awards_classes`].sort());
+  });
+
   it('a logged-in exhibitor outside the club gets the same public view', async () => {
     const { show, token } = await showWithPendingApproval();
     const exhibitor = await makeUser({ role: 'exhibitor' });

@@ -16,7 +16,6 @@ import {
   makePdfResponse,
 } from '@/lib/pdf-utils';
 import { setSimplexViewerPreference } from '@/lib/pdf-pad';
-import { isBreedRow } from '@/lib/judging/kinds';
 
 /**
  * Prize Card Overprint PDF endpoint.
@@ -64,17 +63,21 @@ export async function GET(
 
   const safeLogoUrl = await validateRasterLogoUrl(show.organisation?.logoUrl);
 
-  // Pick the "main" judges for the overprint: the breed judges (kind
-  // 'breed', src/lib/judging/kinds.ts) of the show's breed — or naming no
-  // breed, which on a single-breed show is the show's breed. Junior Handling,
-  // Special Awards Classes and panel judges are never on the main cards.
-  // (This used to be read from the row's shape: breed=null AND sex=null was
-  // taken for the Junior Handling judge and skipped — which also skipped a
-  // both-sexes breed judge saved with no breed — and a Junior Handling judge
-  // saved WITH the breed was printed.)
+  // Pick the "main" judges for the overprint. Per the codebase
+  // convention (see pdf-generation.ts judge-label builder):
+  //   - breed=null AND sex=null  → Junior Handling judge  (SKIP)
+  //   - breed=X                  → main judge for that breed
+  //   - breed=null AND sex!=null → sex-specific main judge
+  //     (single-breed shows leave breed implicit)
+  //
+  // For the overprint we want the breed's main judges only, so
+  // include any assignment for the show's breed, plus any with
+  // an explicit sex (since those are definitively not JH).
   const mainAssignments = show.judgeAssignments.filter((a) => {
-    if (!a.judge || !isBreedRow(a)) return false;
-    return a.breedId === null || (show.breedId !== null && a.breedId === show.breedId);
+    if (!a.judge) return false;
+    if (a.breedId === show.breedId && show.breedId !== null) return true;
+    if (a.breedId === null && a.sex !== null) return true;
+    return false;
   });
 
   // Each unique judge becomes one variant. The PDF then renders

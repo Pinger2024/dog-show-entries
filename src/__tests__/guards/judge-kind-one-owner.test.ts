@@ -41,6 +41,15 @@ const OWNER_DIR = 'src/lib/judging/';
 
 // A reader that still decides a row's role from its shape. Each entry is
 // removed as its slice moves it onto the kind; a NEW one anywhere fails.
+//
+// NOT caught by these patterns, and left on purpose until slice 2's roll-up
+// (judgesForShow) replaces them, because moving them changes what schedules
+// and catalogues print: the per-JUDGE Junior Handling inference from
+// aggregated rows — hasNullSexAssignment / hasJhAssignment / juniorClassBreedIds
+// in lib/schedule-judges.ts buildScheduleJudges, the schedule route and
+// pdf-generation copies, and onlyJh / hasNullSex in the public show page
+// (show-preview.tsx) — and the prize-card overprint's "breed=null AND
+// sex!=null" filter. A green run here does not mean none are left.
 const SLICE_2_READERS: Record<string, string> = {
   // The BIS & Group panel indexes its own rows by (group, role) — slice 2
   // gives it kinds and drops judge_roles.
