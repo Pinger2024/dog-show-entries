@@ -419,3 +419,109 @@ describe('amountChargedPence — what the card is charged', () => {
     expect(orderAmountChargedPence({ totalAmount: 2000, platformFeePence: 120 })).toBe(2120);
   });
 });
+
+// ── The package can never cost more than the dogs' own first fees ───────────
+//
+// National gap check, 26 Nov 2026: with nothing entered before, the package
+// price replaced the paying dogs' first-class fees even when those fees came
+// to LESS. UK Toydog 2026: first class £19 for a non-CC breed, "five or more
+// dogs for a flat fee of £130 — first entry only" — five non-CC dogs are
+// £95, and Remi would have charged £130. Same for a discount group: members
+// at £16 with a £50 member package paid £50 for three dogs (£48), and a group
+// with no package of its own fell back to the standard one. Checked on prod
+// 26 Nov: no one has been overcharged (SW 3 × £18 = £54 > £50) — it is latent.
+// The rule: the package price is a CAP, and "package applied" means it saved
+// the exhibitor money. The earlier-basket branch already capped the price.
+describe("computeOrderFees — the package never costs more than the dogs' own first fees", () => {
+  const SAC = 300; // £3 Special Award Class own fee
+  const TOYDOG_NON_CC: FeeContext = {
+    firstEntryFeePence: 1900,
+    subsequentEntryFeePence: 500,
+    nfcEntryFeePence: 1000,
+    juniorHandlerFeePence: 500,
+    multiDogThreshold: 5,
+    multiDogPackagePence: 13000,
+    discountGroup: null,
+  };
+  const five = () => ['a', 'b', 'c', 'd', 'e'].map((k) => dog(k));
+
+  it('no earlier basket: 5 non-CC dogs at £19 pay £95, not the £130 package', () => {
+    const r = computeOrderFees(five(), TOYDOG_NON_CC);
+    expect(r.total).toBe(9500);
+    expect(r.perEntry.map((e) => e.fee)).toEqual([1900, 1900, 1900, 1900, 1900]);
+    expect(r.multiDogApplied).toBe(false);
+    expect(r.multiDogSavings).toBe(0);
+  });
+
+  it('no earlier basket: 7 non-CC dogs (£133) do get the £130 package', () => {
+    const r = computeOrderFees([...five(), dog('f'), dog('g')], TOYDOG_NON_CC);
+    expect(r.total).toBe(13000);
+    expect(r.multiDogApplied).toBe(true);
+    expect(r.multiDogSavings).toBe(300);
+  });
+
+  it('earlier basket: 3 dogs paid £57, 2 more pay their own £38 — and the package is not "applied"', () => {
+    const r = computeOrderFees([dog('d'), dog('e')], {
+      ...TOYDOG_NON_CC,
+      prior: { payingDogCount: 3, firstClassPaidPence: 5700 },
+    });
+    expect(r.total).toBe(3800);
+    expect(r.showPayingDogCount).toBe(5);
+    expect(r.multiDogApplied).toBe(false);
+    expect(r.multiDogSavings).toBe(0);
+  });
+
+  it('earlier basket: 2 dogs that cost nothing, a 3rd pays its own £20 and nothing is "applied"', () => {
+    const r = computeOrderFees([dog('c')], { ...STD_WITH_MULTI, prior: { payingDogCount: 2, firstClassPaidPence: 0 } });
+    expect(r.total).toBe(2000);
+    expect(r.multiDogApplied).toBe(false);
+    expect(r.multiDogSavings).toBe(0);
+  });
+
+  it('discount group with its own package: 3 members at £16 pay £48, not the £50 member package', () => {
+    const r = computeOrderFees([dog('a'), dog('b'), dog('c')], {
+      ...STD_WITH_MULTI,
+      discountGroup: { firstEntryFeePence: 1600, multiDogPackagePence: 5000 },
+    });
+    expect(r.total).toBe(4800);
+    expect(r.multiDogApplied).toBe(false);
+    expect(r.multiDogSavings).toBe(0);
+  });
+
+  it('discount group with no package of its own: 3 members at £17 pay £51, not the £56 standard package', () => {
+    const r = computeOrderFees([dog('a'), dog('b'), dog('c')], {
+      ...STD_WITH_MULTI,
+      discountGroup: { firstEntryFeePence: 1700, multiDogPackagePence: null },
+    });
+    expect(r.total).toBe(5100);
+    expect(r.multiDogApplied).toBe(false);
+    expect(r.multiDogSavings).toBe(0);
+  });
+
+  it('Special Award Classes stay outside the comparison: own firsts £48 + specials, not £50 + specials', () => {
+    const withSpecial = (k: string): DogEntryInput => ({ key: k, kind: 'standard', classCount: 2, specialClassFees: [null, SAC] });
+    const specialOnly: DogEntryInput = { key: 'x', kind: 'standard', classCount: 1, specialClassFees: [SAC] };
+    const r = computeOrderFees([withSpecial('a'), withSpecial('b'), withSpecial('c'), specialOnly], {
+      ...STD_WITH_MULTI,
+      discountGroup: { firstEntryFeePence: 1600, multiDogPackagePence: 5000 },
+    });
+    expect(r.payingDogCount).toBe(3);
+    expect(r.total).toBe(4800 + 4 * SAC);
+    expect(r.perEntry.map((e) => e.perClassFees)).toEqual([[1600, SAC], [1600, SAC], [1600, SAC], [SAC]]);
+    expect(r.multiDogApplied).toBe(false);
+  });
+
+  it('JH and NFC entries stay outside the comparison: 5 non-CC dogs £95 + JH £5 + NFC £10', () => {
+    const r = computeOrderFees([...five(), jh('j'), nfc('n')], TOYDOG_NON_CC);
+    expect(r.payingDogCount).toBe(5);
+    expect(r.total).toBe(9500 + 500 + 1000);
+    expect(r.multiDogApplied).toBe(false);
+  });
+
+  it('when the package is cheaper it still applies exactly as before (Amanda: 3 × £20 → £56)', () => {
+    const r = computeOrderFees([dog('a'), dog('b'), dog('c')], STD_WITH_MULTI);
+    expect(r.total).toBe(5600);
+    expect(r.multiDogApplied).toBe(true);
+    expect(r.multiDogSavings).toBe(400);
+  });
+});

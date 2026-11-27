@@ -55,6 +55,14 @@ const CONTEXTS: { name: string; ctx: FeeContext }[] = [
   { name: 'member group, no multi', ctx: { ...BASE, discountGroup: MEMBER_GROUP } },
   { name: 'member group + multi', ctx: { ...BASE, multiDogThreshold: 3, multiDogPackagePence: PACKAGE, discountGroup: MEMBER_GROUP } },
   { name: 'member group without own package + multi', ctx: { ...BASE, multiDogThreshold: 3, multiDogPackagePence: PACKAGE, discountGroup: GROUP_NO_PACKAGE } },
+  // A package dearer than the dogs' own firsts (UK Toydog: 5+ dogs £130, a
+  // non-CC breed's first class £19 — 5 × £19 = £95).
+  { name: 'package dearer than the firsts (5+ £130 at £19)', ctx: { ...BASE, firstEntryFeePence: 1900, subsequentEntryFeePence: 500, multiDogThreshold: 5, multiDogPackagePence: 13000 } },
+  // A member package dearer than the member firsts (3 × £17 = £51 < £52).
+  { name: 'member package dearer than member firsts', ctx: { ...BASE, multiDogThreshold: 3, multiDogPackagePence: PACKAGE, discountGroup: { firstEntryFeePence: MEMBER_FIRST, multiDogPackagePence: 5200 } } },
+  // Earlier baskets at the show (per exhibitor per show, Mandy 2026-09-28).
+  { name: 'multi + 2 earlier dogs paid £40', ctx: { ...BASE, multiDogThreshold: 3, multiDogPackagePence: PACKAGE, prior: { payingDogCount: 2, firstClassPaidPence: 4000 } } },
+  { name: 'multi + 2 earlier dogs that cost nothing', ctx: { ...BASE, multiDogThreshold: 3, multiDogPackagePence: PACKAGE, prior: { payingDogCount: 2, firstClassPaidPence: 0 } } },
   // Per-class fallback: no show-wide first fee configured.
   { name: 'first fee null (fallback to 0)', ctx: { ...BASE, firstEntryFeePence: null, subsequentEntryFeePence: null } },
 ];
@@ -126,6 +134,16 @@ function assertInvariants(entries: DogEntryInput[], ctx: FeeContext, r: OrderFee
   // (6) The multi-dog package never charges MORE than the individual firsts it
   //     replaces — savings can't be negative.
   expect(r.multiDogSavings).toBeGreaterThanOrEqual(0);
+
+  // (7) …and that is checked against the money, not the savings figure (which
+  //     is clamped at 0, so (6) alone could never fail — the National gap
+  //     check, 26 Nov 2026, found 5 × £19 charged a £130 package). The same
+  //     basket priced with the package switched off is never cheaper, and
+  //     "package applied" means it really saved the exhibitor money.
+  const noPackage = computeOrderFees(entries, { ...ctx, multiDogThreshold: null, multiDogPackagePence: null });
+  expect(r.total).toBeLessThanOrEqual(noPackage.total);
+  expect(r.multiDogApplied).toBe(r.multiDogSavings > 0);
+  expect(r.total).toBe(noPackage.total - r.multiDogSavings);
 }
 
 function countRegular(e: DogEntryInput): number {
