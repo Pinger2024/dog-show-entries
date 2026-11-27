@@ -39,6 +39,11 @@ export interface ScheduleShowInfo {
   juniorHandlerFee: number | null;
   multiDogThreshold: number | null;
   multiDogPackagePence: number | null;
+  /** Late online entry surcharge — pence per dog, from 00:00 UK time on a
+   *  day. Absent/null = none. Worded ONLY by lib/fee-wording.ts
+   *  (lateEntrySurchargeRow); a stored payload may hold the date as a string. */
+  lateEntrySurchargePence?: number | null;
+  lateEntrySurchargeFrom?: string | Date | null;
   /** Regional (SV/WUSV) tiered per-dog fee config — the schedule's Fees box
    *  renders this instead of the RKC first/subsequent model when set. */
   regionalFeeConfig?: RegionalFeeConfig | null;

@@ -10,6 +10,7 @@ import { announcesOnlineCatalogue, catalogueNoteFor, includesParkingPass, type S
 import { generateParkingPassPdf } from '@/server/services/parking-pass-pdf';
 import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
 import { amountChargedPence, orderAmountChargedPence } from '@/lib/fee-calc';
+import { LATE_ENTRY_CHARGE_LABEL } from '@/lib/fee-wording';
 import { manualPaymentPhrase, type ManualPaymentMethod } from '@/lib/manual-payment-method';
 import { buildClassLabelMap } from '@/lib/class-labels';
 import { BRAND } from '@/lib/brand';
@@ -305,6 +306,10 @@ export async function sendEntryConfirmationEmail(
       <!-- Total -->
       <div style="padding: 16px 24px; background: ${BRAND.paper};">
         <table style="width: 100%;">
+          ${order.lateEntrySurchargeTotalPence > 0 ? `<tr>
+            <td style="font-size: 14px; color: ${BRAND.ink2};">${LATE_ENTRY_CHARGE_LABEL}</td>
+            <td style="text-align: right; font-size: 14px; color: ${BRAND.ink2};">${formatFee(order.lateEntrySurchargeTotalPence)}</td>
+          </tr>` : ''}
           ${order.platformFeePence > 0 ? `<tr>
             <td style="font-size: 14px; color: ${BRAND.ink2};">Booking fee</td>
             <td style="text-align: right; font-size: 14px; color: ${BRAND.ink2};">${formatFee(order.platformFeePence)}</td>
@@ -627,6 +632,10 @@ export async function sendSecretaryNotificationEmail(orderId: string) {
           ${(order.orderSundryItems ?? []).map((osi) =>
             `<p style="margin: 2px 0; font-size: 13px; color: ${BRAND.ink};">${osi.sundryItem?.name ?? 'Item'}${osi.quantity > 1 ? ` x${osi.quantity}` : ''} — ${formatFee(osi.unitPrice * osi.quantity)}</p>`
           ).join('')}
+        </div>` : ''}
+        ${order.lateEntrySurchargeTotalPence > 0 ? `
+        <div style="margin-top: 12px; padding: 8px 16px;">
+          <p style="margin: 2px 0; font-size: 13px; color: ${BRAND.ink};">${LATE_ENTRY_CHARGE_LABEL} (entered online after your late-entry date) — ${formatFee(order.lateEntrySurchargeTotalPence)}</p>
         </div>` : ''}
         <div style="margin-top: 16px; padding: 12px 16px; background: #eaf7ee; border-radius: 8px;">
           <p style="margin: 0; font-size: 14px; font-weight: 600;">Total: ${formatFee(order.totalAmount)}</p>

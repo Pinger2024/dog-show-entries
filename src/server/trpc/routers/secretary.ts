@@ -3315,6 +3315,11 @@ export const secretaryRouter = createTRPCRouter({
         });
       }
 
+      // One dog's refund is that dog's ENTRY FEE. The late online entry
+      // surcharge is on the order (orders.late_entry_surcharge_total_pence),
+      // never in entry.totalFee, so it stays with the club here — like the
+      // extras and the booking fee. Refund entire order (refundOrder) gives it
+      // back. Chosen 27 Nov 2026, pending Mandy (late-entry-surcharge test).
       const refundAmount = input.amount ?? entry.totalFee;
       const alreadyRefunded = originalPayment.refundAmount ?? 0;
       const maxRefundable = originalPayment.amount - alreadyRefunded;

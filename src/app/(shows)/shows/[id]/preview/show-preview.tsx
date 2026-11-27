@@ -36,7 +36,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { displayShowTypeLabel } from '@/lib/show-types';
 import { formatCurrency, formatCloseTimeUK } from '@/lib/date-utils';
-import { firstEntryFeeRows, lowestFirstEntryFee } from '@/lib/fee-wording';
+import { firstEntryFeeRows, lateEntrySurchargeRow, lowestFirstEntryFee } from '@/lib/fee-wording';
 import { showHasFeeBands } from '@/lib/fee-calc';
 import { buildRegionalFeeDisplay, buildRegionalSpecialClassFees } from '@/lib/regional-fee-calc';
 import { buildEntryFeeGroups } from '@/components/schedule/shared/entry-fee-groups';
@@ -679,6 +679,8 @@ export function ShowPreviewClient() {
     juniorHandlerFee?: number | null;
     multiDogThreshold?: number | null;
     multiDogPackagePence?: number | null;
+    lateEntrySurchargePence?: number | null;
+    lateEntrySurchargeFrom?: Date | string | null;
     showRuleset?: 'rkc' | 'wusv';
     endTime?: string | null;
     startTime?: string | null;
@@ -716,6 +718,12 @@ export function ShowPreviewClient() {
     firstEntryFeeCc: showAny?.firstEntryFeeCc ?? null,
     firstEntryFeeVariety: showAny?.firstEntryFeeVariety ?? null,
   };
+  // Late online entry surcharge, worded by its one owner (lib/fee-wording).
+  const lateEntryRow = lateEntrySurchargeRow({
+    showRuleset: showAny?.showRuleset ?? null,
+    lateEntrySurchargePence: showAny?.lateEntrySurchargePence ?? null,
+    lateEntrySurchargeFrom: showAny?.lateEntrySurchargeFrom ?? null,
+  });
 
   // Live / results available / none — one rule for every results link on this
   // page and the public Results page (lib/show-status.ts).
@@ -1622,6 +1630,9 @@ export function ShowPreviewClient() {
                         value={g.multiDogPackagePence!}
                       />
                     ))}
+                  {lateEntryRow && (
+                    <FeeRow label={lateEntryRow.label} sub={showAny.acceptsPostalEntries ? "Postal entries are not charged it" : undefined} custom={lateEntryRow.value} />
+                  )}
                   <FeeRow
                     label="NFC entries"
                     sub="Not for competition — socialise and support"

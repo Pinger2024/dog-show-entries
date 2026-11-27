@@ -328,6 +328,8 @@ export async function GET(
     juniorHandlerFee: show.juniorHandlerFee ?? null,
     multiDogThreshold: show.multiDogThreshold ?? null,
     multiDogPackagePence: show.multiDogPackagePence ?? null,
+    lateEntrySurchargePence: show.lateEntrySurchargePence ?? null,
+    lateEntrySurchargeFrom: show.lateEntrySurchargeFrom?.toISOString() ?? null,
     regionalFeeConfig: show.regionalFeeConfig ?? null,
     discountGroups: discountGroups.map((g) => ({
       label: g.label,

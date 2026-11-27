@@ -18,6 +18,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildFeeContext,
+  LATE_ENTRY_EXEMPT,
   computeOrderFees,
   firstEntryFeeForBand,
   classFeeBand,
@@ -66,21 +67,21 @@ const dog = (key: string, ...bands: FeeBand[]): DogEntryInput => ({
 
 describe('firstEntryFeeForBand — the ONE resolution: group band ?? show band ?? group base ?? show base', () => {
   it('show only: a blank band is the normal first entry fee', () => {
-    const ctx = buildFeeContext({ show: TOYDOG });
+    const ctx = buildFeeContext({ lateEntry: LATE_ENTRY_EXEMPT.notABasket, show: TOYDOG });
     expect(firstEntryFeeForBand(ctx, 'cc')).toBe(3100);
     expect(firstEntryFeeForBand(ctx, 'breed')).toBe(1900);
     expect(firstEntryFeeForBand(ctx, 'variety')).toBe(1900);
   });
 
   it("NTC members: a group's blank stakes box falls back to the SHOW's stakes price, not the member base", () => {
-    const ctx = buildFeeContext({ show: NTC, discountGroup: NTC_MEMBERS });
+    const ctx = buildFeeContext({ lateEntry: LATE_ENTRY_EXEMPT.notABasket, show: NTC, discountGroup: NTC_MEMBERS });
     expect(firstEntryFeeForBand(ctx, 'breed')).toBe(2800);
     expect(firstEntryFeeForBand(ctx, 'variety')).toBe(1500);
     expect(firstEntryFeeForBand(ctx, 'cc')).toBe(2800);
   });
 
   it("a group's CC box left blank on a show with a CC price charges the show's CC price", () => {
-    const ctx = buildFeeContext({
+    const ctx = buildFeeContext({ lateEntry: LATE_ENTRY_EXEMPT.notABasket,
       show: TOYDOG,
       discountGroup: { firstEntryFeePence: 1700, firstEntryFeeCcPence: null, firstEntryFeeVarietyPence: null, multiDogPackagePence: null },
     });
@@ -90,7 +91,7 @@ describe('firstEntryFeeForBand — the ONE resolution: group band ?? show band ?
   });
 
   it("a group's own band prices win", () => {
-    const ctx = buildFeeContext({
+    const ctx = buildFeeContext({ lateEntry: LATE_ENTRY_EXEMPT.notABasket,
       show: TOYDOG,
       discountGroup: { firstEntryFeePence: 1700, firstEntryFeeCcPence: 2900, firstEntryFeeVarietyPence: 1200, multiDogPackagePence: null },
     });
@@ -101,7 +102,7 @@ describe('firstEntryFeeForBand — the ONE resolution: group band ?? show band ?
 });
 
 describe('computeOrderFees — Toydog bands', () => {
-  const ctx = buildFeeContext({ show: TOYDOG });
+  const ctx = buildFeeContext({ lateEntry: LATE_ENTRY_EXEMPT.notABasket, show: TOYDOG });
 
   it('a CC dog in a breed class + stakes pays £31 + £5', () => {
     const r = computeOrderFees([dog('a', 'cc', 'variety')], ctx);
@@ -169,8 +170,8 @@ describe('computeOrderFees — Toydog bands', () => {
 
 describe('computeOrderFees — NTC members and stakes', () => {
   it('member breed dog £28, member stakes-only £15, non-member £30, non-member stakes-only £15', () => {
-    const members = buildFeeContext({ show: NTC, discountGroup: NTC_MEMBERS });
-    const everyone = buildFeeContext({ show: NTC });
+    const members = buildFeeContext({ lateEntry: LATE_ENTRY_EXEMPT.notABasket, show: NTC, discountGroup: NTC_MEMBERS });
+    const everyone = buildFeeContext({ lateEntry: LATE_ENTRY_EXEMPT.notABasket, show: NTC });
     expect(computeOrderFees([dog('a', 'breed', 'variety')], members).total).toBe(2800 + 500);
     expect(computeOrderFees([dog('a', 'variety')], members).total).toBe(1500);
     expect(computeOrderFees([dog('a', 'breed')], everyone).total).toBe(3000);
@@ -204,7 +205,7 @@ describe('classFeeBand — which band a class is in', () => {
     const cls = { breedId: null, entryFee: 2000, classDefinition: { type: 'age', name: 'Puppy' } };
     const r = computeOrderFees(
       [{ key: 'a', kind: 'standard', classCount: 1, classPricing: classPricingInputs([cls], scope) }],
-      buildFeeContext({ show }),
+      buildFeeContext({ lateEntry: LATE_ENTRY_EXEMPT.notABasket, show }),
     );
     expect(r.total).toBe(2000);
   });

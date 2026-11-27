@@ -290,8 +290,8 @@ export function buildFeeContext(params: {
  *  an ISO string from a stored payload (schedule snapshots). */
 export type LateEntrySurchargeColumns = {
   showRuleset?: string | null;
-  lateEntrySurchargePence: number | null;
-  lateEntrySurchargeFrom: Date | string | null;
+  lateEntrySurchargePence?: number | null;
+  lateEntrySurchargeFrom?: Date | string | null;
 };
 
 /** A show's late-entry surcharge: pence per new paying dog, from this instant
@@ -315,6 +315,18 @@ export function showLateEntrySurcharge(show: LateEntrySurchargeColumns): LateEnt
     : new Date(show.lateEntrySurchargeFrom);
   if (Number.isNaN(from.getTime())) return null;
   return { pence, from };
+}
+
+/**
+ * Does the secretary's fee settings (show settings, setup wizard) offer the
+ * late-entry surcharge? Group and general RKC shows — the schedules it came
+ * from (UK Toydog, National Terrier). Never an SV regional (`showLateEntrySurcharge`
+ * would never charge it), and not a single-breed show, whose fee settings
+ * stay exactly as they were. A show with one already saved always shows it,
+ * so it can be cleared (the component decides that).
+ */
+export function lateEntrySurchargeOffered(show: { showScope?: string | null; showRuleset?: string | null }): boolean {
+  return show.showRuleset !== 'wusv' && isMultiBreedShow(show);
 }
 
 /** Is a basket checked out at `at` late? At or after the start instant. */
