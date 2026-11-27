@@ -11,6 +11,7 @@ import { sanitizeFilename } from '@/lib/slugify';
 import { authenticatePdfRequest, makePdfResponse } from '@/lib/pdf-utils';
 import { buildClassLabelMap } from '@/lib/class-labels';
 import { isLiveEntry } from '@/lib/entry-counts';
+import { ringBoardRings } from '@/lib/judging/ring-board';
 
 export async function GET(
   request: NextRequest,
@@ -59,72 +60,17 @@ export async function GET(
     }),
   ]);
 
-  // Build breed→ring and breed→judge maps
-  const ringByBreed = new Map<string | null, number>();
-  const judgeByRing = new Map<number, string>();
-
-  for (const ja of judgeAssignments) {
-    if (ja.ring?.number != null) {
-      ringByBreed.set(ja.breedId, ja.ring.number);
-      if (ja.judge?.name) {
-        judgeByRing.set(ja.ring.number, ja.judge.name);
-      }
-    }
-  }
-
   const classLabelMap = buildClassLabelMap(showClasses, show.showRuleset);
-
-  // Group classes by ring number
-  const ringGroups = new Map<number, Map<string, {
-    breedName: string | null;
-    classes: { classLabel: string; className: string; sex: string | null; entryCount: number }[];
-    totalEntries: number;
-  }>>();
-
-  // Initialize rings
-  for (const ring of showRings) {
-    ringGroups.set(ring.number, new Map());
-  }
-
-  for (const sc of showClasses) {
-    const ringNumber = ringByBreed.get(sc.breedId) ?? ringByBreed.get(null);
-    if (ringNumber == null) continue;
-
-    if (!ringGroups.has(ringNumber)) {
-      ringGroups.set(ringNumber, new Map());
-    }
-
-    const breedKey = sc.breed?.name ?? '__unspecified__';
-    const breedGroup = ringGroups.get(ringNumber)!;
-
-    if (!breedGroup.has(breedKey)) {
-      breedGroup.set(breedKey, {
-        breedName: sc.breed?.name ?? null,
-        classes: [],
-        totalEntries: 0,
-      });
-    }
-
-    const confirmedEntries = sc.entryClasses.filter(
-      (ec) => isLiveEntry(ec.entry)
-    ).length;
-
-    breedGroup.get(breedKey)!.classes.push({
-      classLabel: classLabelMap.get(sc.id) ?? '',
-      className: sc.classDefinition?.name ?? 'Unknown',
-      sex: sc.sex,
-      entryCount: confirmedEntries,
-    });
-    breedGroup.get(breedKey)!.totalEntries += confirmedEntries;
-  }
-
-  const rings: RingBoardRing[] = Array.from(ringGroups.entries())
-    .sort(([a], [b]) => a - b)
-    .map(([ringNumber, breedMap]) => ({
-      ringNumber,
-      judgeName: judgeByRing.get(ringNumber) ?? null,
-      breeds: Array.from(breedMap.values()),
-    }));
+  // Which ring each class is in, and who judges there: the one owner
+  // (src/lib/judging/ring-board.ts, through judgeForClass).
+  const rings: RingBoardRing[] = ringBoardRings(
+    show,
+    showRings,
+    judgeAssignments,
+    showClasses,
+    (sc) => classLabelMap.get(sc.id) ?? '',
+    (sc) => sc.entryClasses.filter((ec) => isLiveEntry(ec.entry)).length,
+  );
 
   const showInfo: RingBoardShowInfo = {
     name: show.name,

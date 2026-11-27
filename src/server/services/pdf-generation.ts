@@ -30,6 +30,7 @@ import type { RegionalFeeConfig } from '@/server/db/schema/shows';
 import { buildClassLabelMap, isSpecialAwardClass } from '@/lib/class-labels';
 import { stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
 import { judgeForClass as judgeForClassOwner } from '@/lib/judging/class-judge';
+import { ringBoardRings } from '@/lib/judging/ring-board';
 import {
   buildCatalogueSnapshot,
   renderCatalogueFromSnapshot,
@@ -536,54 +537,17 @@ export async function generateRingBoardPdf(showId: string): Promise<Buffer> {
     entryCountMap.set(row.showClassId, Number(row.count));
   }
 
-  // Build ring→judge, breed→ring maps
-  const breedRingMap = new Map<string | null, string>();
-  const ringJudgeMap = new Map<string, string>();
-  for (const ja of judgeAssignments) {
-    if (ja.breedId && ja.ringId) breedRingMap.set(ja.breedId, ja.ringId);
-    if (ja.ringId && ja.judge?.name) ringJudgeMap.set(ja.ringId, ja.judge.name);
-  }
-
+  // Which ring each class is in, and who judges there: the one owner
+  // (src/lib/judging/ring-board.ts) — the same as the ring-board route.
   const ringBoardLabelMap = buildClassLabelMap(showClasses, show.showRuleset);
-
-  const ringData: RingBoardRing[] = rings.map((ring) => {
-    const ringClasses = showClasses.filter((sc) => {
-      const assignedRingId = sc.breedId ? breedRingMap.get(sc.breedId) : null;
-      return assignedRingId === ring.id;
-    });
-
-    // Group classes by breed to match RingBoardRing.breeds shape
-    const breedMap = new Map<string, {
-      breedName: string | null;
-      classes: { classLabel: string; className: string; sex: string | null; entryCount: number }[];
-      totalEntries: number;
-    }>();
-    for (const sc of ringClasses) {
-      const breedKey = sc.breed?.name ?? '__unspecified__';
-      if (!breedMap.has(breedKey)) {
-        breedMap.set(breedKey, {
-          breedName: sc.breed?.name ?? null,
-          classes: [],
-          totalEntries: 0,
-        });
-      }
-      const entryCount = entryCountMap.get(sc.id) ?? 0;
-      const grp = breedMap.get(breedKey)!;
-      grp.classes.push({
-        classLabel: ringBoardLabelMap.get(sc.id) ?? '',
-        className: sc.classDefinition?.name ?? '',
-        sex: sc.sex,
-        entryCount,
-      });
-      grp.totalEntries += entryCount;
-    }
-
-    return {
-      ringNumber: ring.ringNumber,
-      judgeName: ringJudgeMap.get(ring.id) ?? null,
-      breeds: Array.from(breedMap.values()),
-    };
-  });
+  const ringData: RingBoardRing[] = ringBoardRings(
+    show,
+    rings,
+    judgeAssignments,
+    showClasses,
+    (sc) => ringBoardLabelMap.get(sc.id) ?? '',
+    (sc) => entryCountMap.get(sc.id) ?? 0,
+  );
 
   const showInfo: RingBoardShowInfo = {
     name: show.name,
