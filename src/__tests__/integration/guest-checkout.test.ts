@@ -102,7 +102,7 @@ describe('orders.guestCheckout', () => {
     const [row] = await testDb.select().from(users).where(eq(users.id, jane.id));
     expect(row.name).toBe('Jane Smith');
     expect(Object.keys(result).sort()).toEqual(
-      ['clientSecret', 'entryCount', 'freeEntry', 'grossAmount', 'orderId', 'platformFeePence', 'totalAmount'],
+      ['clientSecret', 'entryCount', 'freeEntry', 'grossAmount', 'lateEntrySurchargeTotalPence', 'orderId', 'platformFeePence', 'totalAmount'],
     );
   });
 

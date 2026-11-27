@@ -3,7 +3,7 @@ import { Text, View } from '@react-pdf/renderer';
 import { formatCurrency, NFC_MIN_AGE_WEEKS } from '@/lib/date-utils';
 import { getRkcScheduleProfile, type RkcRegulationYear } from '@/lib/rkc-schedule-profile';
 import { RKC_JUDGES_WELFARE_STATEMENT } from '@/lib/rkc-statements';
-import { firstEntryFeePhrase } from '@/lib/fee-wording';
+import { firstEntryFeePhrase, lateEntrySurchargeSentence } from '@/lib/fee-wording';
 import type { ScheduleShowInfo } from './types';
 import { C, formatTime, s } from './styles';
 import { Rule } from './elements';
@@ -16,6 +16,8 @@ function entryFees(show: ScheduleShowInfo): string {
     ...show.discountGroups.map((group) => group.label + ': ' + firstEntryFeePhrase(show, show.discountGroups, group)),
     show.nfcEntryFee != null ? 'NFC: ' + formatCurrency(show.nfcEntryFee) : null,
     show.juniorHandlerFee != null ? 'Junior Handling: ' + formatCurrency(show.juniorHandlerFee) : null,
+    // Late online entry surcharge — ONE owner for its words: lib/fee-wording.
+    lateEntrySurchargeSentence(show),
   ].filter(Boolean);
   return parts.length > 0 ? parts.join('; ') : 'See the entry form';
 }

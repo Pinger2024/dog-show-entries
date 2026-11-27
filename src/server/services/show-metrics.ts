@@ -71,7 +71,8 @@ export type ShowMetrics = {
   /**
    * What Remi owes the club: paid entry fees + paid sundry + paid
    * discretionary donations (`orders.donationPence` — club money, not
-   * Remi's, see OrderRow.donationPence doc), collected through STRIPE
+   * Remi's, see OrderRow.donationPence doc) + paid late-entry surcharges
+   * (`orders.lateEntrySurchargeTotalPence`), collected through STRIPE
    * only, net of partial refunds. Refunded orders are excluded upstream.
    *
    * Excludes "offline" paid orders (secretary-recorded postal/cash/
@@ -212,6 +213,16 @@ export type OrderRow = {
    */
   donationPence?: number;
   /**
+   * Late online entry surcharge this order paid
+   * (`orders.late_entry_surcharge_total_pence`, 27 Nov 2026), part of
+   * `totalAmount` and never in any entry's `total_fee` — club money exactly
+   * like the entry fees, so it folds into the club's revenue the same way as
+   * `donationPence`. A per-dog refund (issueRefund) leaves it with the club;
+   * it nets out through `payments.refundAmount` only if a refund covered it.
+   * Optional/0 for fixtures that predate it (DB column NOT NULL DEFAULT 0).
+   */
+  lateEntrySurchargeTotalPence?: number;
+  /**
    * Null for orders never collected via Stripe — a secretary recorded a
    * postal/cash/direct-to-club entry (`orders.createManualEntry`). Every
    * real Stripe checkout has this set from the moment the PaymentIntent
@@ -287,6 +298,12 @@ export function aggregateShowMetrics(data: {
   // than the entries/sundries accumulators.
   let paidDonationPence = 0;
   let offlineDonationPence = 0;
+  // Late online entry surcharge (orders.lateEntrySurchargeTotalPence) — club
+  // money, split online/offline like the donation. A manual (postal) order
+  // never carries one, so the offline half is 0 in practice.
+  let paidLateSurchargePence = 0;
+  let offlineLateSurchargePence = 0;
+  const pendingOrderLateSurcharge = new Map<string, number>();
 
   for (const o of data.orders) {
     if (o.status === 'paid') {
@@ -294,13 +311,16 @@ export function aggregateShowMetrics(data: {
       paidOrderCount += 1;
       paidPlatformFeePence += o.platformFeePence;
       paidDonationPence += o.donationPence ?? 0;
+      paidLateSurchargePence += o.lateEntrySurchargeTotalPence ?? 0;
       if (!o.stripePaymentIntentId) {
         offlinePaidOrderIds.add(o.id);
         offlineDonationPence += o.donationPence ?? 0;
+        offlineLateSurchargePence += o.lateEntrySurchargeTotalPence ?? 0;
       }
     } else if (o.status === 'pending_payment') {
       pendingOrderIds.add(o.id);
       pendingOrderPlatformFees.set(o.id, o.platformFeePence);
+      pendingOrderLateSurcharge.set(o.id, o.lateEntrySurchargeTotalPence ?? 0);
     } else if (o.status === 'refunded') {
       refundedOrderIds.add(o.id);
       refundedOrderCount += 1;
@@ -475,8 +495,10 @@ export function aggregateShowMetrics(data: {
 
   const pendingOrderCount = livePendingOrderIds.size;
   let pendingPlatformFeePence = 0;
+  let pendingLateSurchargePence = 0;
   for (const id of livePendingOrderIds) {
     pendingPlatformFeePence += pendingOrderPlatformFees.get(id) ?? 0;
+    pendingLateSurchargePence += pendingOrderLateSurcharge.get(id) ?? 0;
   }
 
   let paidSundryRevenuePence = 0;
@@ -538,8 +560,10 @@ export function aggregateShowMetrics(data: {
   const stripePaidRevenuePence =
     (paidEntryFeesPence - offlineEntryFeesPence) +
     (paidSundryRevenuePence - offlineSundryRevenuePence) +
-    (paidDonationPence - offlineDonationPence);
-  const offlinePaidRevenuePence = offlineEntryFeesPence + offlineSundryRevenuePence + offlineDonationPence;
+    (paidDonationPence - offlineDonationPence) +
+    (paidLateSurchargePence - offlineLateSurchargePence);
+  const offlinePaidRevenuePence =
+    offlineEntryFeesPence + offlineSundryRevenuePence + offlineDonationPence + offlineLateSurchargePence;
 
   const clubReceivablePence = Math.max(
     0,
@@ -552,7 +576,7 @@ export function aggregateShowMetrics(data: {
   const totalClubRevenuePence = clubReceivablePence + offlineCollectedPence;
   const grossChargedPence = stripePaidRevenuePence + paidPlatformFeePence;
   const pendingClubReceivablePence =
-    pendingEntryFeesPence + pendingSundryRevenuePence;
+    pendingEntryFeesPence + pendingSundryRevenuePence + pendingLateSurchargePence;
 
   return {
     paidOrderCount,
@@ -679,6 +703,7 @@ export async function computeShowsMetrics(
       totalAmount: orders.totalAmount,
       platformFeePence: orders.platformFeePence,
       donationPence: orders.donationPence,
+      lateEntrySurchargeTotalPence: orders.lateEntrySurchargeTotalPence,
       stripePaymentIntentId: orders.stripePaymentIntentId,
     })
     .from(orders)

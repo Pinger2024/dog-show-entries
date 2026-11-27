@@ -13,7 +13,7 @@
  */
 import type { db as Database } from '@/server/db';
 import type { shows } from '@/server/db/schema';
-import { computeOrderFees, buildFeeContext, classPricingInputs } from '@/lib/fee-calc';
+import { computeOrderFees, buildFeeContext, classPricingInputs, LATE_ENTRY_EXEMPT } from '@/lib/fee-calc';
 import { computeRegionalOrderFees, regionalClassFlatFee } from '@/lib/regional-fee-calc';
 import { feeBandShow } from './show-cc-breeds';
 import { countPriorRegionalPayingDogs } from './regional-pricing';
@@ -61,6 +61,12 @@ export async function priceManualEntry(
     prior: exhibitorId
       ? await priorPackageStanding(database, { showId: show.id, exhibitorId, show })
       : null,
+    // A manual entry is a POSTAL (or cash / direct-to-club) entry, and postal
+    // entries never pay the late online entry surcharge — both real schedules
+    // charge it on entries made ONLINE only (National Terrier, UK Toydog).
+    // Exempt by name, not by omission; no "charge it anyway" tick box yet
+    // (Mandy, 27 Nov 2026).
+    lateEntry: LATE_ENTRY_EXEMPT.postalManualEntry,
   });
   // Regional (SV/WUSV) shows price on the tiered per-dog scale, NOT the RKC
   // first/subsequent-class fees — and until 2026-09-16 this path used the RKC

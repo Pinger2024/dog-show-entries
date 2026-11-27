@@ -68,6 +68,11 @@ import {
   penceToPoundsInput,
 } from './first-entry-fee-bands';
 import { bandBlankHelp } from '@/lib/fee-wording';
+import {
+  LateEntrySurchargeSettings,
+  lateEntrySurchargeFormFromShow,
+  lateEntrySurchargeToSave,
+} from './late-entry-surcharge';
 import { RegionalFeesEditor, type RegionalFeePayload } from './regional-fees-editor';
 import { SectionHeading, InlineHelp } from './section-help';
 import { JudgesSection } from './judge-section';
@@ -718,6 +723,8 @@ function StepDetails({
   const [firstEntryFeeCc, setFirstEntryFeeCc] = useState(penceToPoundsInput(show.firstEntryFeeCc));
   const [firstEntryFeeVariety, setFirstEntryFeeVariety] = useState(penceToPoundsInput(show.firstEntryFeeVariety));
   const bandBoxes = useFirstEntryBandBoxes(showId, show);
+  // Late online entry surcharge (group / general shows) — hidden on single-breed.
+  const [lateEntry, setLateEntry] = useState(lateEntrySurchargeFormFromShow(show));
   const [nfcEntryFee, setNfcEntryFee] = useState(
     show.nfcEntryFee != null ? penceToPoundsString(show.nfcEntryFee) : '',
   );
@@ -804,6 +811,11 @@ function StepDetails({
       toast.error(postalClose.message);
       return;
     }
+    const lateEntrySave = lateEntrySurchargeToSave(lateEntry);
+    if (!isWusv && !lateEntrySave.ok) {
+      toast.error(lateEntrySave.message);
+      return;
+    }
 
     updateMutation.mutate({
       id: showId,
@@ -824,6 +836,8 @@ function StepDetails({
       regionalFeeConfig: isWusv ? regionalPayload?.config ?? undefined : undefined,
       multiDogThreshold: isWusv ? undefined : multiDog.threshold ? Number(multiDog.threshold) : null,
       multiDogPackagePence: isWusv ? undefined : multiDog.packagePence ? poundsToPence(Number(multiDog.packagePence)) : null,
+      lateEntrySurchargePence: isWusv || !lateEntrySave.ok ? undefined : lateEntrySave.lateEntrySurchargePence,
+      lateEntrySurchargeFrom: isWusv || !lateEntrySave.ok ? undefined : lateEntrySave.lateEntrySurchargeFrom,
       entryCloseDate: entryClose.instant,
       postalCloseDate: postalClose.instant,
       secretaryName: secretaryName || null,
@@ -990,6 +1004,8 @@ function StepDetails({
             firstEntryFeeVariety: poundsInputToPence(firstEntryFeeVariety),
           }}
         />
+
+        <LateEntrySurchargeSettings show={show} firstEntryFeePence={poundsInputToPence(firstEntryFee)} value={lateEntry} onChange={setLateEntry} />
           </>
         )}
       </div>

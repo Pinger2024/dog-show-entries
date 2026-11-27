@@ -1,6 +1,6 @@
 import { showHref } from '@/lib/show-status';
 import { canonicalUrl } from '@/lib/app-url';
-import { firstEntryFeePhrase, firstEntryFeeRows } from '@/lib/fee-wording';
+import { firstEntryFeePhrase, firstEntryFeeRows, lateEntrySurchargeRow } from '@/lib/fee-wording';
 import { Document, Page, Text, View, Image, Link } from '@react-pdf/renderer';
 import { sponsorLogoSrc } from '@/lib/sponsor-logo';
 import { formatCurrency } from '@/lib/date-utils';
@@ -398,6 +398,17 @@ export function ShowScheduleMultibreed({
                   <Text style={s.infoValue}>{formatCurrency(g.multiDogPackagePence!)}</Text>
                 </View>
               ))}
+            {/* Late online entry surcharge — ONE owner for its wording: lib/fee-wording. */}
+            {(() => {
+              const late = lateEntrySurchargeRow(show);
+              if (!late) return null;
+              return (
+                <View style={s.infoRow}>
+                  <Text style={s.infoLabel}>{late.label}</Text>
+                  <Text style={s.infoValue}>{late.value}</Text>
+                </View>
+              );
+            })()}
             {show.nfcEntryFee != null && (
               <View style={s.infoRow}>
                 <Text style={s.infoLabel}>Not for Competition</Text>

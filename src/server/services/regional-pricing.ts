@@ -53,6 +53,28 @@ import { entries, orders } from '@/server/db/schema';
  *    its own dogs are not counted twice.
  */
 /**
+ * The exhibitor-free half of `heldPlaceConditions`: an entry at this show
+ * that holds a place there — not deleted, not cancelled / withdrawn, not a
+ * junior handler, on a settled order or on no order at all. Also used per
+ * DOG (whoever entered it) by the late-entry surcharge's "once per dog per
+ * show" rule (server/services/late-entry-surcharge.ts). The query must LEFT
+ * JOIN `orders` on `entries.orderId`.
+ */
+export function placeHeldAtShowConditions(showId: string): SQL[] {
+  return [
+    eq(entries.showId, showId),
+    isNull(entries.deletedAt),
+    // 'cancelled' and 'withdrawn' dogs are not at the show, so they must not
+    // push the next dog down the scale. 'transferred' (moved class) still is.
+    notInArray(entries.status, [...LEFT_SHOW_STATUSES]),
+    ne(entries.entryType, 'junior_handler'),
+    // Only a SETTLED order holds the dog's place — see the doc comment above.
+    // No order at all (secretary-created entries, order_id NULL) still counts.
+    or(isNull(entries.orderId), inArray(orders.status, ['paid', 'refunded']))!,
+  ];
+}
+
+/**
  * THE rule for "entries that already hold a place at this show" for multi-dog
  * pricing — shared by the regional scale (`countPriorRegionalPayingDogs`) and
  * the RKC package (`priorPackageStanding` in package-pricing.ts), so the two
@@ -76,16 +98,8 @@ export function heldPlaceConditions(params: {
   placedBefore?: Date | null;
 }): SQL[] {
   const conditions: SQL[] = [
-    eq(entries.showId, params.showId),
+    ...placeHeldAtShowConditions(params.showId),
     eq(entries.exhibitorId, params.exhibitorId),
-    isNull(entries.deletedAt),
-    // 'cancelled' and 'withdrawn' dogs are not at the show, so they must not
-    // push the next dog down the scale. 'transferred' (moved class) still is.
-    notInArray(entries.status, [...LEFT_SHOW_STATUSES]),
-    ne(entries.entryType, 'junior_handler'),
-    // Only a SETTLED order holds the dog's place — see the doc comment above.
-    // No order at all (secretary-created entries, order_id NULL) still counts.
-    or(isNull(entries.orderId), inArray(orders.status, ['paid', 'refunded']))!,
   ];
 
   if (params.placedBefore) {

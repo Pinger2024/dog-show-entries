@@ -24,10 +24,12 @@
  * only; subsequent entries £5"; National Terrier: "First entry: £30, £15
  * stakes only; subsequent entries £5".
  */
-import { formatCurrency } from './date-utils';
+import { formatCurrency, formatLondonShortDate } from './date-utils';
 import {
   firstEntryFeesByBand,
   showHasFeeBands,
+  showLateEntrySurcharge,
+  type LateEntrySurchargeColumns,
   type FirstEntryFeesByBand,
   type GroupBandColumns,
   type ShowBandColumns,
@@ -197,4 +199,44 @@ export function lowestFirstEntryFee(show: ShowBandColumns): number | null {
 
 function capitalise(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// ── Late online entry surcharge (27 Nov 2026) ─────────────────────────────
+//
+// ONE owner for how the surcharge is worded — the schedule PDF (both
+// layouts), the public show page, the schedule page, the enter page and the
+// receipts. The amount and the start date come from showLateEntrySurcharge
+// (lib/fee-calc.ts), the same rule checkout charges with. A show without the
+// setting gets null everywhere, so its wording is exactly as before.
+
+/** What a receipt / price summary calls the surcharge line. */
+export const LATE_ENTRY_CHARGE_LABEL = 'Late entry charge';
+
+/**
+ * The surcharge as a fee-table row: label "Entries made online from 10
+ * February 2027", value "£2.00 extra per dog". The date is the UK calendar
+ * day the secretary picked (formatLondonShortDate), never the UTC one.
+ */
+export function lateEntrySurchargeRow(show: LateEntrySurchargeColumns): { label: string; value: string } | null {
+  const s = showLateEntrySurcharge(show);
+  if (!s) return null;
+  return {
+    label: `Entries made online from ${formatLondonShortDate(s.from)}`,
+    value: `${formatCurrency(s.pence)} extra per dog`,
+  };
+}
+
+/** The surcharge in one sentence: "Entries made online from 10 February
+ *  2027: £2.00 extra per dog". Null when the show has none. */
+export function lateEntrySurchargeSentence(show: LateEntrySurchargeColumns): string | null {
+  const row = lateEntrySurchargeRow(show);
+  return row ? `${row.label}: ${row.value}` : null;
+}
+
+/** The surcharge line on a price summary / receipt: "Late entry charge (2
+ *  dogs × £2.00)" when the dog count is known, else "Late entry charge". */
+export function lateEntryChargeLine(totalPence: number, dogCount?: number): string {
+  if (!dogCount || dogCount <= 0) return LATE_ENTRY_CHARGE_LABEL;
+  if (dogCount === 1) return `${LATE_ENTRY_CHARGE_LABEL} (1 dog)`;
+  return `${LATE_ENTRY_CHARGE_LABEL} (${dogCount} dogs × ${formatCurrency(Math.round(totalPence / dogCount))})`;
 }
