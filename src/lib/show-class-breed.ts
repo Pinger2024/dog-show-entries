@@ -22,6 +22,7 @@
  *
  * Pure (no db imports) so tests and client code can use it.
  */
+import { isMultiBreedShow } from './class-order';
 
 export interface ShowForClassBreed {
   showScope: string | null;
@@ -49,3 +50,24 @@ export function newShowClassBreed(
   return { breedId: null, isBreedSpecific: false };
 }
 
+
+/**
+ * The breed a class (or a judge-assignment row) is judged under — ONE owner,
+ * read by the judge matcher (src/lib/judging/class-judge.ts) and every reader
+ * that asks "which breed is this?" of a row that may name none.
+ *
+ * A single-breed show IS its breed: most of its classes and judge rows carry
+ * no breed_id (the breed is implicit), a few carry the show's breed. So on a
+ * single-breed show the answer is the show's breed, whatever the row says,
+ * falling back to the row's own breed when the show names none. On a
+ * multi-breed show it is the row's own breed; NULL means none (a stakes,
+ * variety or handling class, or a show-level role). The single-breed test is
+ * the class order owner's, `isMultiBreedShow`, never a breed count.
+ */
+export function effectiveBreedId(
+  show: { showScope?: string | null; breedId?: string | null },
+  item: { breedId?: string | null },
+): string | null {
+  if (!isMultiBreedShow(show)) return show.breedId ?? item.breedId ?? null;
+  return item.breedId ?? null;
+}
