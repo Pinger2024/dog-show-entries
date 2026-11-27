@@ -30,6 +30,16 @@
  *    show that sets none prices exactly as before. UK Toydog: CC breed £31,
  *    other breeds £19, stakes only £19 (stakes £5 when the dog is also in its
  *    breed). See `classFeeBand`, `classPricingInputs`, `firstEntryFeeForBand`.
+ *  - Late online entry surcharge (Mandy, 27 Nov 2026): "Add £__ per dog for
+ *    entries made after __". Charged once per PAYING dog (the package's
+ *    definition — a normal class; never a JH-only, NFC-only or
+ *    Special-Award-only dog) in a basket checked out online at or after
+ *    00:00 UK time on the chosen date, and once per dog per show: a dog
+ *    already holding a paid place at the show never pays it again. NOT part
+ *    of the multi-dog package and never counted toward it; it sits beside
+ *    the entry fees (`lateEntrySurchargePence` on the result, not in `total`
+ *    or `perClassFees`). Postal (secretary manual) entries and class changes
+ *    are exempt — see `LateEntryChannel`. See `showLateEntrySurcharge`.
  */
 import { specialAwardClassFee, type ClassFeeInput } from './class-labels';
 import { isCcShow } from './effective-achievement-type';
@@ -99,6 +109,13 @@ export type DogEntryInput = {
    * first-entry fee (Mandy 2026-07-19).
    */
   classPricing?: (ClassPricing | null | undefined)[];
+  /**
+   * The dog, for the late-entry surcharge's "once per dog per show" rule: a
+   * dog listed in `FeeContext.lateEntry.alreadyEnteredDogIds`, or listed
+   * twice in one basket, pays it once at most. Absent = a dog not yet saved
+   * (treated as new).
+   */
+  dogId?: string | null;
 };
 
 export type DiscountGroupConfig = {
@@ -132,6 +149,13 @@ export type FeeContext = {
    * hand-roll the query. Null/undefined → nothing entered before.
    */
   prior?: PriorPackageStanding | null;
+  /**
+   * The late-entry surcharge this basket owes per NEW paying dog, already
+   * resolved for the moment of checkout — or null when none is due (no
+   * surcharge at this show, checked out before its date, or an exempt path).
+   * Set ONLY by `buildFeeContext` from a `LateEntryChannel`.
+   */
+  lateEntry?: { surchargePence: number; alreadyEnteredDogIds: readonly string[] } | null;
 };
 
 /** Dogs an exhibitor already has at a show, for the multi-dog package. */
@@ -148,6 +172,9 @@ export type EntryFeeBreakdown = {
   fee: number;
   /** Fee attributed to each class index, used for the entry_classes row breakdown. */
   perClassFees: number[];
+  /** Late-entry surcharge this dog pays — NOT in `fee` / `perClassFees`
+   *  (it is the order's, `orders.late_entry_surcharge_total_pence`). */
+  lateEntrySurchargePence: number;
 };
 
 export type OrderFeeResult = {
@@ -163,6 +190,11 @@ export type OrderFeeResult = {
   /** Pence saved vs. paying each paying dog's first-class fee individually. 0 if not applied. */
   multiDogSavings: number;
   perEntry: EntryFeeBreakdown[];
+  /** Late-entry surcharge for this basket — NOT in `total`. Club money; add
+   *  it with `entriesSubtotalPence`, never by hand. */
+  lateEntrySurchargePence: number;
+  /** How many dogs pay it (for "2 dogs × £2.00"). */
+  lateEntrySurchargeDogCount: number;
 };
 
 /**
@@ -228,6 +260,12 @@ export function buildFeeContext(params: {
   discountGroup?: DiscountGroupFeeColumns | DiscountGroupConfig | null;
   /** The exhibitor's dogs already at this show — `priorPackageStanding`. */
   prior?: PriorPackageStanding | null;
+  /**
+   * Is this an online basket being checked out (the late-entry surcharge may
+   * be due), or an exempt path? REQUIRED, so every pricing path says which it
+   * is — `onlineCheckoutLateEntry(...)` or one of `LATE_ENTRY_EXEMPT`.
+   */
+  lateEntry: LateEntryChannel;
 }): FeeContext {
   const { show } = params;
   return {
@@ -241,7 +279,112 @@ export function buildFeeContext(params: {
     multiDogPackagePence: show.multiDogPackagePence,
     discountGroup: discountGroupFees(params.discountGroup),
     prior: params.prior ?? null,
+    lateEntry: resolveLateEntry(params.lateEntry),
   };
+}
+
+// ── Late online entry surcharge (27 Nov 2026) ─────────────────────────────
+
+/** A show's late-entry surcharge columns, as the `shows` row (server) or the
+ *  `shows.getById` payload (enter page) carries them. The date may arrive as
+ *  an ISO string from a stored payload (schedule snapshots). */
+export type LateEntrySurchargeColumns = {
+  showRuleset?: string | null;
+  lateEntrySurchargePence: number | null;
+  lateEntrySurchargeFrom: Date | string | null;
+};
+
+/** A show's late-entry surcharge: pence per new paying dog, from this instant
+ *  (00:00 UK time on the day the secretary picked). */
+export type LateEntrySurcharge = { pence: number; from: Date };
+
+/**
+ * THE rule for "does this show charge a late online entry surcharge, how
+ * much and from when" — the engine charges from it, lib/fee-wording.ts words
+ * it, and the secretary's settings decide whether to show it from it. Null
+ * when either box is blank (pence without a date, or a date without pence,
+ * is off), the amount is £0, or the show is an SV regional (its own fee
+ * scale — the surcharge is an RKC-schedule rule).
+ */
+export function showLateEntrySurcharge(show: LateEntrySurchargeColumns): LateEntrySurcharge | null {
+  if (show.showRuleset === 'wusv') return null;
+  const pence = show.lateEntrySurchargePence;
+  if (pence == null || pence <= 0 || show.lateEntrySurchargeFrom == null) return null;
+  const from = show.lateEntrySurchargeFrom instanceof Date
+    ? show.lateEntrySurchargeFrom
+    : new Date(show.lateEntrySurchargeFrom);
+  if (Number.isNaN(from.getTime())) return null;
+  return { pence, from };
+}
+
+/** Is a basket checked out at `at` late? At or after the start instant. */
+export function lateEntrySurchargeDueAt(surcharge: LateEntrySurcharge, at: Date): boolean {
+  return at.getTime() >= surcharge.from.getTime();
+}
+
+/** Why a pricing path never charges the late-entry surcharge. */
+export type LateEntryExemptReason =
+  /** The secretary's manual entry — a postal / cash entry. Postal entries are
+   *  exempt in both real schedules (National Terrier: "each first entry made
+   *  ONLINE after…"; UK Toydog: "dogs entered ONLINE after the closing date
+   *  of postal entries"), so manual entry is never charged. No tick box yet
+   *  (Mandy, 27 Nov 2026) — add one here if a club ever asks. */
+  | 'postal_manual_entry'
+  /** A class change on an entry already made: the dog is already entered,
+   *  so it never pays the surcharge again (the order's surcharge is untouched). */
+  | 'class_change'
+  /** Not pricing a basket at all — a fee table, a running total while classes
+   *  are picked, reading the subsequent rate. */
+  | 'not_a_basket';
+
+/**
+ * Which kind of pricing a FeeContext is built for — the late-entry
+ * surcharge's half of the context. `online_checkout` carries what the
+ * surcharge needs: the show's columns, the moment of checkout (server time at
+ * checkout; the enter-page preview passes the browser's now, and checkout
+ * re-prices) and the dogs already holding a paid place at the show
+ * (`dogsAlreadyEnteredAtShow`, server/services/late-entry-surcharge.ts).
+ */
+export type LateEntryChannel =
+  | {
+      kind: 'online_checkout';
+      show: LateEntrySurchargeColumns;
+      at: Date;
+      alreadyEnteredDogIds: readonly string[];
+    }
+  | { kind: 'exempt'; reason: LateEntryExemptReason };
+
+/** The exempt channels, by name — pass one of these, never a literal. */
+export const LATE_ENTRY_EXEMPT = {
+  postalManualEntry: { kind: 'exempt', reason: 'postal_manual_entry' },
+  classChange: { kind: 'exempt', reason: 'class_change' },
+  notABasket: { kind: 'exempt', reason: 'not_a_basket' },
+} as const satisfies Record<string, LateEntryChannel>;
+
+/** The channel for an online basket checked out at `at`. */
+export function onlineCheckoutLateEntry(
+  show: LateEntrySurchargeColumns,
+  at: Date,
+  alreadyEnteredDogIds: readonly string[],
+): LateEntryChannel {
+  return { kind: 'online_checkout', show, at, alreadyEnteredDogIds };
+}
+
+function resolveLateEntry(channel: LateEntryChannel): FeeContext['lateEntry'] {
+  if (channel.kind !== 'online_checkout') return null;
+  const surcharge = showLateEntrySurcharge(channel.show);
+  if (!surcharge || !lateEntrySurchargeDueAt(surcharge, channel.at)) return null;
+  return { surchargePence: surcharge.pence, alreadyEnteredDogIds: channel.alreadyEnteredDogIds };
+}
+
+/**
+ * The club's money for the dogs in a basket: the entry fees plus the
+ * late-entry surcharge. THE sum — checkout stores it in orders.total_amount
+ * (with the extras and any donation) and the enter page's Grand Total is
+ * built from it, so the two can never be added up differently.
+ */
+export function entriesSubtotalPence(result: Pick<OrderFeeResult, 'total' | 'lateEntrySurchargePence'>): number {
+  return result.total + result.lateEntrySurchargePence;
 }
 
 /**
@@ -266,6 +409,7 @@ export function classSelectionFeeContext(
       multiDogThreshold: null,
       multiDogPackagePence: null,
     },
+    lateEntry: LATE_ENTRY_EXEMPT.notABasket,
   });
 }
 
@@ -346,6 +490,7 @@ export function firstEntryFeesByBand(
       multiDogPackagePence: null,
     },
     discountGroup: group ? discountGroupFees({ ...group, multiDogPackagePence: null }) : null,
+    lateEntry: LATE_ENTRY_EXEMPT.notABasket,
   });
   return {
     cc: firstEntryFeeForBand(ctx, 'cc'),
@@ -488,6 +633,20 @@ export function computeOrderFees(
   };
   const firstByEntry = entries.map((e) => (e.kind === 'standard' ? dogFirst(e) : null));
   const payingFirsts = firstByEntry.filter((f): f is DogFirst => f != null);
+
+  // Late-entry surcharge: once per paying dog in this basket, and never for a
+  // dog already at the show or listed twice in the basket. Outside the
+  // package: it never reaches payingFirsts, the budget or the splits.
+  const late = ctx.lateEntry ?? null;
+  const alreadyEntered = new Set(late?.alreadyEnteredDogIds ?? []);
+  const lateByEntry = entries.map((e, i) => {
+    if (!late || late.surchargePence <= 0 || firstByEntry[i] == null) return 0;
+    if (e.dogId) {
+      if (alreadyEntered.has(e.dogId)) return 0;
+      alreadyEntered.add(e.dogId);
+    }
+    return late.surchargePence;
+  });
   const payingDogCount = payingFirsts.length;
   // Dogs from earlier paid baskets count toward the threshold (per exhibitor
   // per show), and what their first classes already cost comes off the
@@ -549,7 +708,7 @@ export function computeOrderFees(
       const perClassFees = entry.classCount > 0
         ? [jh, ...Array(entry.classCount - 1).fill(0)]
         : [jh];
-      return { key: entry.key, fee: jh, perClassFees };
+      return { key: entry.key, fee: jh, perClassFees, lateEntrySurchargePence: 0 };
     }
 
     if (entry.kind === 'nfc') {
@@ -561,7 +720,7 @@ export function computeOrderFees(
       // fee — orders.ts has historically charged this way. Callers
       // creating entry_classes rows should skip the insert when
       // classCount === 0 (zero classes means no row to attribute to).
-      return { key: entry.key, fee, perClassFees: entry.classCount === 0 ? [] : perClassFees };
+      return { key: entry.key, fee, perClassFees: entry.classCount === 0 ? [] : perClassFees, lateEntrySurchargePence: 0 };
     }
 
     // Standard entry. Special Award Classes are charged their own fee and sit
@@ -583,11 +742,12 @@ export function computeOrderFees(
       }
     }
     const fee = perClassFees.reduce((sum, f) => sum + f, 0);
-    return { key: entry.key, fee, perClassFees };
+    return { key: entry.key, fee, perClassFees, lateEntrySurchargePence: lateByEntry[entryIdx] ?? 0 };
   });
 
   const total = perEntry.reduce((sum, e) => sum + e.fee, 0);
   const multiDogSavings = multiDogApplied ? ownFirstFees - firstClassBudget : 0;
+  const lateEntrySurchargePence = lateByEntry.reduce((sum, p) => sum + p, 0);
 
   return {
     total,
@@ -596,5 +756,7 @@ export function computeOrderFees(
     showPayingDogCount,
     multiDogSavings,
     perEntry,
+    lateEntrySurchargePence,
+    lateEntrySurchargeDogCount: lateByEntry.filter((p) => p > 0).length,
   };
 }
