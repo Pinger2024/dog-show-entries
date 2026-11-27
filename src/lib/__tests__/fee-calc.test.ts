@@ -180,13 +180,27 @@ describe('computeOrderFees — discount group without multi-dog config', () => {
 
 describe('computeOrderFees — discount group without member package falls back to standard package', () => {
   it('member with no group multi-dog package uses standard package above threshold', () => {
+    // 4 members at £17 = £68 → the £56 standard package saves them £12.
+    const groupWithoutPackage = { firstEntryFeePence: 1700, multiDogPackagePence: null };
+    const r = computeOrderFees(
+      [dog('a'), dog('b'), dog('c'), dog('d')],
+      { ...STD_WITH_MULTI, discountGroup: groupWithoutPackage },
+    );
+    expect(r.multiDogApplied).toBe(true);
+    expect(r.total).toBe(5600);
+  });
+
+  it('…but never when the standard package is dearer than the member firsts (3 × £17 = £51 < £56)', () => {
+    // Until 27 Nov 2026 this test pinned £56 with multiDogApplied true — the
+    // uncapped-package bug (National gap check, 26 Nov). The cap is in
+    // "the package never costs more than the dogs' own first fees" below.
     const groupWithoutPackage = { firstEntryFeePence: 1700, multiDogPackagePence: null };
     const r = computeOrderFees(
       [dog('a'), dog('b'), dog('c')],
       { ...STD_WITH_MULTI, discountGroup: groupWithoutPackage },
     );
-    expect(r.multiDogApplied).toBe(true);
-    expect(r.total).toBe(5600);
+    expect(r.multiDogApplied).toBe(false);
+    expect(r.total).toBe(5100);
   });
 });
 

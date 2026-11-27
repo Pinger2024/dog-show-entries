@@ -12,7 +12,9 @@
  *  - Multi-dog package: when N distinct paying dogs are entered (N >= threshold),
  *    the sum of their first-class fees is replaced by a flat package price.
  *    Package is flat for any count >= threshold — 10 dogs pay the same package
- *    price as 3 dogs.
+ *    price as 3 dogs. It is a CAP: it never costs more than the dogs' own
+ *    first-class fees would (5 non-CC dogs at £19 = £95 pay £95, not a £130
+ *    package), and it only counts as applied when it saves money.
  *  - Discount group + multi-dog stack: a declared member gets the member package.
  *  - The package is per exhibitor per SHOW, not per basket (Mandy 2026-09-28 —
  *    the regional rule of 2026-09-16 applied to RKC packages). Dogs already
@@ -276,22 +278,28 @@ export function computeOrderFees(
   const priorDogs = Math.max(0, ctx.prior?.payingDogCount ?? 0);
   const priorPaid = Math.max(0, ctx.prior?.firstClassPaidPence ?? 0);
   const showPayingDogCount = priorDogs + payingDogCount;
-  const multiDogApplied =
+  const thresholdMet =
     packagePence != null &&
     ctx.multiDogThreshold != null &&
     payingDogCount > 0 &&
     showPayingDogCount >= ctx.multiDogThreshold;
 
-  // What this basket's first classes cost between them under the package:
-  // whatever is left of it after the earlier baskets, never more than the
-  // dogs' normal first-class fees. With nothing entered before this is the
-  // package price itself — the rule as it always was.
+  // What this basket's dogs' first classes would cost on their own.
+  const ownFirstFees = firstFee * payingDogCount;
+  // What they cost between them under the package: whatever is left of it
+  // after the earlier baskets (nothing earlier → the package price itself),
+  // and NEVER more than their own first-class fees. The package is a cap,
+  // not a price: 5 non-CC Toydog dogs at £19 are £95, not the £130 package,
+  // and 3 members at £17 are £51, not the £56 standard package their group
+  // falls back to (National gap check, 26 Nov 2026 — until then the
+  // nothing-earlier branch charged the package uncapped).
   const firstClassBudget =
-    multiDogApplied && packagePence != null
-      ? priorDogs > 0
-        ? Math.min(firstFee * payingDogCount, Math.max(0, packagePence - priorPaid))
-        : packagePence
-      : 0;
+    thresholdMet && packagePence != null
+      ? Math.min(ownFirstFees, Math.max(0, packagePence - (priorDogs > 0 ? priorPaid : 0)))
+      : ownFirstFees;
+  // "Package applied" means it saved this basket money — the exhibitor is
+  // never told a package was applied when every dog paid its own fee.
+  const multiDogApplied = thresholdMet && firstClassBudget < ownFirstFees;
 
   // Split it across the paying entries' first-class slot so the
   // entry_classes breakdown lines up. Rounding remainder lands on the last
@@ -353,9 +361,7 @@ export function computeOrderFees(
   });
 
   const total = perEntry.reduce((sum, e) => sum + e.fee, 0);
-  const multiDogSavings = multiDogApplied
-    ? Math.max(firstFee * payingDogCount - firstClassBudget, 0)
-    : 0;
+  const multiDogSavings = multiDogApplied ? ownFirstFees - firstClassBudget : 0;
 
   return {
     total,
