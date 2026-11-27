@@ -80,6 +80,8 @@ import { GroupJudgesPanel } from '@/components/judges/group-judges-panel';
 import { displayShowTypeLabel } from '@/lib/show-types';
 import { judgeOfferTerms, showCarriesJudgeOfferTerms, LIVES_OVERSEAS_LABEL } from '@/lib/judge-offer-terms';
 import { isPanelRow } from '@/lib/judging/kinds';
+import { isMultiBreedShow } from '@/lib/class-order';
+import type { ClassNeed } from '@/lib/judging/class-judge';
 import {
   JudgeOfferTermsPreview,
   AlreadyAgreedAnswer,
@@ -140,6 +142,8 @@ export function JudgesSection({ showId }: { showId: string }) {
   const [wizardPrefillBreedId, setWizardPrefillBreedId] = useState<string | null | undefined>(undefined);
   const [wizardPrefillSex, setWizardPrefillSex] = useState<string | null | undefined>(undefined);
   const [wizardPrefillSpecialAwards, setWizardPrefillSpecialAwards] = useState(false);
+  const [wizardPrefillNeed, setWizardPrefillNeed] = useState<ClassNeed | undefined>(undefined);
+  const [wizardPrefillShowClassId, setWizardPrefillShowClassId] = useState<string | null | undefined>(undefined);
   const utils = trpc.useUtils();
 
   const { data: assignments, isLoading } =
@@ -481,10 +485,12 @@ export function JudgesSection({ showId }: { showId: string }) {
       {/* Coverage Dashboard */}
       <JudgeCoverageDashboard
         showId={showId}
-        onAddJudge={(breedId, sex, isSpecialAwards) => {
+        onAddJudge={(breedId, sex, isSpecialAwards, need, showClassId) => {
           setWizardPrefillBreedId(breedId);
           setWizardPrefillSex(sex);
           setWizardPrefillSpecialAwards(isSpecialAwards);
+          setWizardPrefillNeed(need);
+          setWizardPrefillShowClassId(showClassId);
           setWizardOpen(true);
         }}
       />
@@ -497,10 +503,13 @@ export function JudgesSection({ showId }: { showId: string }) {
         prefillBreedId={wizardPrefillBreedId}
         prefillSex={wizardPrefillSex}
         prefillSpecialAwards={wizardPrefillSpecialAwards}
+        prefillNeed={wizardPrefillNeed}
+        prefillShowClassId={wizardPrefillShowClassId}
       />
 
-      {/* Group & show-level judges — multi-breed shows only */}
-      {showData?.showScope === 'general' && (
+      {/* Group & show-level judges — multi-breed shows only (a group or a
+          general show; the same test as the class order, isMultiBreedShow) */}
+      {showData && isMultiBreedShow(showData) && (
         <GroupJudgesPanel showId={showId} />
       )}
 

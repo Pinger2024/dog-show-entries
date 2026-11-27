@@ -24,7 +24,7 @@ import {
   critiqueDocuments,
 } from '@/server/db/schema';
 import { isUuid } from '@/lib/slugify';
-import { buildJudgeBreedAndClassification } from '@/lib/judge-breed-classification';
+import { buildJudgeBreedAndClassification, judgeClassificationWith } from '@/lib/judge-breed-classification';
 import { buildClassLabelMap, svDisplayAge } from '@/lib/class-labels';
 import { publicOrgColumns } from '../public-org-columns';
 import { sendJudgeApprovalRequestEmail } from '@/server/services/email';
@@ -35,6 +35,7 @@ import { recordTopAward, removeTopAwardHolder } from '@/server/services/achievem
 import { recordSvMeasurement } from '@/server/services/sv-measurement';
 import { formatSvMeasurement, svMeasurementBlock } from '@/lib/sv-measurement';
 import { settleResultWrite, takesRankedSvGrade } from '@/lib/sv-grading';
+import { judgeForClass } from '@/lib/judging/class-judge';
 
 /** Resolve a show slug or UUID to a UUID */
 async function resolveShowId(db: Database, idOrSlug: string): Promise<string> {
@@ -323,6 +324,7 @@ export const stewardRouter = createTRPCRouter({
         where: eq(shows.id, showClass.showId),
         columns: {
           showScope: true,
+          breedId: true,
           showRuleset: true,
           startDate: true,
           organisationId: true,
@@ -363,18 +365,16 @@ export const stewardRouter = createTRPCRouter({
         }
       }
 
-      // Fetch judge for this class's breed to check breeder conflicts
-      let judgeName: string | null = null;
-      if (showClass.breedId) {
-        const assignment = await ctx.db.query.judgeAssignments.findFirst({
-          where: and(
-            eq(judgeAssignments.showId, showClass.showId),
-            eq(judgeAssignments.breedId, showClass.breedId)
-          ),
-          with: { judge: { columns: { name: true } } },
-        });
-        judgeName = assignment?.judge?.name ?? null;
-      }
+      // The judge of THIS class (judgeForClass, the one matcher), to check
+      // breeder conflicts. It used to be "the first row naming the class's
+      // breed": none on a single-breed show's breed-less classes (no check
+      // at all), and possibly the Junior Handling judge where their row names
+      // the breed.
+      const showRows = await ctx.db.query.judgeAssignments.findMany({
+        where: eq(judgeAssignments.showId, showClass.showId),
+        with: { judge: { columns: { id: true, name: true } } },
+      });
+      const judgeName = judgeForClass(show ?? {}, showRows)(showClass)?.name ?? null;
 
       const classEntries = await ctx.db.query.entryClasses.findMany({
         where: eq(entryClasses.showClassId, input.showClassId),
@@ -1438,7 +1438,7 @@ export const stewardRouter = createTRPCRouter({
           eq(judgeAssignments.showId, input.showId),
           eq(judgeAssignments.judgeId, input.judgeId)
         ),
-        with: { breed: true },
+        with: judgeClassificationWith,
       });
 
       if (assignments.length === 0) {

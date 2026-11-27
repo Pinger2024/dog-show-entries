@@ -19,8 +19,10 @@
 import {
   KIND_META,
   isJudgeAssignmentKind,
+  isClassRow,
   isJuniorHandlingRow,
   isPanelRow,
+  isRefereeRow,
   isSpecialAwardsClassesRow,
   type JudgeAssignmentKind,
 } from './judging/kinds';
@@ -31,7 +33,21 @@ export interface JudgeAssignmentForClassification {
   /** What the row is (src/lib/judging/kinds.ts) — the classification line is
    *  driven by it, never by the row's shape. */
   kind: JudgeAssignmentKind;
+  /** A `class` row's class (stakes, handling, AV): its name is the line. */
+  showClass?: { classDefinition?: { name?: string | null } | null } | null;
+  /** A group-level panel row's group: "Toy Group", "Toy Puppy Group". */
+  breedGroup?: { name?: string | null } | null;
 }
+
+/** What a judge-assignment query loads for this builder: the breed, a group
+ *  role's group and a class row's class. Every offer, contract, approval and
+ *  confirmation path loads it, so a referee, class or group judge is named
+ *  the same everywhere. */
+export const judgeClassificationWith = {
+  breed: true,
+  breedGroup: true,
+  showClass: { with: { classDefinition: true } },
+} as const;
 
 export interface JudgeBreedAndClassification {
   breedLine: string;
@@ -81,6 +97,8 @@ export function buildJudgeBreedAndClassification(
   const singleBreedFallback = showBreedNames.length === 1 ? showBreedNames[0]! : null;
 
   const panelLines: string[] = [];
+  const refereeLines: string[] = [];
+  const classLines: string[] = [];
   for (const a of assignments) {
     if (isSpecialAwardsClassesRow(a)) {
       hasSac = true;
@@ -92,8 +110,26 @@ export function buildJudgeBreedAndClassification(
       continue;
     }
     if (isPanelRow(a)) {
-      // Group / BIS panel roles: named by their kind (slice 2 adds the group).
-      if (isJudgeAssignmentKind(a.kind)) panelLines.push(KIND_META[a.kind].label);
+      // Group / BIS panel roles: named by their kind, a group role with its
+      // group ("Toy Group", "Toy Puppy Group").
+      if (isJudgeAssignmentKind(a.kind)) {
+        const label = KIND_META[a.kind].label;
+        panelLines.push(a.breedGroup?.name ? `${a.breedGroup.name} ${label}` : label);
+      }
+      continue;
+    }
+    if (isRefereeRow(a)) {
+      // The referee judges no classes: they decide between the dog and bitch
+      // judges of their breed (design Q2 — what a referee awards is still
+      // open with Mandy).
+      const breed = a.breed?.name ?? singleBreedFallback;
+      if (breed) breeds.add(breed);
+      refereeLines.push(breed ? `${breed} Referee` : 'Referee');
+      continue;
+    }
+    if (isClassRow(a)) {
+      // One named class (stakes, handling, AV): the class is the line.
+      classLines.push(a.showClass?.classDefinition?.name ?? KIND_META.class.label);
       continue;
     }
     // A breed judge. On a single-breed show the row may name no breed: it is
@@ -119,6 +155,8 @@ export function buildJudgeBreedAndClassification(
       classifications.add(sexLabel ? `${breed} ${sexLabel} classes` : `${breed} classes`);
     }
   }
+  for (const line of refereeLines) classifications.add(line);
+  for (const line of classLines) classifications.add(line);
   if (hasSac) {
     const showBreed = showBreedNames[0];
     classifications.add(showBreed ? `${showBreed} Special Award Classes` : 'Special Award Classes');

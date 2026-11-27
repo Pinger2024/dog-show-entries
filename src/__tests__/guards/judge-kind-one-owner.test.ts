@@ -41,19 +41,13 @@ const OWNER_DIR = 'src/lib/judging/';
 
 // A reader that still decides a row's role from its shape. Each entry is
 // removed as its slice moves it onto the kind; a NEW one anywhere fails.
-//
-// NOT caught by these patterns, and left on purpose until slice 2's roll-up
-// (judgesForShow) replaces them, because moving them changes what schedules
-// and catalogues print: the per-JUDGE Junior Handling inference from
-// aggregated rows — hasNullSexAssignment / hasJhAssignment / juniorClassBreedIds
-// in lib/schedule-judges.ts buildScheduleJudges, the schedule route and
-// pdf-generation copies, and onlyJh / hasNullSex in the public show page
-// (show-preview.tsx) — and the prize-card overprint's "breed=null AND
-// sex!=null" filter. A green run here does not mean none are left.
+// Slice 2 (27 Nov 2026) moved the BIS & Group panel onto kinds. The three
+// schedule roll-ups go last, in their own commit, because moving them changes
+// what printed schedules say.
 const SLICE_2_READERS: Record<string, string> = {
-  // The BIS & Group panel indexes its own rows by (group, role) — slice 2
-  // gives it kinds and drops judge_roles.
-  'src/components/judges/group-judges-panel.tsx': 'panel rows by judgeRole',
+  'src/app/api/schedule/[showId]/route.ts': 'schedule roll-up: per-judge JH guess (hasNullSexAssignment)',
+  'src/server/services/pdf-generation.ts': 'schedule roll-up: per-judge JH guess (hasNullSexAssignment)',
+  'src/app/(shows)/shows/[id]/preview/show-preview.tsx': 'show page roll-up: onlyJh / hasNullSex',
 };
 
 // Reads the legacy flag on purpose: a browser still on the pre-kind bundle
@@ -73,7 +67,26 @@ const ROLE_SHAPE_TESTS: Array<{ name: string; re: RegExp }> = [
   { name: 'isSpecialAwardsClassesJudge read', re: /\.isSpecialAwardsClassesJudge\b/ },
   // a judge role (or its id) as the panel test
   { name: 'judgeRole truthiness', re: /(!\s*[\w$.?]+\.judgeRole(Id)?\b|\bif\s*\(\s*[\w$.?]+\.judgeRole(Id)?\s*\)|[\w$.?]+\.judgeRole(Id)?\s*(&&|\|\|)|[\w$.?]+\.judgeRole(Id)?\s*[!=]==?\s*null)/ },
+  // Slice 2: the per-JUDGE Junior Handling guesses from aggregated rows
+  // (the old buildScheduleJudges and its schedule-route / print-pipeline /
+  // show-page copies) and the overprint's "no breed but a sex" filter.
+  { name: 'aggregated JH guess', re: /\b(hasNullSexAssignment|hasJhAssignment|juniorClassBreedIds|onlyJh|hasNullSex)\b/ },
+  { name: 'breedId-null-and-sex-set', re: /[\w$.?]+\.breedId\s*===?\s*null\s*&&\s*[\w$.?]+\.sex\s*!==?\s*null/ },
 ];
+
+// GUARD (slice 2, 27 Nov 2026): WHO judges a class is judgeForClass
+// (src/lib/judging/class-judge.ts) — the judges' book, prize cards, results
+// approval, the steward's breeder check, a dog's results, the ring plan, the
+// entry-numbers email and the dashboard all ask it. Each of them used to keep
+// its own "row naming this breed" lookup, and on a single-breed show (rows
+// and most classes name no breed) or a multi-breed one (a Pug judge is not a
+// Pekingese judge) each was wrong in its own way.
+const BREED_KEYED_JUDGE_LOOKUPS: Array<{ name: string; re: RegExp }> = [
+  { name: 'judge rows filtered by breed in SQL', re: /\b(eq|inArray)\(\s*(?:[\w$]+\.)?judgeAssignments\.breedId\b/ },
+  { name: 'a breed-keyed judge or ring map', re: /\b(ringByBreed|judgeByBreed|breedRingMap|judgeByShow|breedJudgeMap)\b/ },
+  { name: 'the unassigned-breed fallback', re: /\.get\(\s*null\s*\)/ },
+];
+
 
 describe('a judge assignment says what it is: one owner for the kind', () => {
   it('no reader outside src/lib/judging decides Junior Handling, SAC or panel from the row\'s shape', () => {
@@ -90,6 +103,21 @@ describe('a judge assignment says what it is: one owner for the kind', () => {
       }
     }
     expect(hits, 'read the row\'s kind through src/lib/judging/kinds.ts').toEqual([]);
+  });
+
+  it('no reader outside src/lib/judging looks a judge up by the breed a row names', () => {
+    const hits: string[] = [];
+    for (const f of sourceFiles(['src'])) {
+      const r = rel(f);
+      if (r.includes('/__tests__/') || r.startsWith(OWNER_DIR) || r.startsWith('src/server/db/schema/')) continue;
+      const c = code(readFileSync(f, 'utf8'));
+      for (const { name, re } of BREED_KEYED_JUDGE_LOOKUPS) {
+        if (name === 'the unassigned-breed fallback' && !/judge/i.test(c)) continue;
+        const m = c.match(re);
+        if (m) hits.push(`${r}: ${name} — "${m[0]}"`);
+      }
+    }
+    expect(hits, 'ask judgeForClass (src/lib/judging/class-judge.ts) who judges a class').toEqual([]);
   });
 
   it('the allowlists only name files that still need them', () => {

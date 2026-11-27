@@ -32,7 +32,8 @@ import { loadShowFixture } from '../helpers/show-fixture';
 import * as schema from '@/server/db/schema';
 import { judgeOfferDetails, judgeOfferShowWith } from '@/server/services/judge-offer-email';
 import { buildCatalogueSnapshot, computeSnapshotHash } from '@/server/services/catalogue-snapshot';
-import { resolveJudgeForClass } from '@/lib/judge-resolution';
+import { judgeForClass as judgeForClassOwner } from '@/lib/judging/class-judge';
+import { judgesForShow, toScheduleJudges } from '@/lib/judging/roster';
 import { computeJudgeCoverage } from '@/server/services/judge-coverage';
 import { critiqueJudgesForShow } from '@/server/services/critique-invites';
 import { hasJudgingConflict } from '@/lib/judge-exhibitor-conflict';
@@ -40,7 +41,6 @@ import { deriveTopAwardJudge } from '@/server/services/derive-award-judge';
 import { loadResultsSheetData } from '@/server/services/results-sheet-data';
 import { loadSvResultsData } from '@/server/services/sv-results-data';
 import { judgeNames } from '@/lib/sv-results';
-import { aggregateJudgeAssignments, buildScheduleJudges } from '@/lib/schedule-judges';
 import type { AchievementType } from '@/lib/placements';
 import type { ShowFixture } from '../../../scripts/lib/export-show-fixture-core';
 
@@ -90,19 +90,13 @@ async function judgeOutputs(showId: string) {
   });
   // The raw ScheduleJudge list, built exactly as the catalogue snapshot builds
   // it (catalogue-snapshot.ts) — breeds, sex and role included, which the
-  // display lists above do not show.
-  const { entries: aggEntries, specialAwardsJudges } = aggregateJudgeAssignments(rows);
-  const scheduleJudges = buildScheduleJudges(aggEntries.values(), specialAwardsJudges, {
-    hasJuniorHandlerClasses: classes.some((sc) => sc.classDefinition?.type === 'junior_handler'),
-    juniorClassBreedIds: new Set(
-      classes.filter((sc) => sc.breedId && sc.classDefinition?.type === 'junior_handler').map((sc) => sc.breedId!),
-    ),
-    breedClassBreedIds: new Set(
-      classes.filter((sc) => sc.breedId && sc.classDefinition?.type !== 'junior_handler').map((sc) => sc.breedId!),
-    ),
-  });
+  // display lists above do not show. Slice 2: the roster owner's adapter
+  // (src/lib/judging/roster.ts), which replaced aggregate + buildScheduleJudges.
+  const scheduleJudges = toScheduleJudges(judgesForShow(rows, classes));
 
-  const judgeForClass = resolveJudgeForClass(rows);
+  // Slice 2: the one matcher (src/lib/judging/class-judge.ts), which replaced
+  // resolveJudgeForClass.
+  const judgeForClass = judgeForClassOwner(show!, rows);
   const classJudges = classes.map((sc) => {
     const j = judgeForClass(sc);
     return `${sc.classNumber ?? '-'} ${sc.classDefinition?.name ?? '?'} ${sc.sex ?? 'mixed'} => ${j?.name ?? 'TBC'}`;

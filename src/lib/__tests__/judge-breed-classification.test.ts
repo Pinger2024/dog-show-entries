@@ -1,6 +1,50 @@
 import { describe, it, expect } from 'vitest';
 import { buildJudgeBreedAndClassification } from '../judge-breed-classification';
 
+// Slice 2 (27 Nov 2026): the multi-breed kinds. A referee judges no classes
+// (it used to read as the breed's Dogs & Bitches judge), a class judge's line
+// is their class, and a group role names its group.
+describe('buildJudgeBreedAndClassification — referee, class and group judges', () => {
+  const SHOW_BREEDS = ['Cavalier King Charles Spaniel', 'Pug'];
+
+  it('a referee is "Pug Referee", never "Pug Dogs & Bitches classes"', () => {
+    const r = buildJudgeBreedAndClassification([{ kind: 'referee', breed: { name: 'Pug' }, sex: null }], SHOW_BREEDS);
+    expect(r.classificationLine).toBe('Pug Referee');
+    expect(r.breedLine).toBe('Pug');
+  });
+
+  it("a class judge's line is their class", () => {
+    const r = buildJudgeBreedAndClassification(
+      [{ kind: 'class', breed: null, sex: null, showClass: { classDefinition: { name: 'Puppy Stakes' } } }],
+      SHOW_BREEDS,
+    );
+    expect(r.classificationLine).toBe('Puppy Stakes');
+  });
+
+  it('a Pug dog judge who also judges the Puppy Stakes', () => {
+    const r = buildJudgeBreedAndClassification(
+      [
+        { kind: 'breed', breed: { name: 'Pug' }, sex: 'dog' },
+        { kind: 'class', breed: null, sex: null, showClass: { classDefinition: { name: 'Puppy Stakes' } } },
+      ],
+      SHOW_BREEDS,
+    );
+    expect(r.classifications).toEqual(['Pug Dogs classes', 'Puppy Stakes']);
+  });
+
+  it('a group role names its group', () => {
+    const r = buildJudgeBreedAndClassification(
+      [
+        { kind: 'group', breed: null, sex: null, breedGroup: { name: 'Toy' } },
+        { kind: 'puppy_group', breed: null, sex: null, breedGroup: { name: 'Toy' } },
+        { kind: 'best_in_show', breed: null, sex: null },
+      ],
+      SHOW_BREEDS,
+    );
+    expect(r.classifications).toEqual(['Toy Group', 'Toy Puppy Group', 'Best in Show']);
+  });
+});
+
 describe('buildJudgeBreedAndClassification', () => {
   it('RKC single-breed: explicit breedId + Dogs + Bitches → "{Breed} Dogs & Bitches classes"', () => {
     const result = buildJudgeBreedAndClassification(

@@ -17,7 +17,8 @@ import { verifyOrgAccess } from '../verify-org-access';
 import { fetchClubImage } from '@/lib/safe-image-fetch';
 import { getBaseUrl } from '@/server/lib/utils';
 import { ACHIEVEMENT_TYPES } from '@/lib/placements';
-import { JUDGE_ASSIGNMENT_KINDS } from '@/lib/judging/kinds';
+import { JUDGE_ASSIGNMENT_KINDS, isBreedRow, isRefereeRow } from '@/lib/judging/kinds';
+import { judgeForClass } from '@/lib/judging/class-judge';
 import { assignmentValuesOrBadRequest, kindForJudgeRole, kindOfUnstatedRow } from '@/server/services/judge-assignment-kind';
 import { JUDGE_ASSIGNMENT_KEY_COLUMNS } from '@/server/db/schema/judge-assignments';
 import { findClearedPedigreeFields, pedigreeClearMessage } from '@/lib/dog-pedigree';
@@ -192,7 +193,7 @@ function buildJudgeBreedText(
   return [...new Set(parts)].join(', ') || 'All breeds';
 }
 
-import { buildJudgeBreedAndClassification } from '@/lib/judge-breed-classification';
+import { buildJudgeBreedAndClassification, judgeClassificationWith } from '@/lib/judge-breed-classification';
 import { judgeOfferDetails, judgeOfferShowWith, renderJudgeOfferEmail } from '@/server/services/judge-offer-email';
 
 /**
@@ -2745,6 +2746,8 @@ export const secretaryRouter = createTRPCRouter({
           ring: true,
           breedGroup: true,
           judgeRole: true,
+          // A class judge's class (stakes, handling, AV) names their line.
+          showClass: { with: { classDefinition: true } },
         },
       });
     }),
@@ -2765,9 +2768,12 @@ export const secretaryRouter = createTRPCRouter({
         judgeId: z.string().uuid(),
         breedGroupId: z.string().uuid().nullable().optional(),
         judgeRoleId: z.string().uuid().nullable().optional(),
-        /** What the row is (src/lib/judging/kinds.ts). Omitted = the stock
-         *  kind of the judge_roles row picked (the panel, slice 1). */
+        /** What the row is (src/lib/judging/kinds.ts). The panel sends it
+         *  (slice 2); omitted = the stock kind of the judge_roles row picked. */
         kind: z.enum(JUDGE_ASSIGNMENT_KINDS).optional(),
+        /** "Change": the row this judge takes over. It is replaced, not
+         *  joined — the panel used to add a second holder of the role. */
+        replaceAssignmentId: z.string().uuid().optional(),
       }).refine((d) => d.kind || d.judgeRoleId, {
         message: 'Say which role this judge fills',
       })
@@ -2776,17 +2782,27 @@ export const secretaryRouter = createTRPCRouter({
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
       const kind = input.kind ?? (await kindForJudgeRole(ctx.db, input.judgeRoleId!));
-      const [assignment] = await ctx.db
-        .insert(judgeAssignments)
-        .values(assignmentValuesOrBadRequest({
-          showId: input.showId,
-          judgeId: input.judgeId,
-          kind,
-          breedGroupId: input.breedGroupId ?? null,
-          judgeRoleId: input.judgeRoleId ?? null,
-        }))
-        .returning();
-      return assignment!;
+      const values = assignmentValuesOrBadRequest({
+        showId: input.showId,
+        judgeId: input.judgeId,
+        kind,
+        breedGroupId: input.breedGroupId ?? null,
+        judgeRoleId: input.judgeRoleId ?? null,
+      });
+      return ctx.db.transaction(async (tx) => {
+        if (input.replaceAssignmentId) {
+          const old = await tx.query.judgeAssignments.findFirst({
+            where: and(eq(judgeAssignments.id, input.replaceAssignmentId), eq(judgeAssignments.showId, input.showId)),
+            columns: { id: true, kind: true, breedGroupId: true },
+          });
+          if (!old || old.kind !== kind || (old.breedGroupId ?? null) !== (input.breedGroupId ?? null)) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: 'That is not the role being changed' });
+          }
+          await tx.delete(judgeAssignments).where(eq(judgeAssignments.id, old.id));
+        }
+        const [assignment] = await tx.insert(judgeAssignments).values(values).returning();
+        return assignment!;
+      });
     }),
 
   assignJudge: secretaryProcedure
@@ -3018,6 +3034,9 @@ export const secretaryRouter = createTRPCRouter({
         /** LEGACY: what a browser still holding the pre-kind bundle sends for
          *  the Special Awards Classes combo. Read only when `kind` is absent. */
         isSpecialAwardsClassesJudge: z.boolean().optional(),
+        /** A `class` judge's one class (stakes, handling, AV on a multi-breed
+         *  show). The class must be on this show. */
+        showClassId: z.string().uuid().nullable().optional(),
       })).min(1),
       ringId: z.string().uuid().nullable().optional(),
     }))
@@ -3079,6 +3098,16 @@ export const secretaryRouter = createTRPCRouter({
 
       // Create assignments (skip duplicates via onConflictDoNothing on the
       // kind key — a Junior Handling row and a breed row are different rows).
+      const classIds = input.assignments.map((a) => a.showClassId).filter((id): id is string => !!id);
+      if (classIds.length > 0) {
+        const onShow = await ctx.db.query.showClasses.findMany({
+          where: and(eq(showClasses.showId, input.showId), inArray(showClasses.id, classIds)),
+          columns: { id: true },
+        });
+        if (onShow.length !== new Set(classIds).size) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'That class is not on this show' });
+        }
+      }
       const values = [];
       for (const a of input.assignments) {
         const kind = a.kind
@@ -3092,6 +3121,7 @@ export const secretaryRouter = createTRPCRouter({
           breedId: a.breedId,
           ringId: input.ringId ?? null,
           sex: a.sex,
+          showClassId: a.showClassId ?? null,
         }));
       }
 
@@ -4616,7 +4646,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeAssignments.showId, input.showId),
           eq(judgeAssignments.judgeId, input.judgeId)
         ),
-        with: { breed: true, ring: true },
+        with: { ...judgeClassificationWith, ring: true },
       });
 
       // Breed + classification lines and the standard terms — one owner each
@@ -4716,7 +4746,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeAssignments.showId, contract.showId),
           eq(judgeAssignments.judgeId, contract.judgeId)
         ),
-        with: { breed: true },
+        with: judgeClassificationWith,
       });
 
       const show = contract.show;
@@ -4805,7 +4835,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeAssignments.showId, contract.showId),
           eq(judgeAssignments.judgeId, contract.judgeId)
         ),
-        with: { breed: true, ring: true },
+        with: { ...judgeClassificationWith, ring: true },
       });
 
       const show = contract.show;
@@ -5228,7 +5258,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeAssignments.showId, input.showId),
           inArray(judgeAssignments.judgeId, input.judgeIds)
         ),
-        with: { breed: true },
+        with: judgeClassificationWith,
       });
       const assignmentsByJudge = new Map<string, typeof allAssignments>();
       for (const a of allAssignments) {
@@ -5321,7 +5351,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeContracts.stage, 'offer_accepted')
         ),
         with: {
-          show: { with: { venue: true, organisation: true } },
+          show: { with: { venue: true, organisation: true, breed: true } },
           judge: true,
         },
       });
@@ -5337,7 +5367,7 @@ export const secretaryRouter = createTRPCRouter({
               eq(judgeAssignments.showId, input.showId),
               inArray(judgeAssignments.judgeId, judgeIds)
             ),
-            with: { breed: true, ring: true },
+            with: { ...judgeClassificationWith, ring: true },
           })
         : [];
       const assignmentsByJudge = new Map<string, typeof allAssignments>();
@@ -5355,9 +5385,17 @@ export const secretaryRouter = createTRPCRouter({
         try {
           const assignments = assignmentsByJudge.get(contract.judgeId) ?? [];
 
-          const breedsText = assignments.filter((a) => a.breed).map((a) => a.breed!.name).join(', ') || 'All breeds';
-          const ringsText = assignments.filter((a) => a.ring).map((a) => `Ring ${a.ring!.number}`).join(', ') || 'TBC';
+          // The same Breed / Classification lines as the single confirmation and
+          // the offer (buildJudgeBreedAndClassification). This used to list the
+          // rows' breeds, or "All breeds" — a single-breed show's judge, and
+          // every Junior Handling judge, read "All breeds".
           const show = contract.show;
+          const { breedLine, classificationLine } = buildJudgeBreedAndClassification(
+            assignments,
+            show.breed ? [show.breed.name] : [],
+            show.name,
+          );
+          const ringsText = assignments.filter((a) => a.ring).map((a) => `Ring ${a.ring!.number}`).join(', ') || 'TBC';
           const orgName = show.organisation?.name ?? 'the Show Society';
           const showDate = new Date(show.startDate).toLocaleDateString('en-GB', {
             weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
@@ -5404,7 +5442,8 @@ export const secretaryRouter = createTRPCRouter({
         <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};width:120px;">Show</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${show.name}</td></tr>
         <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Date</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${showDate}</td></tr>
         <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Venue</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${venue}</td></tr>
-        <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Breeds</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${breedsText}</td></tr>
+        <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Breed</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${breedLine}</td></tr>
+        <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Classification</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${classificationLine}</td></tr>
         <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Ring(s)</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${ringsText}</td></tr>
       </table>
       <p style="font-size:15px;color:${BRAND.ink};line-height:1.6;">Further details regarding entry numbers will be sent closer to the show date. We look forward to welcoming you.</p>
@@ -5440,7 +5479,7 @@ export const secretaryRouter = createTRPCRouter({
 
       const show = await ctx.db.query.shows.findFirst({
         where: eq(shows.id, input.showId),
-        with: { venue: true, organisation: true },
+        with: { venue: true, organisation: true, breed: true },
       });
       if (!show) throw new TRPCError({ code: 'NOT_FOUND' });
 
@@ -5451,46 +5490,51 @@ export const secretaryRouter = createTRPCRouter({
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Judge has no contact email' });
       }
 
-      // Get judge's breed assignments
-      const assignments = await ctx.db.query.judgeAssignments.findMany({
-        where: and(
-          eq(judgeAssignments.showId, input.showId),
-          eq(judgeAssignments.judgeId, input.judgeId)
-        ),
-        with: { breed: true, ring: true },
-      });
-
-      // Get entry counts per class for the judge's assigned breeds
-      const breedIds = assignments.filter((a) => a.breedId).map((a) => a.breedId!);
-      let classEntries: { className: string; breedName: string | null; entryCount: number }[] = [];
-
-      if (breedIds.length > 0) {
-        const classes = await ctx.db.query.showClasses.findMany({
+      // The judge's appointment rows, every row on the show and every class:
+      // the classes are the ones judgeForClass gives this judge — never
+      // "classes carrying a breed their rows name", which found NO classes on
+      // a single-breed show (its rows and Dog/Bitch classes name no breed)
+      // and gave a Junior Handling judge whose row names the breed the
+      // breed's classes.
+      const [assignments, showRows, showClassRows] = await Promise.all([
+        ctx.db.query.judgeAssignments.findMany({
           where: and(
-            eq(showClasses.showId, input.showId),
-            inArray(showClasses.breedId, breedIds)
+            eq(judgeAssignments.showId, input.showId),
+            eq(judgeAssignments.judgeId, input.judgeId)
           ),
+          with: { ...judgeClassificationWith, ring: true },
+        }),
+        ctx.db.query.judgeAssignments.findMany({
+          where: eq(judgeAssignments.showId, input.showId),
+          with: { judge: { columns: { id: true, name: true } } },
+        }),
+        ctx.db.query.showClasses.findMany({
+          where: eq(showClasses.showId, input.showId),
           with: { breed: true, classDefinition: true },
-        });
+          orderBy: [asc(showClasses.sortOrder)],
+        }),
+      ]);
+      const whoJudges = judgeForClass(show, showRows);
+      const classes = showClassRows.filter((sc) => whoJudges(sc)?.id === input.judgeId);
 
+      const classEntries: { className: string; breedName: string | null; entryCount: number }[] = [];
+      if (classes.length > 0) {
         // Single GROUP BY query for all class entry counts (instead of N+1)
         const classIds = classes.map((c) => c.id);
-        const entryCounts = classIds.length > 0
-          ? await ctx.db
-              .select({
-                showClassId: entryClasses.showClassId,
-                count: sql<number>`count(*)`,
-              })
-              .from(entryClasses)
-              .innerJoin(entries, eq(entryClasses.entryId, entries.id))
-              .where(
-                and(
-                  inArray(entryClasses.showClassId, classIds),
-                  eq(entries.status, 'confirmed')
-                )
-              )
-              .groupBy(entryClasses.showClassId)
-          : [];
+        const entryCounts = await ctx.db
+          .select({
+            showClassId: entryClasses.showClassId,
+            count: sql<number>`count(*)`,
+          })
+          .from(entryClasses)
+          .innerJoin(entries, eq(entryClasses.entryId, entries.id))
+          .where(
+            and(
+              inArray(entryClasses.showClassId, classIds),
+              eq(entries.status, 'confirmed')
+            )
+          )
+          .groupBy(entryClasses.showClassId);
         const countMap = new Map(entryCounts.map((r) => [r.showClassId, Number(r.count)]));
 
         for (const cls of classes) {
@@ -5507,7 +5551,10 @@ export const secretaryRouter = createTRPCRouter({
         weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
       });
 
-      const breedsText = assignments.filter((a) => a.breed).map((a) => a.breed!.name).join(', ') || 'All breeds';
+      // What they judge, in the offer's words (buildJudgeBreedAndClassification).
+      const judging = buildJudgeBreedAndClassification(assignments, show.breed ? [show.breed.name] : [], show.name);
+      const judgesTheBreed = assignments.some((a) => isBreedRow(a) || isRefereeRow(a));
+      const breedsText = judgesTheBreed ? judging.breedLine : judging.classificationLine;
       const totalEntries = classEntries.reduce((sum, c) => sum + c.entryCount, 0);
 
       const classRows = classEntries.length > 0
@@ -6872,7 +6919,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeAssignments.showId, input.showId),
           eq(judgeAssignments.judgeId, input.judgeId)
         ),
-        with: { breed: true },
+        with: judgeClassificationWith,
       });
 
       if (assignments.length === 0) {

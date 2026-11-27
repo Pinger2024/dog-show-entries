@@ -36,6 +36,7 @@ import { isCcType, isRccType } from '@/lib/placements';
 import { effectiveCcType } from '@/lib/effective-achievement-type';
 import { dogAccessCondition } from '@/server/dog-access';
 import { isRkcChampion } from '@/lib/dog-champion-status';
+import { upcomingJudgesForBreeds } from '@/server/services/judge-intel';
 
 export const dashboardRouter = createTRPCRouter({
   getSummary: protectedProcedure.query(async ({ ctx }) => {
@@ -241,34 +242,9 @@ export const dashboardRouter = createTRPCRouter({
             )
         : Promise.resolve([]),
 
-      // ── judge assignments for user's breeds in next 90 days ──
-      userBreedIds.length > 0
-        ? ctx.db
-            .select({
-              showId: shows.id,
-              showName: shows.name,
-              showSlug: shows.slug,
-              showDate: shows.startDate,
-              judgeId: judgeAssignments.judgeId,
-              judgeName: judges.name,
-              breedId: judgeAssignments.breedId,
-              breedName: breeds.name,
-            })
-            .from(judgeAssignments)
-            .innerJoin(shows, eq(shows.id, judgeAssignments.showId))
-            .innerJoin(judges, eq(judges.id, judgeAssignments.judgeId))
-            .leftJoin(breeds, eq(breeds.id, judgeAssignments.breedId))
-            .where(
-              and(
-                inArray(judgeAssignments.breedId, userBreedIds),
-                gte(shows.startDate, todayStr),
-                lte(shows.startDate, ninetyDaysFromNowStr),
-                notInArray(shows.status, ['cancelled', 'completed', 'draft'])
-              )
-            )
-            .orderBy(asc(shows.startDate))
-            .limit(10)
-        : Promise.resolve([]),
+      // ── who judges the user's breeds at shows in the next 90 days ──
+      // (judgeForClass, through src/server/services/judge-intel.ts)
+      upcomingJudgesForBreeds(ctx.db, userBreedIds, { from: todayStr, to: ninetyDaysFromNowStr }),
 
       // ── feed digest: count of recent timeline posts from followed dogs ──
       (async () => {

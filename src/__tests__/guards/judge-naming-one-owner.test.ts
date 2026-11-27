@@ -6,11 +6,13 @@ import { findFiles } from '../helpers/static-scan';
 // GUARD (3 Nov 2026): Winter Spectacular's catalogue printed its Junior
 // Handling judge first, as the breed judge, and without affixes, while the
 // schedule got all three right — because "which judges, in what order, named
-// how" was written in several places (Mandy 8184/8185). lib/schedule-judges.ts
-// owns it: judgeDisplayName (Name (Affix) (subject to RKC approval)), the
-// Junior Handling rule and the running order. The catalogue renders from its
-// structured judgeList rather than splitting labels (a label's name part
-// carries the affix, so it never matched the bio key).
+// how" was written in several places (Mandy 8184/8185). One owner each:
+// judgeDisplayName (Name (Affix) (subject to RKC approval),
+// src/lib/judging/display-name.ts), and the roles and running order in the
+// roster's toScheduleJudges (src/lib/judging/roster.ts, slice 2). The
+// catalogue renders from its structured judgeList rather than splitting
+// labels (a label's name part carries the affix, so it never matched the bio
+// key).
 // Repro: integration/catalogue-judges-and-awards.test.ts.
 
 // The two SCHEDULE paths still carry their own copy — moving them onto the
@@ -20,7 +22,7 @@ const KNOWN_COPIES_TO_REMOVE = [
   path.join('src', 'app', 'api', 'schedule', '[showId]', 'route.ts'),
   path.join('src', 'server', 'services', 'pdf-generation.ts'),
 ];
-const OWNER = path.join('src', 'lib', 'schedule-judges.ts');
+const OWNER = path.join('src', 'lib', 'judging', 'display-name.ts');
 
 /** Source with // and /* *\/ comments removed, so prose about the rule is fine. */
 function codeOnly(src: string): string {
@@ -36,9 +38,21 @@ describe('judge naming has one owner', () => {
     expect(builders.filter((f) => f !== OWNER && !KNOWN_COPIES_TO_REMOVE.includes(f))).toEqual([]);
   });
 
+  // Slice 2 (27 Nov 2026): the schedules, the regional schedule's JH line and
+  // the overprint each spelt "Name (Affix)" by hand; they call
+  // judgeDisplayName now.
+  it('only the owner (and the known schedule copies) spells "Name (Affix)" by hand', () => {
+    const NAME_AFFIX = /\$\{[\w.!?]*name\}\s*\(\$\{[\w.!?]*affix\}\)/;
+    const builders = findFiles('src', ['.ts', '.tsx'])
+      .filter((f) => !f.includes(`${path.sep}__tests__${path.sep}`))
+      .filter((f) => NAME_AFFIX.test(codeOnly(readFileSync(f, 'utf8'))))
+      .map((f) => path.relative(process.cwd(), f));
+    expect(builders.filter((f) => f !== OWNER && !KNOWN_COPIES_TO_REMOVE.includes(f))).toEqual([]);
+  });
+
   it('the catalogue builds its judges with the owner and renders the structured list', () => {
     const snapshot = readFileSync(path.join('src', 'server', 'services', 'catalogue-snapshot.ts'), 'utf8');
-    expect(snapshot).toMatch(/buildScheduleJudges\(/);
+    expect(snapshot).toMatch(/toScheduleJudges\(judgesForShow\(|toScheduleJudges\(roster\)/);
     expect(snapshot).toMatch(/judgeListForCatalogue\(/);
     for (const f of ['sv-front-matter.tsx', 'catalogue-front-matter.tsx']) {
       expect(readFileSync(path.join('src', 'components', 'catalogue', f), 'utf8'), f).toMatch(/show\.judgeList/);

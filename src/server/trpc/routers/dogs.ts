@@ -23,6 +23,7 @@ import { findClearedPedigreeFields, pedigreeClearMessage } from '@/lib/dog-pedig
 import { getLimitedShowEligibility } from '@/server/services/limited-show-eligibility';
 import { isShowChampion, DOG_TITLE_TYPES } from '@/lib/dog-champion-status';
 import { findDogRegistrationClash, dogRegistrationClashMessage } from '@/lib/dog-registration-clash';
+import { judgeForClass } from '@/lib/judging/class-judge';
 
 /**
  * Recommend the best class for a dog based on age eligibility first,
@@ -1485,57 +1486,41 @@ export const dogsRouter = createTRPCRouter({
   getShowResults: protectedProcedure
     .input(z.object({ dogId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
-      // Run entries fetch and dog breedId lookup in parallel
-      const [dogEntries, dog] = await Promise.all([
-        ctx.db.query.entries.findMany({
+      const dogEntries = await ctx.db.query.entries.findMany({
           where: and(
             eq(entries.dogId, input.dogId),
             eq(entries.status, 'confirmed'),
             isNull(entries.deletedAt),
           ),
           with: {
-            show: { columns: { id: true, name: true, startDate: true } },
+            show: { columns: { id: true, name: true, startDate: true, showScope: true, breedId: true } },
             entryClasses: {
               with: {
                 showClass: {
                   with: {
-                    classDefinition: { columns: { name: true } },
+                    classDefinition: { columns: { name: true, type: true } },
                   },
                 },
                 result: true,
               },
             },
           },
-        }),
-        ctx.db.query.dogs.findFirst({
-          where: eq(dogs.id, input.dogId),
-          columns: { breedId: true },
-        }),
-      ]);
+        });
 
-      // Build judge lookup map upfront (before flattening)
+      // The judge of each class the dog was placed in — judgeForClass, the
+      // one matcher. It used to be "a row naming the dog's breed" per show:
+      // none on a single-breed show whose breed judge's rows name no breed,
+      // and the Junior Handling judge where their row names the breed.
       const showIds = [...new Set(dogEntries.map((e) => e.show.id))];
-      let judgeByShow = new Map<string, string>();
-
-      if (dog?.breedId && showIds.length > 0) {
-        const assignments = await ctx.db
-          .select({
-            showId: judgeAssignments.showId,
-            judgeName: judges.name,
+      const showRows = showIds.length > 0
+        ? await ctx.db.query.judgeAssignments.findMany({
+            where: inArray(judgeAssignments.showId, showIds),
+            with: { judge: { columns: { id: true, name: true } } },
           })
-          .from(judgeAssignments)
-          .innerJoin(judges, eq(judgeAssignments.judgeId, judges.id))
-          .where(
-            and(
-              inArray(judgeAssignments.showId, showIds),
-              eq(judgeAssignments.breedId, dog.breedId),
-            )
-          );
-
-        judgeByShow = new Map(
-          assignments.map((a) => [a.showId, a.judgeName])
-        );
-      }
+        : [];
+      const judgeOfClassAt = new Map(
+        dogEntries.map((e) => [e.show.id, judgeForClass(e.show, showRows.filter((r) => r.showId === e.show.id))]),
+      );
 
       // The dog's own people see results as soon as they're keyed in; anyone
       // else only once published (src/lib/result-visibility.ts).
@@ -1556,7 +1541,7 @@ export const dogsRouter = createTRPCRouter({
             placement: ec.result!.placement!,
             specialAward: ec.result!.specialAward,
             critiqueText: ec.result!.critiqueText,
-            judgeName: judgeByShow.get(entry.show.id) ?? null,
+            judgeName: judgeOfClassAt.get(entry.show.id)?.(ec.showClass)?.name ?? null,
           }))
       );
 

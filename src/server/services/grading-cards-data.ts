@@ -15,7 +15,7 @@ import type { Database } from '@/server/db';
 import * as schema from '@/server/db/schema';
 import { getPaidOrderIdsForShow } from '@/server/services/show-metrics';
 import { svCoatDisplayName } from '@/lib/class-labels';
-import { resolveJudgeForClass } from '@/lib/judge-resolution';
+import { judgeForClass as judgeForClassOwner } from '@/lib/judging/class-judge';
 import { formatRegNumber, smartOwnerTitleCase } from '@/components/catalogue/catalogue-utils';
 import { formatLondonDateSlash } from '@/lib/date-utils';
 import type { GradingCardEntry, GradingCardsInfo } from '@/components/reports/grading-cards-pdf';
@@ -109,13 +109,13 @@ export async function loadGradingCardsData(
   // it overwrote Nikki on every grading card in the show, Baby Puppy included
   // (Mandy 2026-08-21, caught proofing North East before print).
   //
-  // resolveJudgeForClass diverts the JH judge and the Special Award Classes
-  // judge out of the breed/sex maps entirely, then resolves per class:
-  // JH → SAC → exact (breed, sex) → breed → sex → fallback. Its own history
-  // records this same collision twice before — Andrew over Helen in June, the
-  // SAC judge at South Western in August — which is the argument for having one
-  // implementation rather than a copy per document.
-  const judgeForClass = resolveJudgeForClass(judgeAssignments);
+  // judgeForClass (src/lib/judging/class-judge.ts) gives the JH and Special
+  // Award Classes their own judges, by the row's kind, then resolves a breed
+  // class by sex. Its history records this same collision twice before —
+  // Andrew over Helen in June, the SAC judge at South Western in August —
+  // which is the argument for having one implementation rather than a copy
+  // per document.
+  const judgeForClass = judgeForClassOwner(show, judgeAssignments);
 
   // EVERY owner's name per dog, in sort order (names only — no address, per
   // the secretary's explicit sign-off: grading cards never show an owner's
