@@ -8,33 +8,17 @@
  * judge has at least one assignment that is NOT pure Junior Handling
  * (i.e. a breed, group, or Special Awards Classes assignment).
  *
- * "Pure Junior Handling" assignment shape mirrors `isJhShape` in
- * judge-section.tsx: no breed, no sex, no group, no judge role, and not the
- * Special Awards Classes judge. (judge-section can omit the role/group checks
- * because it skips group assignments earlier; this helper sees every row, so it
- * checks them explicitly.)
+ * Which rows conflict is one rule, `isJudgingConflict` (src/lib/judging/kinds.ts):
+ * every kind but junior_handling. It used to be read from the row's shape (no
+ * breed, no sex, no group, no role, not SAC), which a both-sexes breed judge on
+ * a single-breed show also has.
  */
+import { isJudgingConflict, type JudgeAssignmentKind } from './judging/kinds';
+
 export type JudgeConflictAssignment = {
-  breedId: string | null;
-  sex: string | null;
-  judgeRoleId: string | null;
-  breedGroupId: string | null;
-  isSpecialAwardsClassesJudge: boolean;
+  kind: JudgeAssignmentKind;
   judge: { name: string | null } | null;
 };
-
-/** True when an assignment is a Junior-Handling-only assignment (no conflict).
- *  Also decides who Remi sends the critique link to — every judge but a pure
- *  Junior Handling one (services/critique-invites.ts). */
-export function isJuniorHandlingOnlyAssignment(a: JudgeConflictAssignment): boolean {
-  return (
-    !a.isSpecialAwardsClassesJudge &&
-    a.breedId === null &&
-    a.sex === null &&
-    a.judgeRoleId === null &&
-    a.breedGroupId === null
-  );
-}
 
 /**
  * True if `exhibitorName` matches an assigned judge who judges something other
@@ -51,6 +35,6 @@ export function hasJudgingConflict(
   return assignments.some(
     (a) =>
       a.judge?.name?.toLowerCase().trim() === name &&
-      !isJuniorHandlingOnlyAssignment(a),
+      isJudgingConflict(a),
   );
 }

@@ -26,6 +26,7 @@ import { Badge } from '@/components/ui/badge';
 import { SE_H } from '@/components/show-experience/tokens';
 import { cn } from '@/lib/utils';
 import type { ScheduleData } from '@/server/db/schema/shows';
+import { isSpecialAwardsClassesRow, type HasKind } from '@/lib/judging/kinds';
 
 const showScopeLabels: Record<string, string> = {
   general: 'All-Breed',
@@ -117,11 +118,10 @@ export default function SchedulePage({
   const sacJudgeNames = useMemo(() => {
     if (!show?.judgeAssignments) return [] as string[];
     const seen = new Set<string>();
-    for (const ja of show.judgeAssignments as Array<{
-      isSpecialAwardsClassesJudge?: boolean | null;
+    for (const ja of show.judgeAssignments as Array<HasKind & {
       judge?: { name?: string | null } | null;
     }>) {
-      if (!ja.isSpecialAwardsClassesJudge) continue;
+      if (!isSpecialAwardsClassesRow(ja)) continue;
       const name = ja.judge?.name;
       if (name) seen.add(name);
     }

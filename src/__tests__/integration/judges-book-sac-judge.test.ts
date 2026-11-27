@@ -24,21 +24,21 @@ describe('resolveJudgeForClass — Special Awards Classes judge carve-out', () =
       breedId: BREED_ID,
       sex: null,
       ring: { number: 1 },
-      isSpecialAwardsClassesJudge: false,
+      kind: 'breed',
     },
     {
       judge: { id: 'judge-jh', name: 'Mandy McAteer' },
       breedId: null,
       sex: null,
       ring: { number: 2 },
-      isSpecialAwardsClassesJudge: false,
+      kind: 'junior_handling',
     },
     {
       judge: { id: 'judge-sac', name: 'Ms K Salamon' },
       breedId: null,
       sex: null,
       ring: { number: 1 },
-      isSpecialAwardsClassesJudge: true,
+      kind: 'special_awards_classes',
     },
   ];
 

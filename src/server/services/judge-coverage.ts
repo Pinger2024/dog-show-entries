@@ -6,7 +6,7 @@
  * `getChecklistAutoDetect` (drives the `judges_assigned` checklist tick) each
  * answered this question with their own re-derivation, and they disagreed:
  * `getJudgeCoverage` puts Special-Award-Classes judges in their own lane
- * (`isSpecialAwardsClassesJudge`) and prefers exact breed+sex assignments
+ * (kind 'special_awards_classes') and prefers exact breed+sex assignments
  * over breed=null/sex=null catch-alls; `getChecklistAutoDetect`'s comment
  * even said "Use the same coverage logic as getJudgeCoverage" while
  * re-implementing it with no SAC lane and with ANY breedId===null assignment
@@ -26,6 +26,7 @@ import { eq } from 'drizzle-orm';
 import type { db as Database } from '@/server/db';
 import { shows, showClasses, judgeAssignments } from '@/server/db/schema';
 import { isSpecialAwardClass } from '@/lib/class-labels';
+import { isSpecialAwardsClassesRow } from '@/lib/judging/kinds';
 
 export type JudgeCoverageItem = {
   breedId: string | null;
@@ -128,8 +129,8 @@ export async function computeJudgeCoverage(
     // different lanes — keep them apart so a SAC assignment doesn't
     // appear to cover Junior Handling and vice versa.
     const lanedAssignments = req.isSpecialAwards
-      ? assignments.filter((a) => a.isSpecialAwardsClassesJudge)
-      : assignments.filter((a) => !a.isSpecialAwardsClassesJudge);
+      ? assignments.filter((a) => isSpecialAwardsClassesRow(a))
+      : assignments.filter((a) => !isSpecialAwardsClassesRow(a));
 
     // Find ALL matching assignments. breed=null or sex=null on an
     // assignment is treated as a catch-all — "any breed" / "any sex".

@@ -52,6 +52,7 @@ import { getDockingStatementFromScheduleData } from '@/lib/rkc-compliance';
 import { buildClassLabelMap, buildCatalogueClassDefinitions, sortEntryClassesByShowClassOrder } from '@/lib/class-labels';
 import { isJuniorHandlingClass } from '@/components/catalogue/catalogue-utils';
 import { buildScheduleJudges, aggregateJudgeAssignments, judgeListForCatalogue } from '@/lib/schedule-judges';
+import { isSpecialAwardsClassesRow } from '@/lib/judging/kinds';
 import { prepareAdvertsForRender } from '@/lib/advert-orientation';
 import { padPdfToMultiple, stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
 import { getTonalWash } from '@/server/services/sv-tonal-wash';
@@ -362,7 +363,7 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
     if (!ja.judge?.name) continue;
     if (ja.judge.bio && !judgeBios[ja.judge.name]) judgeBios[ja.judge.name] = ja.judge.bio;
     if (ja.judge.photoUrl && !judgePhotos[ja.judge.name]) judgePhotos[ja.judge.name] = ja.judge.photoUrl;
-    if (ja.breed?.name && !ja.isSpecialAwardsClassesJudge && breedJudgeNames.has(ja.judge.name)) {
+    if (ja.breed?.name && !isSpecialAwardsClassesRow(ja) && breedJudgeNames.has(ja.judge.name)) {
       judgesByBreedName[ja.breed.name] = ja.judge.name;
       if (ja.ring?.number) judgeRingNumbers[ja.breed.name] = String(ja.ring.number);
     }

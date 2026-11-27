@@ -60,6 +60,7 @@ import {
   Wordmark,
 } from '@/components/show-experience/kit';
 import { SE_H } from '@/components/show-experience/tokens';
+import { isJuniorHandlingRow, isSpecialAwardsClassesRow, type HasKind } from '@/lib/judging/kinds';
 
 /* ─── Local keyframes ────────────────────────────────
  * A couple of one-off animations that don't belong in the shared kit
@@ -371,17 +372,7 @@ export function ShowPreviewClient() {
   /* ─── Judge aggregation (mirror of live page) ─── */
   const judges = useMemo<JudgeData[]>(() => {
     if (!show) return [];
-    const classes = show.showClasses ?? [];
     const assignments = show.judgeAssignments ?? [];
-    const hasJH = classes.some((sc: { classDefinition?: { type?: string } }) => sc.classDefinition?.type === 'junior_handler');
-    const juniorBreedSet = new Set<string>();
-    const breedBreedSet = new Set<string>();
-    for (const sc of classes) {
-      const b = (sc as { breed?: { name?: string } }).breed?.name;
-      if (!b) continue;
-      if ((sc as { classDefinition?: { type?: string } }).classDefinition?.type === 'junior_handler') juniorBreedSet.add(b);
-      else breedBreedSet.add(b);
-    }
     type Agg = {
       id: string;
       name: string;
@@ -394,6 +385,9 @@ export function ShowPreviewClient() {
       sexes: Set<string>;
       hasNullSex: boolean;
       isSac: boolean;
+      /** Holds a Junior Handling row / any other judging row (by kind). */
+      hasJhRow: boolean;
+      hasOtherRow: boolean;
     };
     const m = new Map<string, Agg>();
     for (const ja of assignments) {
@@ -413,6 +407,8 @@ export function ShowPreviewClient() {
           sexes: new Set(),
           hasNullSex: false,
           isSac: false,
+          hasJhRow: false,
+          hasOtherRow: false,
         });
       }
       const agg = m.get(jid)!;
@@ -421,17 +417,22 @@ export function ShowPreviewClient() {
       const sex = (ja as { sex?: string }).sex;
       if (sex) agg.sexes.add(sex);
       else agg.hasNullSex = true;
-      // SAC judge assignments are marked with isSpecialAwardsClassesJudge
-      // — without this check, the SAC judge (whose assignments have no
-      // breed and no sex) falls through to the Junior Handling bucket.
-      if ((ja as { isSpecialAwardsClassesJudge?: boolean }).isSpecialAwardsClassesJudge) {
+      // The SAC judge's row is kind 'special_awards_classes' — without this
+      // check, the SAC judge (whose assignments have no breed and no sex)
+      // falls through to the Junior Handling bucket.
+      if (isSpecialAwardsClassesRow(ja as HasKind)) {
         agg.isSac = true;
+      } else if (isJuniorHandlingRow(ja as HasKind)) {
+        agg.hasJhRow = true;
+      } else {
+        agg.hasOtherRow = true;
       }
     }
     return Array.from(m.values()).map((agg): JudgeData => {
       const breedArr = Array.from(agg.breeds).sort();
-      const onlyJh = breedArr.length > 0 && breedArr.every((b) => juniorBreedSet.has(b) && !breedBreedSet.has(b));
-      const isJH = !agg.isSac && (onlyJh || (hasJH && agg.hasNullSex && agg.sexes.size === 0));
+      // Junior Handling by the row's kind — it used to be guessed from the
+      // shape (no sex, or only breeds that appear in JH classes).
+      const isJH = !agg.isSac && agg.hasJhRow && !agg.hasOtherRow;
       let role: string;
       if (agg.isSac) role = 'Special Awards Classes';
       else if (isJH) role = 'Junior Handling';

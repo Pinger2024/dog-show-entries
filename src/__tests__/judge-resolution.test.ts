@@ -36,8 +36,8 @@ describe('resolveJudgeForClass — breed+sex BOTH set on the assignment', () => 
 
   it('resolves a same-breed dog judge and bitch judge to their OWN sex — not last-write-wins', () => {
     const assignments: JudgeAssignmentInput[] = [
-      { judge: { id: 'judge-a', name: 'AAA DOGJUDGE' }, breedId: BREED_X, sex: 'dog', ring: { number: 1 } },
-      { judge: { id: 'judge-b', name: 'BBB BITCHJUDGE' }, breedId: BREED_X, sex: 'bitch', ring: { number: 1 } },
+      { kind: 'breed', judge: { id: 'judge-a', name: 'AAA DOGJUDGE' }, breedId: BREED_X, sex: 'dog', ring: { number: 1 } },
+      { kind: 'breed', judge: { id: 'judge-b', name: 'BBB BITCHJUDGE' }, breedId: BREED_X, sex: 'bitch', ring: { number: 1 } },
     ];
     const judgeForClass = resolveJudgeForClass(assignments);
     expect(judgeForClass(dogClass)?.name).toBe('AAA DOGJUDGE');
@@ -46,8 +46,8 @@ describe('resolveJudgeForClass — breed+sex BOTH set on the assignment', () => 
 
   it('is order-independent — the same result whichever assignment is inserted first', () => {
     const assignments: JudgeAssignmentInput[] = [
-      { judge: { id: 'judge-b', name: 'BBB BITCHJUDGE' }, breedId: BREED_X, sex: 'bitch', ring: { number: 1 } },
-      { judge: { id: 'judge-a', name: 'AAA DOGJUDGE' }, breedId: BREED_X, sex: 'dog', ring: { number: 1 } },
+      { kind: 'breed', judge: { id: 'judge-b', name: 'BBB BITCHJUDGE' }, breedId: BREED_X, sex: 'bitch', ring: { number: 1 } },
+      { kind: 'breed', judge: { id: 'judge-a', name: 'AAA DOGJUDGE' }, breedId: BREED_X, sex: 'dog', ring: { number: 1 } },
     ];
     const judgeForClass = resolveJudgeForClass(assignments);
     expect(judgeForClass(dogClass)?.name).toBe('AAA DOGJUDGE');
@@ -56,8 +56,8 @@ describe('resolveJudgeForClass — breed+sex BOTH set on the assignment', () => 
 
   it('the South Western shape — both-set rows sharing the SAME judge — resolves correctly (this already worked; must keep working)', () => {
     const assignments: JudgeAssignmentInput[] = [
-      { judge: { id: 'judge-h', name: 'Hugh De Zutter' }, breedId: BREED_X, sex: 'dog', ring: { number: 1 } },
-      { judge: { id: 'judge-h', name: 'Hugh De Zutter' }, breedId: BREED_X, sex: 'bitch', ring: { number: 1 } },
+      { kind: 'breed', judge: { id: 'judge-h', name: 'Hugh De Zutter' }, breedId: BREED_X, sex: 'dog', ring: { number: 1 } },
+      { kind: 'breed', judge: { id: 'judge-h', name: 'Hugh De Zutter' }, breedId: BREED_X, sex: 'bitch', ring: { number: 1 } },
     ];
     const judgeForClass = resolveJudgeForClass(assignments);
     expect(judgeForClass(dogClass)?.name).toBe('Hugh De Zutter');
@@ -68,8 +68,8 @@ describe('resolveJudgeForClass — breed+sex BOTH set on the assignment', () => 
 describe('resolveJudgeForClass — existing conventions must not regress', () => {
   it('sex-only assignment (breedId null) resolves by sex — single-breed shows leave breed implicit', () => {
     const assignments: JudgeAssignmentInput[] = [
-      { judge: { id: 'judge-dog', name: 'Dog Judge' }, breedId: null, sex: 'dog', ring: { number: 1 } },
-      { judge: { id: 'judge-bitch', name: 'Bitch Judge' }, breedId: null, sex: 'bitch', ring: { number: 1 } },
+      { kind: 'breed', judge: { id: 'judge-dog', name: 'Dog Judge' }, breedId: null, sex: 'dog', ring: { number: 1 } },
+      { kind: 'breed', judge: { id: 'judge-bitch', name: 'Bitch Judge' }, breedId: null, sex: 'bitch', ring: { number: 1 } },
     ];
     const judgeForClass = resolveJudgeForClass(assignments);
     expect(judgeForClass({ id: 'c1', classNumber: 1, breedId: 'breed-x', sex: 'dog', classDefinition: { type: 'age', name: 'Yearling' } })?.name).toBe('Dog Judge');
@@ -78,7 +78,7 @@ describe('resolveJudgeForClass — existing conventions must not regress', () =>
 
   it('breed-only assignment (sex null) resolves by breed — one judge for both sexes', () => {
     const assignments: JudgeAssignmentInput[] = [
-      { judge: { id: 'judge-both', name: 'Hugh De Zutter' }, breedId: 'breed-x', sex: null, ring: { number: 1 } },
+      { kind: 'breed', judge: { id: 'judge-both', name: 'Hugh De Zutter' }, breedId: 'breed-x', sex: null, ring: { number: 1 } },
     ];
     const judgeForClass = resolveJudgeForClass(assignments);
     expect(judgeForClass({ id: 'c1', classNumber: 1, breedId: 'breed-x', sex: 'dog', classDefinition: { type: 'age', name: 'Yearling' } })?.name).toBe('Hugh De Zutter');
@@ -88,10 +88,10 @@ describe('resolveJudgeForClass — existing conventions must not regress', () =>
   it('Junior Handling and Special Award Class tiers still win over the breed+sex exact-pair tier', () => {
     const BREED_X = 'breed-x';
     const assignments: JudgeAssignmentInput[] = [
-      { judge: { id: 'judge-a', name: 'AAA DOGJUDGE' }, breedId: BREED_X, sex: 'dog', ring: { number: 1 } },
-      { judge: { id: 'judge-b', name: 'BBB BITCHJUDGE' }, breedId: BREED_X, sex: 'bitch', ring: { number: 1 } },
-      { judge: { id: 'judge-jh', name: 'Mandy McAteer' }, breedId: null, sex: null, ring: { number: 2 } },
-      { judge: { id: 'judge-sac', name: 'Ms K Salamon' }, breedId: null, sex: null, ring: { number: 1 }, isSpecialAwardsClassesJudge: true },
+      { kind: 'breed', judge: { id: 'judge-a', name: 'AAA DOGJUDGE' }, breedId: BREED_X, sex: 'dog', ring: { number: 1 } },
+      { kind: 'breed', judge: { id: 'judge-b', name: 'BBB BITCHJUDGE' }, breedId: BREED_X, sex: 'bitch', ring: { number: 1 } },
+      { kind: 'junior_handling', judge: { id: 'judge-jh', name: 'Mandy McAteer' }, breedId: null, sex: null, ring: { number: 2 } },
+      { kind: 'special_awards_classes', judge: { id: 'judge-sac', name: 'Ms K Salamon' }, breedId: null, sex: null, ring: { number: 1 } },
     ];
     const judgeForClass = resolveJudgeForClass(assignments);
     // JH class carries breedId=BREED_X, sex=null on a single-breed show (real shape).

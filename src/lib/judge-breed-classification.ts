@@ -16,11 +16,21 @@
  * This module is pure (no db/node imports) so it is safe to import from a
  * client component as well as from server routers/services.
  */
+import {
+  KIND_META,
+  isJudgeAssignmentKind,
+  isJuniorHandlingRow,
+  isPanelRow,
+  isSpecialAwardsClassesRow,
+  type JudgeAssignmentKind,
+} from './judging/kinds';
 
 export interface JudgeAssignmentForClassification {
   breed?: { name: string } | null;
   sex: string | null;
-  isSpecialAwardsClassesJudge?: boolean | null;
+  /** What the row is (src/lib/judging/kinds.ts) — the classification line is
+   *  driven by it, never by the row's shape. */
+  kind: JudgeAssignmentKind;
 }
 
 export interface JudgeBreedAndClassification {
@@ -70,23 +80,30 @@ export function buildJudgeBreedAndClassification(
   // than being dropped silently (Amanda 2026-05-22).
   const singleBreedFallback = showBreedNames.length === 1 ? showBreedNames[0]! : null;
 
+  const panelLines: string[] = [];
   for (const a of assignments) {
-    const isSac = a.isSpecialAwardsClassesJudge === true;
-    if (isSac) {
+    if (isSpecialAwardsClassesRow(a)) {
       hasSac = true;
       for (const b of showBreedNames) breeds.add(b);
       continue;
     }
-    const effectiveBreed =
-      a.breed?.name ??
-      (a.sex !== null && singleBreedFallback ? singleBreedFallback : null);
+    if (isJuniorHandlingRow(a)) {
+      hasJh = true;
+      continue;
+    }
+    if (isPanelRow(a)) {
+      // Group / BIS panel roles: named by their kind (slice 2 adds the group).
+      if (isJudgeAssignmentKind(a.kind)) panelLines.push(KIND_META[a.kind].label);
+      continue;
+    }
+    // A breed judge. On a single-breed show the row may name no breed: it is
+    // the show's breed (both sexes when it names no sex either).
+    const effectiveBreed = a.breed?.name ?? singleBreedFallback;
     if (effectiveBreed) {
       breeds.add(effectiveBreed);
       const set = breedSexes.get(effectiveBreed) ?? new Set();
       set.add(a.sex === 'dog' ? 'dog' : a.sex === 'bitch' ? 'bitch' : 'both');
       breedSexes.set(effectiveBreed, set);
-    } else if (a.sex === null) {
-      hasJh = true;
     }
   }
 
@@ -109,6 +126,7 @@ export function buildJudgeBreedAndClassification(
   if (hasJh) {
     classifications.add('Junior Handling');
   }
+  for (const line of panelLines) classifications.add(line);
 
   const classificationList = [...classifications];
   return {

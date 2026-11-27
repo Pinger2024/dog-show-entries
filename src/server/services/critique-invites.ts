@@ -19,7 +19,7 @@ import {
   sendCritiqueInviteEmail,
   sendCritiqueReminderEmail,
 } from '@/server/services/email';
-import { isJuniorHandlingOnlyAssignment } from '@/lib/judge-exhibitor-conflict';
+import { isJudgingConflict } from '@/lib/judging/kinds';
 import {
   CRITIQUE_AUTO_SEND_WINDOW_DAYS,
   CRITIQUE_INVITE_DAYS_AFTER_SHOW,
@@ -134,7 +134,7 @@ export async function critiqueJudgesForShow(db: Database, showId: string) {
   });
   const byId = new Map<string, { id: string; name: string; contactEmail: string | null }>();
   for (const a of assignments) {
-    if (a.judge && !isJuniorHandlingOnlyAssignment(a) && !byId.has(a.judge.id)) byId.set(a.judge.id, a.judge);
+    if (a.judge && isJudgingConflict(a) && !byId.has(a.judge.id)) byId.set(a.judge.id, a.judge);
   }
   return [...byId.values()];
 }
