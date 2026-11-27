@@ -63,6 +63,7 @@ describe('late online entry surcharge wording has one owner — lib/fee-wording.
     const SURFACES = [
       ['src', 'components', 'schedule', 'show-schedule.tsx'],
       ['src', 'components', 'schedule', 'show-schedule-multibreed.tsx'],
+      ['src', 'components', 'schedule', 'shared', 'rkc-rules.tsx'],
       ['src', 'app', '(shows)', 'shows', '[id]', 'preview', 'show-preview.tsx'],
       ['src', 'app', '(shows)', 'shows', '[id]', 'schedule', 'page.tsx'],
       ['src', 'app', '(shows)', 'shows', '[id]', 'enter', 'page.tsx'],

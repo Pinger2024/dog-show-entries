@@ -44,7 +44,7 @@ const TOYDOG: ShowFeeColumns = {
 
 // £2 from 10 February 2027 — 00:00 UK time (GMT) that day.
 const FROM = fromLondonDateTimeInput('2027-02-10');
-const SURCHARGE = { lateEntrySurchargePence: 200, lateEntrySurchargeFrom: FROM };
+const SURCHARGE = { firstEntryFee: 3100, lateEntrySurchargePence: 200, lateEntrySurchargeFrom: FROM };
 const BEFORE = new Date('2027-02-09T23:59:59Z');
 const AFTER = new Date('2027-02-10T00:00:00Z');
 
@@ -115,11 +115,14 @@ describe('late-entry surcharge — when it is due', () => {
 
   it('a show without the setting, with only one box filled, at £0 or on a regional charges nothing', () => {
     const shows = [
-      { lateEntrySurchargePence: null, lateEntrySurchargeFrom: null },
-      { lateEntrySurchargePence: 200, lateEntrySurchargeFrom: null },
-      { lateEntrySurchargePence: null, lateEntrySurchargeFrom: FROM },
-      { lateEntrySurchargePence: 0, lateEntrySurchargeFrom: FROM },
+      { firstEntryFee: 3100, lateEntrySurchargePence: null, lateEntrySurchargeFrom: null },
+      { firstEntryFee: 3100, lateEntrySurchargePence: 200, lateEntrySurchargeFrom: null },
+      { firstEntryFee: 3100, lateEntrySurchargePence: null, lateEntrySurchargeFrom: FROM },
+      { firstEntryFee: 3100, lateEntrySurchargePence: 0, lateEntrySurchargeFrom: FROM },
       { ...SURCHARGE, showRuleset: 'wusv' },
+      // No first-entry fee: checkout prices it by the legacy per-class
+      // fallback, which never charges the surcharge — so it is never worded.
+      { ...SURCHARGE, firstEntryFee: null },
     ];
     for (const s of shows) {
       expect(showLateEntrySurcharge(s)).toBeNull();
@@ -160,15 +163,15 @@ describe('late-entry surcharge — the date means 00:00 UK time', () => {
   });
 
   it('BST: from 1 July is 23:00Z the day before — an entry at 23:30 on 30 June (UTC) is 00:30 UK time and late', () => {
-    const s = showLateEntrySurcharge({ lateEntrySurchargePence: 200, lateEntrySurchargeFrom: fromLondonDateTimeInput('2027-07-01') })!;
+    const s = showLateEntrySurcharge({ firstEntryFee: 3100, lateEntrySurchargePence: 200, lateEntrySurchargeFrom: fromLondonDateTimeInput('2027-07-01') })!;
     expect(s.from.toISOString()).toBe('2027-06-30T23:00:00.000Z');
     expect(lateEntrySurchargeDueAt(s, new Date('2027-06-30T22:59:59.999Z'))).toBe(false);
     expect(lateEntrySurchargeDueAt(s, new Date('2027-06-30T23:30:00.000Z'))).toBe(true);
   });
 
   it('a stored ISO string (a schedule payload) reads the same as a Date', () => {
-    expect(showLateEntrySurcharge({ lateEntrySurchargePence: 200, lateEntrySurchargeFrom: FROM })).toEqual(
-      showLateEntrySurcharge({ lateEntrySurchargePence: 200, lateEntrySurchargeFrom: new Date(FROM) }),
+    expect(showLateEntrySurcharge({ firstEntryFee: 3100, lateEntrySurchargePence: 200, lateEntrySurchargeFrom: FROM })).toEqual(
+      showLateEntrySurcharge({ firstEntryFee: 3100, lateEntrySurchargePence: 200, lateEntrySurchargeFrom: new Date(FROM) }),
     );
   });
 });
@@ -183,13 +186,14 @@ describe('late-entry surcharge — wording (lib/fee-wording.ts)', () => {
   });
 
   it('the UK date of a BST start, never the UTC one', () => {
-    const july = { lateEntrySurchargePence: 250, lateEntrySurchargeFrom: fromLondonDateTimeInput('2027-07-01') };
+    const july = { firstEntryFee: 3100, lateEntrySurchargePence: 250, lateEntrySurchargeFrom: fromLondonDateTimeInput('2027-07-01') };
     expect(lateEntrySurchargeSentence(july)).toBe('Entries made online from 1 July 2027: £2.50 extra per dog');
   });
 
   it('a show without the setting says nothing', () => {
-    expect(lateEntrySurchargeSentence({ lateEntrySurchargePence: null, lateEntrySurchargeFrom: null })).toBeNull();
-    expect(lateEntrySurchargeRow({ lateEntrySurchargePence: 200, lateEntrySurchargeFrom: null })).toBeNull();
+    expect(lateEntrySurchargeSentence({ firstEntryFee: 3100, lateEntrySurchargePence: null, lateEntrySurchargeFrom: null })).toBeNull();
+    expect(lateEntrySurchargeSentence({ ...SURCHARGE, firstEntryFee: null })).toBeNull();
+    expect(lateEntrySurchargeRow({ firstEntryFee: 3100, lateEntrySurchargePence: 200, lateEntrySurchargeFrom: null })).toBeNull();
   });
 
   it('the receipt line', () => {

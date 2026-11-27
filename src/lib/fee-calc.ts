@@ -290,6 +290,10 @@ export function buildFeeContext(params: {
  *  an ISO string from a stored payload (schedule snapshots). */
 export type LateEntrySurchargeColumns = {
   showRuleset?: string | null;
+  /** The engine's switch: a show with no first-entry fee is priced by the
+   *  legacy per-class fallback, which has no surcharge. Required, so no
+   *  caller can word a surcharge the checkout would never charge. */
+  firstEntryFee: number | null;
   lateEntrySurchargePence?: number | null;
   lateEntrySurchargeFrom?: Date | string | null;
 };
@@ -303,11 +307,14 @@ export type LateEntrySurcharge = { pence: number; from: Date };
  * much and from when" — the engine charges from it, lib/fee-wording.ts words
  * it, and the secretary's settings decide whether to show it from it. Null
  * when either box is blank (pence without a date, or a date without pence,
- * is off), the amount is £0, or the show is an SV regional (its own fee
- * scale — the surcharge is an RKC-schedule rule).
+ * is off), the amount is £0, the show is an SV regional (its own fee
+ * scale — the surcharge is an RKC-schedule rule), or the show has no
+ * first-entry fee (checkout prices it by the legacy per-class fallback,
+ * which never reaches computeOrderFees — so it must never be promised).
  */
 export function showLateEntrySurcharge(show: LateEntrySurchargeColumns): LateEntrySurcharge | null {
   if (show.showRuleset === 'wusv') return null;
+  if (show.firstEntryFee == null) return null;
   const pence = show.lateEntrySurchargePence;
   if (pence == null || pence <= 0 || show.lateEntrySurchargeFrom == null) return null;
   const from = show.lateEntrySurchargeFrom instanceof Date

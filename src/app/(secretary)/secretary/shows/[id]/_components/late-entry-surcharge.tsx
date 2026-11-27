@@ -63,6 +63,7 @@ export function lateEntrySurchargeToSave(
 
 export function LateEntrySurchargeSettings({
   show,
+  firstEntryFeePence,
   value,
   onChange,
 }: {
@@ -73,6 +74,8 @@ export function LateEntrySurchargeSettings({
     lateEntrySurchargePence?: number | null;
     lateEntrySurchargeFrom?: Date | string | null;
   };
+  /** The first-entry fee as typed in the same form (the engine's switch). */
+  firstEntryFeePence: number | null;
   value: LateEntrySurchargeForm;
   onChange: (value: LateEntrySurchargeForm) => void;
 }) {
@@ -85,7 +88,12 @@ export function LateEntrySurchargeSettings({
   // What the schedule and show page will say — from the wording owner.
   const preview =
     pence != null && fromIso
-      ? lateEntrySurchargeSentence({ showRuleset: show.showRuleset, lateEntrySurchargePence: pence, lateEntrySurchargeFrom: fromIso })
+      ? lateEntrySurchargeSentence({
+          showRuleset: show.showRuleset,
+          firstEntryFee: firstEntryFeePence,
+          lateEntrySurchargePence: pence,
+          lateEntrySurchargeFrom: fromIso,
+        })
       : null;
   const halfFilled = value.on && (pence == null || pence <= 0 || !fromIso);
 
@@ -140,6 +148,11 @@ export function LateEntrySurchargeSettings({
           {preview && (
             <p className="text-sm text-foreground">
               Your schedule and show page will say: &ldquo;{preview}&rdquo;
+            </p>
+          )}
+          {firstEntryFeePence == null && (
+            <p className="text-sm text-destructive">
+              Fill in the first entry fee above — the late entry charge only works on a show with one.
             </p>
           )}
           {halfFilled && (

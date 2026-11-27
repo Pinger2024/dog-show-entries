@@ -721,6 +721,7 @@ export function ShowPreviewClient() {
   // Late online entry surcharge, worded by its one owner (lib/fee-wording).
   const lateEntryRow = lateEntrySurchargeRow({
     showRuleset: showAny?.showRuleset ?? null,
+    firstEntryFee: showAny?.firstEntryFee ?? null,
     lateEntrySurchargePence: showAny?.lateEntrySurchargePence ?? null,
     lateEntrySurchargeFrom: showAny?.lateEntrySurchargeFrom ?? null,
   });
@@ -1631,7 +1632,7 @@ export function ShowPreviewClient() {
                       />
                     ))}
                   {lateEntryRow && (
-                    <FeeRow label={lateEntryRow.label} sub={showAny.acceptsPostalEntries ? "Postal entries are not charged it" : undefined} custom={lateEntryRow.value} />
+                    <FeeRow label={lateEntryRow.label} custom={lateEntryRow.value} />
                   )}
                   <FeeRow
                     label="NFC entries"

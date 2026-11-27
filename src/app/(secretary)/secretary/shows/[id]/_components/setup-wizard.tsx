@@ -1005,7 +1005,7 @@ function StepDetails({
           }}
         />
 
-        <LateEntrySurchargeSettings show={show} value={lateEntry} onChange={setLateEntry} />
+        <LateEntrySurchargeSettings show={show} firstEntryFeePence={poundsInputToPence(firstEntryFee)} value={lateEntry} onChange={setLateEntry} />
           </>
         )}
       </div>

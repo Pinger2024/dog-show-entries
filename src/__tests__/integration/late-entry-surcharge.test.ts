@@ -26,6 +26,7 @@ import { fromLondonDateTimeInput, londonDateOffset } from '@/lib/date-utils';
 import { computeShowMetrics } from '@/server/services/show-metrics';
 import { computeSettlementItemisation } from '@/server/services/settlement-itemisation';
 import { reconcileSettlement } from '@/server/services/settlement-reconciliation';
+import { lateEntrySurchargeSentence } from '@/lib/fee-wording';
 
 const std = (dogId: string, classIds: string[]) => ({ entryType: 'standard' as const, dogId, classIds, isNfc: false });
 
@@ -171,6 +172,26 @@ describe('late-entry surcharge — online checkout', () => {
     expect(await caller.entries.lateEntryStanding({ showId: fx.show.id, dogIds: [a!.id, b!.id] })).toEqual({ alreadyEnteredDogIds: [] });
     await settle(first.orderId);
     expect(await caller.entries.lateEntryStanding({ showId: fx.show.id, dogIds: [a!.id, b!.id] })).toEqual({ alreadyEnteredDogIds: [a!.id] });
+    // Never says whether SOMEONE ELSE's dog is entered (no entered dogs are
+    // ever revealed): a stranger asking about dog a gets nothing back.
+    const stranger = await makeUser({ role: 'exhibitor' });
+    expect(
+      await createTestCaller(stranger).entries.lateEntryStanding({ showId: fx.show.id, dogIds: [a!.id] }),
+    ).toEqual({ alreadyEnteredDogIds: [] });
+  });
+
+  it('a show with no first-entry fee (legacy per-class prices) never charges it — and never says it', async () => {
+    const fx = await makeToydogShapedShow(LATE);
+    await testDb.update(shows).set({ firstEntryFee: null }).where(eq(shows.id, fx.show.id));
+    const ex = await makeUser({ role: 'exhibitor' });
+    const [pug] = await dogsOf(fx, 'Pug', 1, ex.id);
+    const r = await createTestCaller(ex).orders.checkout({
+      showId: fx.show.id,
+      entries: [std(pug!.id, [fx.breedClass('Pug', 'Open', 'dog').id])],
+    });
+    expect((await orderRow(r.orderId)).lateEntrySurchargeTotalPence).toBe(0);
+    const show = (await testDb.query.shows.findFirst({ where: eq(shows.id, fx.show.id) }))!;
+    expect(lateEntrySurchargeSentence(show)).toBeNull();
   });
 });
 

@@ -1142,7 +1142,7 @@ function EditShowDetailsDialog({
               }}
             />
 
-            <LateEntrySurchargeSettings show={{ ...show, showScope }} value={lateEntry} onChange={setLateEntry} />
+            <LateEntrySurchargeSettings show={{ ...show, showScope }} firstEntryFeePence={poundsInputToPence(firstEntryFee)} value={lateEntry} onChange={setLateEntry} />
               </>
             )}
 
