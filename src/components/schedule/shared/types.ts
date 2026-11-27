@@ -29,6 +29,11 @@ export interface ScheduleShowInfo {
   onCallVet: string | null;
   description: string | null;
   firstEntryFee: number | null;
+  /** First-entry fee bands (group / general shows): CC breeds, stakes /
+   *  Any Variety only. Null/absent = the same as firstEntryFee. Worded ONLY
+   *  by lib/fee-wording.ts. */
+  firstEntryFeeCc?: number | null;
+  firstEntryFeeVariety?: number | null;
   subsequentEntryFee: number | null;
   nfcEntryFee: number | null;
   juniorHandlerFee: number | null;
@@ -42,6 +47,8 @@ export interface ScheduleShowInfo {
   discountGroups: Array<{
     label: string;
     firstEntryFeePence: number;
+    firstEntryFeeCcPence?: number | null;
+    firstEntryFeeVarietyPence?: number | null;
     multiDogPackagePence: number | null;
   }>;
   acceptsPostalEntries: boolean;

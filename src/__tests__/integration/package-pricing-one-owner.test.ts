@@ -70,7 +70,7 @@ describe('RKC package pricing — one owner', () => {
     // hand-built one with fields left out.
     const src = readFileSync(join(SRC, NO_PACKAGE), 'utf8');
     expect(src).toMatch(/classSelectionFeeContext\(/);
-    const ctx = classSelectionFeeContext({ firstEntryFee: 2000, subsequentEntryFee: 1000 });
+    const ctx = classSelectionFeeContext({ firstEntryFee: 2000, firstEntryFeeCc: null, firstEntryFeeVariety: null, subsequentEntryFee: 1000 });
     expect(ctx.multiDogThreshold).toBeNull();
     expect(ctx.multiDogPackagePence).toBeNull();
     expect(ctx.discountGroup).toBeNull();

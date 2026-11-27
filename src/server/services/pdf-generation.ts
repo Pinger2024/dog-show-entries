@@ -398,6 +398,8 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
     onCallVet: show.onCallVet,
     description: show.description,
     firstEntryFee: show.firstEntryFee,
+    firstEntryFeeCc: show.firstEntryFeeCc ?? null,
+    firstEntryFeeVariety: show.firstEntryFeeVariety ?? null,
     subsequentEntryFee: show.subsequentEntryFee,
     nfcEntryFee: show.nfcEntryFee,
     juniorHandlerFee: show.juniorHandlerFee ?? null,
@@ -408,6 +410,8 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
     discountGroups: discountGroups.map((g) => ({
       label: g.label,
       firstEntryFeePence: g.firstEntryFeePence,
+      firstEntryFeeCcPence: g.firstEntryFeeCcPence ?? null,
+      firstEntryFeeVarietyPence: g.firstEntryFeeVarietyPence ?? null,
       multiDogPackagePence: g.multiDogPackagePence,
     })),
     acceptsPostalEntries: show.acceptsPostalEntries ?? false,

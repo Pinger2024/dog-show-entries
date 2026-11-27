@@ -199,7 +199,7 @@ export type DiscountGroupFeeColumns = {
  * copy the two fields across by hand.
  */
 export function discountGroupFees(
-  group: DiscountGroupFeeColumns | null | undefined,
+  group: DiscountGroupFeeColumns | DiscountGroupConfig | null | undefined,
 ): DiscountGroupConfig | null {
   if (!group) return null;
   return {
@@ -225,7 +225,7 @@ export function discountGroupFees(
 export function buildFeeContext(params: {
   show: ShowFeeColumns;
   /** The discount group the exhibitor declared, or null for the standard rate. */
-  discountGroup?: DiscountGroupFeeColumns | null;
+  discountGroup?: DiscountGroupFeeColumns | DiscountGroupConfig | null;
   /** The exhibitor's dogs already at this show — `priorPackageStanding`. */
   prior?: PriorPackageStanding | null;
 }): FeeContext {
@@ -303,6 +303,68 @@ export function firstEntryFeeForBand(
   return groupBand ?? showBand ?? group?.firstEntryFeePence ?? ctx.firstEntryFeePence ?? 0;
 }
 
+/** A dog's first-entry price in each band. */
+export type FirstEntryFeesByBand = Record<FeeBand, number>;
+
+/** The first-entry columns the fee bands read (show side). The band columns
+ *  are optional here because display payloads (the schedule's golden
+ *  fixtures, older snapshots) may not carry them — absent = not set. The
+ *  money paths use ShowFeeColumns, where they are required. */
+export type ShowBandColumns = {
+  firstEntryFee: number | null;
+  firstEntryFeeCc?: number | null;
+  firstEntryFeeVariety?: number | null;
+};
+/** The first-entry columns the fee bands read (discount-group side). */
+export type GroupBandColumns = {
+  firstEntryFeePence: number;
+  firstEntryFeeCcPence?: number | null;
+  firstEntryFeeVarietyPence?: number | null;
+};
+
+/**
+ * What a dog's first entry costs in each band, for the show's standard rate
+ * or for one discount group — resolved by `firstEntryFeeForBand`, the same
+ * function the engine charges with, so what a schedule or page PRINTS can
+ * never differ from what checkout charges. Null when the show has no
+ * show-level first entry fee (legacy per-class pricing).
+ */
+export function firstEntryFeesByBand(
+  show: ShowBandColumns,
+  group?: GroupBandColumns | null,
+): FirstEntryFeesByBand | null {
+  if (show.firstEntryFee == null) return null;
+  const ctx = buildFeeContext({
+    show: {
+      firstEntryFee: show.firstEntryFee,
+      firstEntryFeeCc: show.firstEntryFeeCc ?? null,
+      firstEntryFeeVariety: show.firstEntryFeeVariety ?? null,
+      subsequentEntryFee: null,
+      nfcEntryFee: null,
+      juniorHandlerFee: null,
+      multiDogThreshold: null,
+      multiDogPackagePence: null,
+    },
+    discountGroup: group ? discountGroupFees({ ...group, multiDogPackagePence: null }) : null,
+  });
+  return {
+    cc: firstEntryFeeForBand(ctx, 'cc'),
+    breed: firstEntryFeeForBand(ctx, 'breed'),
+    variety: firstEntryFeeForBand(ctx, 'variety'),
+  };
+}
+
+/** Does this show charge different first-entry prices by band — any band
+ *  price set on the show or on any of its discount groups? When false every
+ *  first entry is the one normal price, and every page words fees as before. */
+export function showHasFeeBands(show: ShowBandColumns, groups: readonly GroupBandColumns[] = []): boolean {
+  return (
+    show.firstEntryFeeCc != null ||
+    show.firstEntryFeeVariety != null ||
+    groups.some((g) => g.firstEntryFeeCcPence != null || g.firstEntryFeeVarietyPence != null)
+  );
+}
+
 /** The show as the band rule needs it. */
 export type FeeBandShow = {
   showScope: string | null | undefined;
@@ -326,7 +388,9 @@ export type FeeBandShow = {
  *    Imported Register, stakes, variety classes) is `variety`.
  */
 export function classFeeBand(cls: { breedId?: string | null }, show: FeeBandShow): FeeBand {
-  if (showHoldsOneBreed(show)) return isCcShow(show) ? 'cc' : 'breed';
+  if (showHoldsOneBreed(show)) {
+    return isCcShow({ showType: show.showType, showScope: show.showScope, showRuleset: show.showRuleset ?? null }) ? 'cc' : 'breed';
+  }
   if (!cls.breedId) return 'variety';
   return show.ccBreedIds.includes(cls.breedId) ? 'cc' : 'breed';
 }

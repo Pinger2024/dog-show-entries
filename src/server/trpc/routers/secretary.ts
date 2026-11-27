@@ -7507,6 +7507,9 @@ export const secretaryRouter = createTRPCRouter({
       showId: z.string().uuid(),
       label: z.string().min(1).max(100),
       firstEntryFeePence: z.number().int().min(0),
+      // The group's own CC-breed / stakes-only first fee; null = the show's.
+      firstEntryFeeCcPence: z.number().int().min(0).nullable().optional(),
+      firstEntryFeeVarietyPence: z.number().int().min(0).nullable().optional(),
       multiDogPackagePence: z.number().int().min(0).nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -7521,6 +7524,8 @@ export const secretaryRouter = createTRPCRouter({
           showId: input.showId,
           label: input.label,
           firstEntryFeePence: input.firstEntryFeePence,
+          firstEntryFeeCcPence: input.firstEntryFeeCcPence ?? null,
+          firstEntryFeeVarietyPence: input.firstEntryFeeVarietyPence ?? null,
           multiDogPackagePence: input.multiDogPackagePence ?? null,
           displayOrder: (maxOrder?.max ?? -1) + 1,
         })
@@ -7533,6 +7538,8 @@ export const secretaryRouter = createTRPCRouter({
       id: z.string().uuid(),
       label: z.string().min(1).max(100).optional(),
       firstEntryFeePence: z.number().int().min(0).optional(),
+      firstEntryFeeCcPence: z.number().int().min(0).nullable().optional(),
+      firstEntryFeeVarietyPence: z.number().int().min(0).nullable().optional(),
       multiDogPackagePence: z.number().int().min(0).nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -7545,6 +7552,8 @@ export const secretaryRouter = createTRPCRouter({
       const updates: Record<string, unknown> = {};
       if (input.label !== undefined) updates.label = input.label;
       if (input.firstEntryFeePence !== undefined) updates.firstEntryFeePence = input.firstEntryFeePence;
+      if (input.firstEntryFeeCcPence !== undefined) updates.firstEntryFeeCcPence = input.firstEntryFeeCcPence;
+      if (input.firstEntryFeeVarietyPence !== undefined) updates.firstEntryFeeVarietyPence = input.firstEntryFeeVarietyPence;
       if (input.multiDogPackagePence !== undefined) updates.multiDogPackagePence = input.multiDogPackagePence;
       if (Object.keys(updates).length === 0) return existing;
 

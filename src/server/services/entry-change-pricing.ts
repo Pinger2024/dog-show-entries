@@ -37,6 +37,7 @@ import { priorPackageStanding } from '@/server/services/package-pricing';
 import {
   computeOrderFees,
   buildFeeContext,
+  classPricingInputs,
   type DiscountGroupFeeColumns,
   type DogEntryInput,
 } from '@/lib/fee-calc';
@@ -46,7 +47,7 @@ import {
   type RegionalDogEntryInput,
   type RegionalFeeContext,
 } from '@/lib/regional-fee-calc';
-import { specialAwardClassFee } from '@/lib/class-labels';
+import { feeBandShow } from '@/server/services/show-cc-breeds';
 import { entryClassChangeBlock, ENTRY_CLASS_CHANGE_MESSAGES } from '@/lib/entry-edit-rules';
 
 export type EntryChangePricing = {
@@ -286,7 +287,7 @@ export async function priceEntryClassChange(
     // When this order was placed — earlier baskets count toward the package,
     // later ones never re-price it (see priorPackageStanding).
     let placedAt: Date = entry.createdAt;
-    type SiblingClass = { id: string; showClass?: { entryFee: number; classDefinition?: { type: string; name: string } | null } | null };
+    type SiblingClass = { id: string; showClass?: { entryFee: number; breedId: string | null; classDefinition?: { type: string; name: string } | null } | null };
     let siblingEntries: { id: string; entryType: string; isNfc: boolean; entryClasses: SiblingClass[]; totalFee: number }[] = [
       {
         id: entryId,
@@ -308,7 +309,7 @@ export async function priceEntryClassChange(
           with: {
             entryClasses: {
               columns: { id: true },
-              with: { showClass: { columns: { entryFee: true }, with: { classDefinition: { columns: { type: true, name: true } } } } },
+              with: { showClass: { columns: { entryFee: true, breedId: true }, with: { classDefinition: { columns: { type: true, name: true } } } } },
             },
           },
         }),
@@ -341,16 +342,11 @@ export async function priceEntryClassChange(
       }),
     });
 
-    // Special Award Classes charge their own fee, not the tier (Mandy
-    // 2026-07-19). ONE owner: specialAwardClassFee. The edited entry's
-    // specials come from newClasses; each sibling's from its loaded show
-    // classes.
-    const specialFeesFor = (e: (typeof siblingEntries)[number]): (number | null)[] =>
-      e.id === entryId
-        ? newClasses.map((sc) => specialAwardClassFee(sc))
-        : e.entryClasses.map((ec) =>
-            ec.showClass ? specialAwardClassFee(ec.showClass) : null,
-          );
+    // Special Award Classes charge their own fee, every other class its
+    // first-entry band — the same as checkout. ONE owner:
+    // classPricingInputs. The edited entry's classes come from newClasses;
+    // each sibling's from its loaded show classes.
+    const bandShow = await feeBandShow(database, entry.show);
     const dogEntries: DogEntryInput[] = siblingEntries.map((e) => ({
       key: e.id,
       kind: (e.id === entryId ? entryKind : e.entryType === 'junior_handler'
@@ -359,7 +355,10 @@ export async function priceEntryClassChange(
           ? 'nfc'
           : 'standard'),
       classCount: e.id === entryId ? newClasses.length : e.entryClasses.length,
-      specialClassFees: specialFeesFor(e),
+      classPricing: classPricingInputs(
+        e.id === entryId ? newClasses : e.entryClasses.map((ec) => ec.showClass),
+        bandShow,
+      ),
     }));
 
     const result = computeOrderFees(dogEntries, feeCtx);

@@ -9,10 +9,9 @@
  * 2026 Remi charged the £130 package whenever five dogs were in one basket
  * (National gap check, 26 Nov — latent: no one on prod had been overcharged).
  *
- * The per-breed first fee isn't in the schema yet (a later slice), so the
- * "non-CC show" here sets the show's one first fee to £19 — the price every
- * dog in the basket would pay — which is exactly the engine input a non-CC
- * basket will get once fee tiers exist.
+ * The Toydog fixture stores the real fee bands (£19 base, £31 CC breeds), so
+ * five Russian Toys (no CCs) are £19 each. More band cases through checkout:
+ * fee-bands-checkout.test.ts.
  */
 import { describe, it, expect } from 'vitest';
 import { eq } from 'drizzle-orm';
@@ -36,7 +35,7 @@ async function fiveRussianToys(fx: MultiBreedShowFixture) {
 
 describe("multi-dog package cap — through checkout", () => {
   it('five non-CC dogs at £19 are charged £95, not the £130 package', async () => {
-    const fx = await makeToydogShapedShow({ firstEntryFee: 1900 });
+    const fx = await makeToydogShapedShow();
     const { exhibitor, dogs, entryFor } = await fiveRussianToys(fx);
 
     const result = await createTestCaller(exhibitor).orders.checkout({

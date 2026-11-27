@@ -20,12 +20,15 @@ import { buildFeeContext, discountGroupFees, type ShowFeeColumns } from '@/lib/f
 
 const OWNER = path.join('src', 'lib', 'fee-calc.ts');
 
+// lib/class-labels.ts DEFINES specialAwardClassFee; only the owner calls it.
+const CLASS_LABELS = path.join('src', 'lib', 'class-labels.ts');
 const sourceFiles = () =>
   findFiles('src', ['.ts', '.tsx']).filter(
     (f) =>
       !f.includes(`${path.sep}__tests__${path.sep}`) &&
       !/\.test\.tsx?$/.test(f) &&
-      !f.endsWith(OWNER),
+      !f.endsWith(OWNER) &&
+      !f.endsWith(CLASS_LABELS),
   );
 
 const rel = (f: string) => path.relative(PROJECT_ROOT, f);
@@ -50,6 +53,16 @@ const HAND_BUILT: { what: string; pattern: RegExp }[] = [
     pattern: /\{\s*firstEntryFeePence\s*:\s*[\w.?]+\.firstEntryFeePence\s*,\s*multiDogPackagePence\s*:\s*[\w.?]+\.multiDogPackagePence\s*,?\s*\}/,
   },
   { what: 'a `discountGroup: { firstEntryFeePence` literal', pattern: /\bdiscountGroup\s*:\s*\{\s*firstEntryFeePence/ },
+  // The engine's per-class pricing (27 Nov 2026, fee bands). ONE builder:
+  // classPricingInputs. Before it, five paths each mapped
+  // specialAwardClassFee across by hand — a band would have been added five
+  // times, and the one missed would price a CC dog differently there.
+  { what: 'the retired `specialClassFees` input', pattern: /\bspecialClassFees\b/ },
+  { what: 'a per-class pricing slot written by hand (`ownFeePence:`)', pattern: /\bownFeePence\s*:(?!\s*number\b)/ },
+  { what: "a per-class band written by hand (`{ band: '…' }`)", pattern: /\{\s*band\s*:\s*['"]/ },
+  { what: '`classPricing:` not built by classPricingInputs', pattern: /\bclassPricing\s*:(?!\s*(classPricingInputs\(|ClassPricing\b))/ },
+  { what: 'specialAwardClassFee called outside the pricing owner', pattern: /\bspecialAwardClassFee\(/ },
+  { what: 'a band price resolved by hand (`firstEntryFeeCc ??` / `firstEntryFeeVariety ??`)', pattern: /\bfirstEntryFee(Cc|Variety)(Pence)?\s*\?\?(?!\s*null\b)/ },
 ];
 
 /** Multi-line aware: the discount-group copy is usually split over lines. */
@@ -75,6 +88,18 @@ describe('the FeeContext has one owner — buildFeeContext', () => {
     expect(without).toEqual([]);
   });
 
+  it('every caller of computeOrderFees prices its classes with classPricingInputs', () => {
+    // use-entry-cart.ts is handed ClassPricing[] by the enter page, which
+    // builds it with classPricingInputs.
+    const PASS_THROUGH = path.join('enter', 'use-entry-cart.ts');
+    const callers = sourceFiles().filter(
+      (f) => readFileSync(f, 'utf8').includes('computeOrderFees(') && !f.endsWith(PASS_THROUGH),
+    );
+    expect(callers.length).toBeGreaterThanOrEqual(4);
+    const without = callers.filter((f) => !readFileSync(f, 'utf8').includes('classPricingInputs(')).map(rel);
+    expect(without).toEqual([]);
+  });
+
   it('the owner maps every show fee column, and nothing else builds one', () => {
     const owners = findFiles('src', ['.ts', '.tsx']).filter((f) =>
       /export function buildFeeContext\(/.test(readFileSync(f, 'utf8')),
@@ -83,6 +108,8 @@ describe('the FeeContext has one owner — buildFeeContext', () => {
 
     const show: ShowFeeColumns = {
       firstEntryFee: 3100,
+      firstEntryFeeCc: 3400,
+      firstEntryFeeVariety: 1900,
       subsequentEntryFee: 500,
       nfcEntryFee: 1000,
       juniorHandlerFee: 500,
@@ -90,20 +117,23 @@ describe('the FeeContext has one owner — buildFeeContext', () => {
       multiDogPackagePence: 13000,
     };
     const prior = { payingDogCount: 2, firstClassPaidPence: 6200 };
-    expect(buildFeeContext({ show, discountGroup: { firstEntryFeePence: 1900, multiDogPackagePence: null }, prior })).toEqual({
+    const group = { firstEntryFeePence: 1900, firstEntryFeeCcPence: 2900, firstEntryFeeVarietyPence: null, multiDogPackagePence: null };
+    expect(buildFeeContext({ show, discountGroup: group, prior })).toEqual({
       firstEntryFeePence: 3100,
+      firstEntryFeeCcPence: 3400,
+      firstEntryFeeVarietyPence: 1900,
       subsequentEntryFeePence: 500,
       nfcEntryFeePence: 1000,
       juniorHandlerFeePence: 500,
       multiDogThreshold: 5,
       multiDogPackagePence: 13000,
-      discountGroup: { firstEntryFeePence: 1900, multiDogPackagePence: null },
+      discountGroup: group,
       prior,
     });
     // A discount-group ROW (extra columns) becomes just the two fee fields.
     expect(
       discountGroupFees({ id: 'x', label: 'Members', firstEntryFeePence: 1600, multiDogPackagePence: 4000 } as never),
-    ).toEqual({ firstEntryFeePence: 1600, multiDogPackagePence: 4000 });
+    ).toEqual({ firstEntryFeePence: 1600, firstEntryFeeCcPence: null, firstEntryFeeVarietyPence: null, multiDogPackagePence: 4000 });
     expect(discountGroupFees(null)).toBeNull();
   });
 });

@@ -38,6 +38,7 @@ import { scheduleCatalogueRefresh } from '@/server/services/catalogue-jobs';
 import { listResultsShows, showIdsWithPublishedResults } from '@/server/services/results-shows';
 import { SV_CLASS_AUTO_CREATE_COMBOS, isUnnumberedClassDef } from '@/lib/class-labels';
 import { newShowClassBreed } from '@/lib/show-class-breed';
+import { ccBreedIdsAtShow } from '@/server/services/show-cc-breeds';
 import type { Database } from '@/server/db';
 
 /** Validation for the regional (SV/WUSV) tiered fee config jsonb — mirrors the
@@ -338,6 +339,10 @@ export const showsRouter = createTRPCRouter({
         scheduleData: scheduleDataView,
         judgeAssignments: judgeAssignmentsView,
         hasPublishedResults,
+        // Breeds with CCs here, for the first-entry fee bands — the enter
+        // page prices a CC breed exactly as checkout does. ONE owner:
+        // ccBreedIdsAtShow (breed ids only, nothing private).
+        ccBreedIds: await ccBreedIdsAtShow(ctx.db, show.id),
       };
     }),
 
@@ -848,6 +853,10 @@ export const showsRouter = createTRPCRouter({
         bannerImageUrl: z.string().nullable().optional(),
         bannerImageStorageKey: z.string().nullable().optional(),
         firstEntryFee: z.number().int().min(0).nullable().optional(),
+        // First-entry fee bands (group / general shows) — null = the same as
+        // firstEntryFee. Resolved only by lib/fee-calc firstEntryFeeForBand.
+        firstEntryFeeCc: z.number().int().min(0).nullable().optional(),
+        firstEntryFeeVariety: z.number().int().min(0).nullable().optional(),
         subsequentEntryFee: z.number().int().min(0).nullable().optional(),
         nfcEntryFee: z.number().int().min(0).nullable().optional(),
         juniorHandlerFee: z.number().int().min(0).nullable().optional(),

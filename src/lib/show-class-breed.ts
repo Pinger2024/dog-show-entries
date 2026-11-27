@@ -61,6 +61,6 @@ export function newShowClassBreed(
  * (`classFeeBand` in lib/fee-calc.ts) need the same rule, so a breed-less
  * Puppy Dog on a GSD show is never charged the stakes / AV price.
  */
-export function showHoldsOneBreed(show: { showScope: string | null | undefined }): boolean {
+export function showHoldsOneBreed(show: { showScope?: string | null }): boolean {
   return show.showScope === 'single_breed';
 }

@@ -1,5 +1,6 @@
 import { showHref } from '@/lib/show-status';
 import { canonicalUrl } from '@/lib/app-url';
+import { firstEntryFeePhrase, firstEntryFeeRows } from '@/lib/fee-wording';
 import { Document, Page, Text, View, Image, Link } from '@react-pdf/renderer';
 import { sponsorLogoSrc } from '@/lib/sponsor-logo';
 import { formatCurrency } from '@/lib/date-utils';
@@ -362,24 +363,27 @@ export function ShowScheduleMultibreed({
         {/* Fees */}
         {(show.firstEntryFee != null || show.subsequentEntryFee != null || show.nfcEntryFee != null) && (
           <InfoCard title="Entry Fees">
-            {show.firstEntryFee != null && (
-              <View style={s.infoRow}>
-                <Text style={s.infoLabel}>First entry</Text>
-                <Text style={s.infoValue}>{formatCurrency(show.firstEntryFee)}</Text>
+            {/* ONE owner for first-entry wording (fee bands): lib/fee-wording. */}
+            {firstEntryFeeRows(show, show.discountGroups).map((row) => (
+              <View key={row.label} style={s.infoRow}>
+                <Text style={s.infoLabel}>{row.label}</Text>
+                <Text style={s.infoValue}>{formatCurrency(row.pence)}</Text>
               </View>
-            )}
+            ))}
             {show.subsequentEntryFee != null && (
               <View style={s.infoRow}>
                 <Text style={s.infoLabel}>Subsequent entry (same dog)</Text>
                 <Text style={s.infoValue}>{formatCurrency(show.subsequentEntryFee)}</Text>
               </View>
             )}
-            {show.discountGroups.map((g) => (
-              <View key={g.label} style={s.infoRow}>
-                <Text style={s.infoLabel}>{g.label} (first entry)</Text>
-                <Text style={s.infoValue}>{formatCurrency(g.firstEntryFeePence)}</Text>
-              </View>
-            ))}
+            {show.discountGroups.flatMap((g) =>
+              firstEntryFeeRows(show, show.discountGroups, g).map((row) => (
+                <View key={row.label} style={s.infoRow}>
+                  <Text style={s.infoLabel}>{row.label}</Text>
+                  <Text style={s.infoValue}>{formatCurrency(row.pence)}</Text>
+                </View>
+              )),
+            )}
             {show.multiDogThreshold != null && show.multiDogPackagePence != null && (
               <View style={s.infoRow}>
                 <Text style={s.infoLabel}>{show.multiDogThreshold}+ dog package</Text>
@@ -1313,7 +1317,7 @@ export function ShowScheduleMultibreed({
               {rkcProfile.title} · Held under Royal Kennel Club Limited Rules &amp; Regulations
             </Text>
             <Text style={{ fontFamily: 'Inter', fontSize: 7, color: C.textDark }}>
-              Entries close: {show.postalCloseDate ? formatShortDate(show.postalCloseDate) : show.entryCloseDate ? formatShortDate(show.entryCloseDate) : 'date to be confirmed'} · Entry fees: {show.firstEntryFee != null ? formatCurrency(show.firstEntryFee) + ' first entry' : 'see schedule'}{show.subsequentEntryFee != null ? ', ' + formatCurrency(show.subsequentEntryFee) + ' subsequent entries with the same dog' : ''}.
+              Entries close: {show.postalCloseDate ? formatShortDate(show.postalCloseDate) : show.entryCloseDate ? formatShortDate(show.entryCloseDate) : 'date to be confirmed'} · Entry fees: {firstEntryFeePhrase(show, show.discountGroups) ?? 'see schedule'}{show.subsequentEntryFee != null ? ', ' + formatCurrency(show.subsequentEntryFee) + ' subsequent entries with the same dog' : ''}.
             </Text>
             <RkcPostalEntryInstructions show={show} />
           </View>

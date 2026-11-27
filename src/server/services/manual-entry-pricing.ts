@@ -13,15 +13,17 @@
  */
 import type { db as Database } from '@/server/db';
 import type { shows } from '@/server/db/schema';
-import { computeOrderFees, buildFeeContext } from '@/lib/fee-calc';
+import { computeOrderFees, buildFeeContext, classPricingInputs } from '@/lib/fee-calc';
 import { computeRegionalOrderFees, regionalClassFlatFee } from '@/lib/regional-fee-calc';
-import { specialAwardClassFee } from '@/lib/class-labels';
+import { feeBandShow } from './show-cc-breeds';
 import { countPriorRegionalPayingDogs } from './regional-pricing';
 import { priorPackageStanding } from './package-pricing';
 import { NO_MEMBERSHIP, type ResolvedMembership } from './entry-membership';
 
 export type ManualEntryClass = {
   entryFee: number;
+  /** For the first-entry fee band (CC breed / other breed / stakes-AV). */
+  breedId: string | null;
   classDefinition?: { type: string | null; name: string | null } | null;
 };
 
@@ -113,10 +115,11 @@ export async function priceManualEntry(
             key: 'manual',
             kind: params.isNfc ? 'nfc' : 'standard',
             classCount: selectedClasses.length,
-            // Special Award Classes charge their own fee (Mandy 2026-07-19).
-            // ONE owner: specialAwardClassFee. Aligned to selectedClasses
-            // order (perClassFees[i] matches it).
-            specialClassFees: selectedClasses.map((sc) => specialAwardClassFee(sc)),
+            // Special Award Classes charge their own fee, every other class
+            // its first-entry band — the same as checkout. ONE owner:
+            // classPricingInputs. Aligned to selectedClasses order
+            // (perClassFees[i] matches it).
+            classPricing: classPricingInputs(selectedClasses, await feeBandShow(database, show)),
           }],
           feeCtx,
         );

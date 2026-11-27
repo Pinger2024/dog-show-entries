@@ -318,6 +318,8 @@ export async function GET(
     onCallVet: show.onCallVet ?? null,
     description: show.description ?? null,
     firstEntryFee: show.firstEntryFee ?? null,
+    firstEntryFeeCc: show.firstEntryFeeCc ?? null,
+    firstEntryFeeVariety: show.firstEntryFeeVariety ?? null,
     subsequentEntryFee: show.subsequentEntryFee ?? null,
     nfcEntryFee: show.nfcEntryFee ?? null,
     juniorHandlerFee: show.juniorHandlerFee ?? null,
@@ -327,6 +329,8 @@ export async function GET(
     discountGroups: discountGroups.map((g) => ({
       label: g.label,
       firstEntryFeePence: g.firstEntryFeePence,
+      firstEntryFeeCcPence: g.firstEntryFeeCcPence ?? null,
+      firstEntryFeeVarietyPence: g.firstEntryFeeVarietyPence ?? null,
       multiDogPackagePence: g.multiDogPackagePence,
     })),
     acceptsPostalEntries: show.acceptsPostalEntries ?? false,

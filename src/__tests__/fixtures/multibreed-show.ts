@@ -318,13 +318,14 @@ export async function makeClevelandShapedShow(
  * Graduate and Open, Dog and Bitch separately. Then Puppy and Champion Stakes
  * and YKC Junior Handling.
  *
+ * Fees (fee bands, 27 Nov 2026): `firstEntryFee` £19 is the base and the
+ * non-CC breed price, `firstEntryFeeCc` £31 the CC breed price; the stakes
+ * (breed-less) are the `variety` band, left blank so a stakes-only dog pays
+ * the £19 base and a dog also in its breed pays the £5 subsequent rate —
+ * exactly the schedule's "stakes not entered in breed £19 (£5 if entered in
+ * breed)". `show_breeds.ccOffered` decides which breeds are CC breeds.
+ *
  * NOT REPRESENTABLE YET (schema as of this slice):
- *  - First class £31 for a CC breed but £19 for a non-CC breed: the show has
- *    ONE `firstEntryFee`, so it holds £31 and the Russian Toy is over-priced
- *    by £12 per dog. `show_breeds.ccOffered` is stored correctly, but nothing
- *    prices from it yet.
- *  - Stakes £19 "if not entered in the breed", else the £5 subsequent rate:
- *    stakes are priced as ordinary classes (first/subsequent).
  *  - Breeders' Competition £19: not scheduled.
  *  - "Five or more dogs for a flat fee of £130 — first entry only": stored as
  *    multiDogThreshold 5 / multiDogPackagePence 13000, which IS the engine's
@@ -344,7 +345,11 @@ export async function makeToydogShapedShow(
       showScope: 'group',
       status: 'entries_open',
       classSexArrangement: 'separate_sex',
-      firstEntryFee: 3100,
+      // First class £19, CC breeds £31; stakes-only £19 (the base) —
+      // fee bands, lib/fee-calc.ts.
+      firstEntryFee: 1900,
+      firstEntryFeeCc: 3100,
+      firstEntryFeeVariety: null,
       subsequentEntryFee: 500,
       nfcEntryFee: 1000,
       juniorHandlerFee: 500,
@@ -363,7 +368,7 @@ export async function makeToydogShapedShow(
     variety: [],
     stakes: ['Puppy Stakes', 'Champion Stakes'],
     handling: ['YKC Junior Handling (6-24)'],
-    firstEntryFee: overrides.firstEntryFee ?? 3100,
+    firstEntryFee: overrides.firstEntryFee ?? 1900,
     handlingFee: overrides.juniorHandlerFee ?? 500,
   });
 }
