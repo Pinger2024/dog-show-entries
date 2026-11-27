@@ -1,9 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import {
-  resolveJudgeForClass,
-  type JudgeAssignmentInput,
-  type JudgeForClassInput,
-} from '@/app/api/judges-book/[showId]/route';
+  judgeForClass as judgeForClassOwner,
+  type JudgeForClassRow as JudgeAssignmentInput,
+  type JudgedClass as JudgeForClassInput,
+} from '@/lib/judging/class-judge';
+
+// Slice 2 (27 Nov 2026): the judges' book resolves classes through the one
+// matcher, judgeForClass(show, rows). A single-breed GSD show.
+const SHOW = { showScope: 'single_breed', breedId: 'breed-gsd' };
+const resolveJudgeForClass = (rows: JudgeAssignmentInput[]) => judgeForClassOwner(SHOW, rows);
 
 // Mandy, South Western, printing for 9 Aug 2026: the judge's book printed
 // "Hugh De Zutter" (the breed judge) on all 3 Special Award class pages —
@@ -15,7 +20,7 @@ import {
 // it: a single-breed show with a breed judge on dog+bitch classes, a Junior
 // Handling judge, a Special Awards Classes judge, and a special-award class
 // that (like the real data) carries the breed_id.
-describe('resolveJudgeForClass — Special Awards Classes judge carve-out', () => {
+describe('judgeForClass — Special Awards Classes judge carve-out', () => {
   const BREED_ID = 'breed-gsd';
 
   const assignments: JudgeAssignmentInput[] = [

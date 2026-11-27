@@ -29,7 +29,7 @@ import { uploadToR2, getPublicUrl } from '@/server/services/storage';
 import type { RegionalFeeConfig } from '@/server/db/schema/shows';
 import { buildClassLabelMap, isSpecialAwardClass } from '@/lib/class-labels';
 import { stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
-import { resolveJudgeForClass } from '@/lib/judge-resolution';
+import { judgeForClass as judgeForClassOwner } from '@/lib/judging/class-judge';
 import {
   buildCatalogueSnapshot,
   renderCatalogueFromSnapshot,
@@ -125,8 +125,9 @@ export async function generatePrizeCardsPdf(
   // on a single-breed show, where every assignment carries breed_id = null.
   // The grading cards were written by copying THIS block, and inherited the bug
   // with it — Mandy caught it on North East's cards, 2026-08-21. Converged so
-  // there is one implementation to be right rather than three to keep in step.
-  const judgeForClass = resolveJudgeForClass(judgeAssignments);
+  // there is one implementation to be right rather than three to keep in step
+  // (now src/lib/judging/class-judge.ts).
+  const judgeForClass = judgeForClassOwner(show, judgeAssignments);
 
   const prizeCardLabelMap = buildClassLabelMap(showClasses, show.showRuleset);
   const filteredShowClasses = onlySac

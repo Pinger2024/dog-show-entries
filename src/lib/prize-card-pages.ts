@@ -16,7 +16,7 @@
  * always ties back to the "cards needed" line on the Documents page.
  *
  * Judge attribution: each class carries its OWN resolved judge (see
- * resolveJudgeForClass in src/lib/judge-resolution.ts — callers MUST run
+ * judgeForClass in src/lib/judging/class-judge.ts — callers MUST run
  * classes through that resolver before building this input, so Special
  * Award Classes and Junior Handling get their own judge rather than
  * silently inheriting the breed judge).
@@ -49,7 +49,7 @@ export type PrizeCardClassInput = {
    *  with). Determines how many placements — 1..min(n, 4) — this class
    *  contributes cards to. */
   confirmedCount: number;
-  /** Resolved judge for this specific class (via resolveJudgeForClass), or
+  /** Resolved judge for this specific class (via judgeForClass), or
    *  null if no judge is assigned yet. */
   judgeId: string | null;
   judgeName: string | null;

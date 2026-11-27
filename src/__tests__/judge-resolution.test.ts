@@ -1,9 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import {
-  resolveJudgeForClass,
-  type JudgeAssignmentInput,
-  type JudgeForClassInput,
-} from '@/lib/judge-resolution';
+  judgeForClass as judgeForClassOwner,
+  type JudgeForClassRow as JudgeAssignmentInput,
+  type JudgedClass as JudgeForClassInput,
+} from '@/lib/judging/class-judge';
+
+// Slice 2 (27 Nov 2026): these cases were written against the old
+// resolveJudgeForClass and now hold the one matcher, judgeForClass. They are
+// single-breed shapes, so the show is a single-breed show of breed-x.
+const SHOW = { showScope: 'single_breed', breedId: 'breed-x' };
+const resolveJudgeForClass = (rows: JudgeAssignmentInput[]) => judgeForClassOwner(SHOW, rows);
 
 // Michael, 2026-07-30 (caught by an independent artefact check with
 // pdftotext, which reads judge text off rendered prize-card pages —
@@ -16,7 +22,7 @@ import {
 // processed last for EVERY class, dog or bitch. South Western has this
 // exact shape today (2 both-set rows) but it's silently masked because
 // both rows happen to be the same judge (Hugh De Zutter).
-describe('resolveJudgeForClass — breed+sex BOTH set on the assignment', () => {
+describe('judgeForClass — breed+sex BOTH set on the assignment', () => {
   const BREED_X = 'breed-x';
 
   const dogClass: JudgeForClassInput = {
@@ -65,7 +71,7 @@ describe('resolveJudgeForClass — breed+sex BOTH set on the assignment', () => 
   });
 });
 
-describe('resolveJudgeForClass — existing conventions must not regress', () => {
+describe('judgeForClass — existing conventions must not regress', () => {
   it('sex-only assignment (breedId null) resolves by sex — single-breed shows leave breed implicit', () => {
     const assignments: JudgeAssignmentInput[] = [
       { kind: 'breed', judge: { id: 'judge-dog', name: 'Dog Judge' }, breedId: null, sex: 'dog', ring: { number: 1 } },
