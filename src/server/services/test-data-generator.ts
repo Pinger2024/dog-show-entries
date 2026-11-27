@@ -9,6 +9,7 @@ import { db } from '@/server/db';
 import { eq, asc, sql, and, isNull, inArray } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
 import { VETERAN_MIN_AGE_MONTHS } from '@/lib/date-utils';
+import { applyShowClassOrder } from './class-order';
 
 // ── Realistic UK kennel prefixes and suffixes ──
 
@@ -799,23 +800,10 @@ export async function populateShowWithTestData(opts: PopulateOptions): Promise<P
     }
   }
 
-  // 8. Ensure class numbers are sequential if any are null
-  const updatedClasses = await db.query.showClasses.findMany({
-    where: eq(schema.showClasses.showId, showId),
-    orderBy: [asc(schema.showClasses.sortOrder), asc(schema.showClasses.classNumber)],
-  });
-
-  let classNum = 1;
-  for (const sc of updatedClasses) {
-    if (!sc.classNumber) {
-      await db.update(schema.showClasses)
-        .set({ classNumber: classNum })
-        .where(eq(schema.showClasses.id, sc.id));
-    } else {
-      classNum = sc.classNumber;
-    }
-    classNum++;
-  }
+  // 8. Number the classes down THE show order — the class order owner
+  // (lib/class-order.ts), one statement. It used to fill in only the null
+  // numbers by its own count, which numbered Junior Handling too.
+  await applyShowClassOrder(db, showId, { numbers: true });
 
   // 9. Set a few entries (~10%) to have a different handler
   const confirmedEntries = await db.query.entries.findMany({

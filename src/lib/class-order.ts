@@ -223,7 +223,8 @@ const BLOCK_TIER: Record<ClassBlockKind, number> = {
 /** Which block a class runs in (see THE RULE above). */
 export function classBlock(cls: OrderableClass, ctx: ClassOrderContext): ClassBlock {
   if (!ctx.multiBreed) {
-    return { kind: 'show', key: 'show', breedName: cls.breed?.name ?? null, groupName: null, groupRank: 0 };
+    // The fold: one block, whichever rows carry the breed.
+    return { kind: 'show', key: 'show', breedName: null, groupName: null, groupRank: 0 };
   }
   if (isSpecialAwardClass(cls)) {
     return { kind: 'special', key: 'special', breedName: null, groupName: null, groupRank: Infinity };
@@ -346,11 +347,12 @@ export function compareClassDefinitionDefault(
 /**
  * Where new classes go among a show's existing ones. Existing classes keep the
  * order they have (the secretary's); each new class goes into its own block and
- * section, just before the first existing class there whose definition comes
- * later by class_definitions.sortOrder (so a Minor Puppy added later still runs
- * before Puppy, a Veteran after Open), or at the end of that section. New
- * classes with nothing to sit among follow the definition order. Returns every
- * class, existing and new, in show order.
+ * section, just after the last existing class there whose definition does not
+ * come later by class_definitions.sortOrder (so a Junior added later runs after
+ * Puppy, a Veteran after Open), or at the start of that section when every
+ * class there comes later (a Minor Puppy). A class the secretary moved stays
+ * where she put it. New classes with nothing to sit among follow the
+ * definition order. Returns every class, existing and new, in show order.
  */
 export function placeNewClasses<T extends OrderableClass>(
   existing: readonly T[],
@@ -378,8 +380,8 @@ export function placeNewClasses<T extends OrderableClass>(
       rank.set(cls, ordered.length + j);
       return;
     }
-    const before = run.find((other) => defSort(other) > defSort(cls));
-    rank.set(cls, before ? rank.get(before)! - 0.5 + j * step : rank.get(run[run.length - 1]!)! + 0.5 + j * step);
+    const after = run.filter((other) => defSort(other) <= defSort(cls)).at(-1);
+    rank.set(cls, after ? rank.get(after)! + 0.5 + j * step : rank.get(run[0]!)! - 0.5 + j * step);
   });
 
   return orderBy([...ordered, ...addedInOrder], ctx, (cls) => rank.get(cls)!);

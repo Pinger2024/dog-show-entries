@@ -53,6 +53,8 @@ export async function loadOrderableClasses(db: ClassOrderDb, showId: string) {
 
 /** Rows per statement. 3 bind parameters a row; Postgres allows 65,535. */
 const ROWS_PER_STATEMENT = 20_000;
+/** A show_classes INSERT binds ~10 parameters a row. */
+const INSERT_ROWS_PER_STATEMENT = 2_000;
 
 /**
  * Write each class's sortOrder (and, with `numbers`, its classNumber) for one
@@ -154,19 +156,19 @@ export async function insertClassesInOrder<V extends typeof showClasses.$inferIn
     const rows = orderRows(ordered);
     const rowById = new Map(rows.map((r) => [r.id, r]));
 
-    const inserted = await tx
-      .insert(showClasses)
-      .values(
-        added.map((a) => {
-          const row = rowById.get(a.id)!;
-          return {
-            ...a.value,
-            sortOrder: row.sortOrder,
-            classNumber: opts.numbers ? row.classNumber : (a.value.classNumber ?? null),
-          };
-        }),
-      )
-      .returning();
+    const toInsert = added.map((a) => {
+      const row = rowById.get(a.id)!;
+      return {
+        ...a.value,
+        sortOrder: row.sortOrder,
+        classNumber: opts.numbers ? row.classNumber : (a.value.classNumber ?? null),
+      };
+    });
+    // INSERTs in chunks, to stay under Postgres's bind-parameter limit.
+    const inserted: (typeof showClasses.$inferSelect)[] = [];
+    for (let i = 0; i < toInsert.length; i += INSERT_ROWS_PER_STATEMENT) {
+      inserted.push(...(await tx.insert(showClasses).values(toInsert.slice(i, i + INSERT_ROWS_PER_STATEMENT)).returning()));
+    }
     const existingRows = rows.filter((r) => !r.id.startsWith('new:'));
     if (existingRows.length > 0) await writeClassOrder(tx, showId, existingRows, { numbers: opts.numbers });
     return inserted;

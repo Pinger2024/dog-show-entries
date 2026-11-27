@@ -4,6 +4,7 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Check, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { CLASS_TEMPLATES } from '@/lib/class-templates';
+import { compareBreedGroups } from '@/lib/class-order';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -15,12 +16,13 @@ import { cn } from '@/lib/utils';
 interface BreedWithGroup {
   id: string;
   name: string;
-  group: { id: string; name: string };
+  group: { id: string; name: string; sortOrder: number };
 }
 
 interface BreedGroupData {
   id: string;
   name: string;
+  sortOrder: number;
   breeds: BreedWithGroup[];
 }
 
@@ -43,10 +45,6 @@ interface AllBreedClassSetupProps {
   classDefinitions: { id: string; name: string }[];
   showType: string;
 }
-
-// ── Canonical breed group ordering ─────────────────────────
-
-const GROUP_ORDER = ['Gundog', 'Hound', 'Pastoral', 'Terrier', 'Toy', 'Utility', 'Working'];
 
 // Filter templates appropriate for all-breed shows (exclude GSD-specific)
 const ALL_BREED_TEMPLATES = CLASS_TEMPLATES.filter(
@@ -92,18 +90,16 @@ export function AllBreedClassSetup({
         groupMap.set(breed.group.id, {
           id: breed.group.id,
           name: breed.group.name,
+          sortOrder: breed.group.sortOrder,
           breeds: [breed as BreedWithGroup],
         });
       }
     }
 
-    // Sort groups by canonical order, breeds alphabetically within each
+    // Groups in RKC order (breed_groups.sortOrder — compareBreedGroups, the
+    // one owner in lib/class-order.ts), breeds alphabetically within each.
     const groups = Array.from(groupMap.values());
-    groups.sort((a, b) => {
-      const ai = GROUP_ORDER.indexOf(a.name);
-      const bi = GROUP_ORDER.indexOf(b.name);
-      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
-    });
+    groups.sort(compareBreedGroups);
     for (const g of groups) {
       g.breeds.sort((a, b) => a.name.localeCompare(b.name));
     }

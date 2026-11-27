@@ -2,13 +2,29 @@
  * Live single-breed shows keep their class order and numbers when the class
  * order owner (lib/class-order.ts) replaced the five hand-rolled sorts.
  *
- * The six real show exports in golden/fixtures (four RKC breed club shows,
- * two GSD regionals) are loaded as they are on live, then each write path
- * that orders or numbers classes is run on them. The output of every path was
- * recorded on the commit BEFORE the owner existed (golden/class-order/
- * before-owner.json, written by this file with RECORD_CLASS_ORDER=1). This test
- * holds the new output to that recording, except for the changes listed in
- * EXPECTED_CHANGES — each one a deliberate fix, named class by class.
+ * Seven real show exports in golden/fixtures (five RKC breed club shows, two
+ * GSD regionals) are loaded as they are on live — most classes with no
+ * breed_id, Veteran and the Special Award Classes carrying the show's breed —
+ * then each write path that orders or numbers classes is run on them. The
+ * output of every path was recorded on the commit BEFORE the owner existed
+ * (golden/class-order/before-owner.json, written by this file with
+ * RECORD_CLASS_ORDER=1).
+ *
+ * What the recording showed, and what is now held:
+ *  - Auto-number already gave every RKC show its live numbers; it still does.
+ *  - Resort, a drag that moves nothing, and a bulk add each RENUMBERED live
+ *    shows: BAGSD's mixed Veteran went from class 1 to class 19 (resort put it
+ *    last, the drag and bulk add numbered in raw sortOrder). Now every path
+ *    gives the live numbers.
+ *  - On the regionals, Auto-number numbered all dogs before all bitches and
+ *    resort flipped Short Coat before Long — against the SV order the classes
+ *    were created in. Now the live (SV) numbers are kept.
+ *  - The one live number that changes: South Western's two Junior Handling
+ *    classes carried numbers 23/24 (an old import); every renumber, old and
+ *    new, clears them — JH carries no number (isUnnumberedClassDef).
+ *  - Stored sortOrder now follows THE order (a mixed Veteran stored last moves
+ *    to the top of the list, Junior Handling to the bottom) — the numbers and
+ *    the list finally read the same way.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -16,7 +32,7 @@ import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import { showClasses } from '@/server/db/schema';
 import { testDb } from '../helpers/db';
-import { createTestCaller } from '../helpers/context';
+import { createTestCaller, type TestSessionUser } from '../helpers/context';
 import { makeMembership, makeUser, makeClassDef } from '../helpers/factories';
 import { loadShowFixture } from '../helpers/show-fixture';
 import type { ShowFixture } from '../../../scripts/lib/export-show-fixture-core';
@@ -60,7 +76,7 @@ async function runOp(fixtureName: string, op: Op): Promise<Row[]> {
   const { showId, organisationId } = await loadShowFixture(testDb, fixture);
   const secretary = await makeUser({ role: 'secretary' });
   await makeMembership({ userId: secretary.id, organisationId });
-  const caller = createTestCaller(secretary);
+  const caller = createTestCaller(secretary as TestSessionUser);
 
   if (op === 'autoAssign') await caller.secretary.autoAssignClassNumbers({ showId });
   if (op === 'resort') await caller.secretary.resortShowClasses({ showId });
@@ -98,7 +114,7 @@ async function runCreate(arrangement: 'separate_sex' | 'combined_sex'): Promise<
   // Picked in a scrambled order: the server puts them in order, not the client.
   const defs = [];
   for (const d of [...CREATE_DEFS].reverse()) defs.push(await makeClassDef({ ...d }));
-  const created = await createTestCaller(user).shows.create({
+  const created = await createTestCaller(user as TestSessionUser).shows.create({
     name: 'Live-shaped breed club show',
     showType: 'championship',
     showScope: 'single_breed',
@@ -142,8 +158,56 @@ describe.skipIf(!RECORD)('record the class order of live shows (run once, on the
 
 export { runOp, runCreate, RECORDING };
 
-describe.skipIf(RECORD)('placeholder until the owner lands', () => {
-  it('has a recording', () => {
-    expect(JSON.parse(readFileSync(RECORDING, 'utf8'))).toBeTruthy();
-  });
+const recording = (): Record<string, Record<string, Row[]>> =>
+  RECORD ? {} : JSON.parse(readFileSync(RECORDING, 'utf8'));
+const isHandling = (cls: string) => /Handl/.test(cls);
+// Resort clears a Junior Handling class's breed (it always has) — key JH by name alone.
+const key = (cls: string) => (isHandling(cls) ? cls.replace(/ \| (no-)?breed$/, '') : cls);
+const numbersOf = (list: Row[]) => Object.fromEntries(list.map((r) => [key(r.cls), r.classNumber]));
+/** The live numbers, less the numbers a Junior Handling class should never have carried. */
+const liveNumbers = (list: Row[]) =>
+  Object.fromEntries(list.map((r) => [key(r.cls), isHandling(r.cls) ? null : r.classNumber]));
+/** Down the stored order, the numbered classes count 1, 2, 3 … — the list and the numbers agree. */
+function expectNumbersFollowStoredOrder(list: Row[]) {
+  const numbered = [...list].sort((a, b) => a.sortOrder - b.sortOrder).filter((r) => r.classNumber != null);
+  expect(numbered.map((r) => r.classNumber)).toEqual(numbered.map((_, i) => i + 1));
+}
+
+describe.skipIf(RECORD)('live breed club shows keep their class numbers through every path', () => {
+  for (const f of LIVE_FIXTURES) {
+    for (const op of ['autoAssign', 'resort', 'reorderAsStored'] as const) {
+      it(`${f}: ${op} gives the live numbers, in the stored order`, async () => {
+        const live = recording()[f]!.stored!;
+        const after = await runOp(f, op);
+        expect(numbersOf(after)).toEqual(liveNumbers(live));
+        expectNumbersFollowStoredOrder(after);
+      });
+    }
+
+    it(`${f}: a bulk-added class takes its place; every other class keeps its order`, async () => {
+      const live = recording()[f]!.stored!;
+      const after = await runOp(f, 'bulkAddSpecialBeginners');
+      expectNumbersFollowStoredOrder(after);
+      // The classes already there run in the same order as Auto-number puts them.
+      const autoAssigned = recording()[f]!.autoAssign!;
+      const ranked = (list: Row[]) =>
+        list.filter((r) => r.classNumber != null && !r.cls.startsWith('Special Beginners')).sort((a, b) => a.classNumber! - b.classNumber!).map((r) => r.cls);
+      const wusv = f.includes('regional') || f.includes('winter');
+      expect(ranked(after)).toEqual(ranked(wusv ? live : autoAssigned));
+      // A Special Beginners Dog or Bitch is a mixed class: it runs first on an
+      // RKC show (as the National and UK Toydog schedules run it), after the
+      // SV classes on a regional.
+      const sb = after.find((r) => r.cls.startsWith('Special Beginners'))!;
+      expect(sb.classNumber).toBe(wusv ? after.filter((r) => r.classNumber != null).length : 1);
+    });
+  }
+
+  for (const arrangement of ['separate_sex', 'combined_sex'] as const) {
+    it(`a new ${arrangement} breed club show from the wizard gets the same numbers as before`, async () => {
+      const before = recording()[`create-${arrangement}`]!.create!;
+      const after = await runCreate(arrangement);
+      expect(numbersOf(after)).toEqual(numbersOf(before));
+      expectNumbersFollowStoredOrder(after);
+    });
+  }
 });
