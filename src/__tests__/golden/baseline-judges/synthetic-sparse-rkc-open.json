@@ -1,0 +1,119 @@
+{
+  "offers": [
+    {
+      "judge": "Ugnx Pltoig Lrrqc",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [
+          "The Judge confirms that they are at Level 2 or above of the Royal Kennel Club Judges Education Programme (JEP) for this breed (German Shepherd Dog). This does not apply to a judge who lives overseas.",
+          "From accepting this offer, the Judge will not accept any other appointment to judge this breed (German Shepherd Dog) before the date of this show.",
+          "The Judge must tell the Society of every appointment to judge this breed (German Shepherd Dog) that they have already agreed to. The Judge does this when accepting."
+        ],
+        "alreadyAgreedQuestion": "Have you already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show?",
+        "alreadyAgreedNotice": "When you accept, you will be asked whether you have already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show."
+      }
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "8e19b643e07060333a2af325000c465a407b7f0ca6f002e22e2f867dfd1e70ee",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Ugnx Pltoig Lrrqc"
+    ],
+    "judgeList": [
+      {
+        "name": "Ugnx Pltoig Lrrqc",
+        "displayName": "Ugnx Pltoig Lrrqc",
+        "roles": [
+          "Dogs & Bitches"
+        ]
+      }
+    ],
+    "judgesByBreedName": {
+      "German Shepherd Dog": "Ugnx Pltoig Lrrqc"
+    },
+    "judgeRingNumbers": {
+      "German Shepherd Dog": "1"
+    }
+  },
+  "scheduleJudges": [
+    {
+      "name": "Ugnx Pltoig Lrrqc",
+      "affix": null,
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Ugnx Pltoig Lrrqc"
+    }
+  ],
+  "classJudges": [
+    "1 Puppy dog => Ugnx Pltoig Lrrqc",
+    "2 Puppy bitch => Ugnx Pltoig Lrrqc",
+    "3 Open dog => Ugnx Pltoig Lrrqc",
+    "4 Open bitch => Ugnx Pltoig Lrrqc"
+  ],
+  "coverage": {
+    "coveredCount": 2,
+    "totalCount": 2,
+    "allCovered": true,
+    "items": [
+      {
+        "label": "German Shepherd Dog",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 2,
+        "judges": [
+          "Ugnx Pltoig Lrrqc"
+        ]
+      },
+      {
+        "label": "German Shepherd Dog",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 2,
+        "judges": [
+          "Ugnx Pltoig Lrrqc"
+        ]
+      }
+    ]
+  },
+  "critique": [
+    "Ugnx Pltoig Lrrqc"
+  ],
+  "conflicts": [
+    {
+      "judge": "Ugnx Pltoig Lrrqc",
+      "conflict": true
+    }
+  ],
+  "awards": {
+    "best_dog": "Ugnx Pltoig Lrrqc",
+    "reserve_best_dog": "Ugnx Pltoig Lrrqc",
+    "best_bitch": "Ugnx Pltoig Lrrqc",
+    "reserve_best_bitch": "Ugnx Pltoig Lrrqc",
+    "dog_cc": "Ugnx Pltoig Lrrqc",
+    "bitch_cc": "Ugnx Pltoig Lrrqc",
+    "best_of_breed": "Ugnx Pltoig Lrrqc",
+    "best_puppy_in_breed": "Ugnx Pltoig Lrrqc",
+    "best_veteran_in_breed": "Ugnx Pltoig Lrrqc"
+  },
+  "resultsSheet": {
+    "judges": [
+      "Ugnx Pltoig Lrrqc"
+    ],
+    "jhJudges": []
+  },
+  "svResults": {
+    "breed": [
+      "Ugnx Pltoig Lrrqc"
+    ],
+    "jh": []
+  }
+}

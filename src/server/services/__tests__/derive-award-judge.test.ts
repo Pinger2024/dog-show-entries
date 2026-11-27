@@ -29,9 +29,7 @@ function assignment(overrides: Partial<JudgeAssignmentForDerivation> = {}): Judg
     judgeId: 'judge-1',
     sex: null,
     breedId: null,
-    breedGroupId: null,
-    judgeRoleId: null,
-    isSpecialAwardsClassesJudge: false,
+    kind: 'breed',
     ...overrides,
   };
 }
@@ -65,7 +63,7 @@ describe('deriveTopAwardJudgeFromAssignments — single-breed show, breed-null a
   it('never picks up the Special Awards Classes judge as the breed judge, even though they are also breed-null', () => {
     const assignments: JudgeAssignmentForDerivation[] = [
       assignment({ judgeId: 'the-real-breed-judge', sex: null }),
-      assignment({ judgeId: 'sac-judge', sex: null, isSpecialAwardsClassesJudge: true }),
+      assignment({ judgeId: 'sac-judge', sex: null, kind: 'special_awards_classes' }),
     ];
     expect(deriveTopAwardJudgeFromAssignments(scotlandShow, assignments, 'best_of_breed')).toBe('the-real-breed-judge');
   });
@@ -73,7 +71,7 @@ describe('deriveTopAwardJudgeFromAssignments — single-breed show, breed-null a
   it('never picks up a breed-group-level assignment as the breed judge', () => {
     const assignments: JudgeAssignmentForDerivation[] = [
       assignment({ judgeId: 'the-real-breed-judge', sex: null }),
-      assignment({ judgeId: 'group-judge', sex: null, breedGroupId: 'hound-group-id' }),
+      assignment({ judgeId: 'group-judge', sex: null, kind: 'group' }),
     ];
     expect(deriveTopAwardJudgeFromAssignments(scotlandShow, assignments, 'best_of_breed')).toBe('the-real-breed-judge');
   });
@@ -106,9 +104,9 @@ describe('deriveTopAwardJudgeFromAssignments — guardrails unchanged', () => {
     expect(deriveTopAwardJudgeFromAssignments(scotlandShow, [], 'best_of_breed')).toBeNull();
   });
 
-  it('excludes panel judges (judgeRoleId set) exactly as before', () => {
+  it('excludes panel judges (a group or show-level kind) exactly as before', () => {
     const assignments: JudgeAssignmentForDerivation[] = [
-      assignment({ judgeId: 'panel-judge', judgeRoleId: 'group-judge-role' }),
+      assignment({ judgeId: 'panel-judge', kind: 'best_in_show' }),
     ];
     expect(deriveTopAwardJudgeFromAssignments(scotlandShow, assignments, 'best_of_breed')).toBeNull();
   });

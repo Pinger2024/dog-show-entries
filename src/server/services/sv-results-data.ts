@@ -137,9 +137,8 @@ export async function loadSvResultsData(
     judge: ja.judge ? { id: ja.judge.id, name: ja.judge.name } : null,
     breed: ja.breed ? { name: ja.breed.name } : null,
     sex: ja.sex ?? null,
-    isSpecialAwardsClassesJudge: ja.isSpecialAwardsClassesJudge ?? null,
+    kind: ja.kind,
     subjectToRkcApproval: ja.subjectToRkcApproval ?? null,
-    judgeRoleId: ja.judgeRoleId ?? null,
   }));
 
   return {

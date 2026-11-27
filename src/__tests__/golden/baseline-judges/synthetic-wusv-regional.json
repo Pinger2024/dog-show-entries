@@ -1,0 +1,110 @@
+{
+  "offers": [
+    {
+      "judge": "Upid Wdpwlrez Csbny",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes",
+      "terms": null
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "58e47b21a42d845d57d90400c96620fa79314fe2dc67ab6778f469a8eec4bddf",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Upid Wdpwlrez Csbny"
+    ],
+    "judgeList": [
+      {
+        "name": "Upid Wdpwlrez Csbny",
+        "displayName": "Upid Wdpwlrez Csbny",
+        "roles": [
+          "Dogs & Bitches"
+        ]
+      }
+    ],
+    "judgesByBreedName": {
+      "German Shepherd Dog": "Upid Wdpwlrez Csbny"
+    },
+    "judgeRingNumbers": {
+      "German Shepherd Dog": "1"
+    }
+  },
+  "scheduleJudges": [
+    {
+      "name": "Upid Wdpwlrez Csbny",
+      "affix": null,
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Upid Wdpwlrez Csbny"
+    }
+  ],
+  "classJudges": [
+    "1 SV Young Dog dog => Upid Wdpwlrez Csbny",
+    "2 SV Young Dog dog => Upid Wdpwlrez Csbny",
+    "3 SV Young Dog bitch => Upid Wdpwlrez Csbny",
+    "4 SV Young Dog bitch => Upid Wdpwlrez Csbny",
+    "5 SV Open dog => Upid Wdpwlrez Csbny",
+    "6 SV Open dog => Upid Wdpwlrez Csbny",
+    "7 SV Open bitch => Upid Wdpwlrez Csbny",
+    "8 SV Open bitch => Upid Wdpwlrez Csbny"
+  ],
+  "coverage": {
+    "coveredCount": 2,
+    "totalCount": 2,
+    "allCovered": true,
+    "items": [
+      {
+        "label": "German Shepherd Dog",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 4,
+        "judges": [
+          "Upid Wdpwlrez Csbny"
+        ]
+      },
+      {
+        "label": "German Shepherd Dog",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 4,
+        "judges": [
+          "Upid Wdpwlrez Csbny"
+        ]
+      }
+    ]
+  },
+  "critique": [
+    "Upid Wdpwlrez Csbny"
+  ],
+  "conflicts": [
+    {
+      "judge": "Upid Wdpwlrez Csbny",
+      "conflict": true
+    }
+  ],
+  "awards": {
+    "best_dog": "Upid Wdpwlrez Csbny",
+    "reserve_best_dog": "Upid Wdpwlrez Csbny",
+    "best_bitch": "Upid Wdpwlrez Csbny",
+    "reserve_best_bitch": "Upid Wdpwlrez Csbny",
+    "dog_cc": "Upid Wdpwlrez Csbny",
+    "bitch_cc": "Upid Wdpwlrez Csbny",
+    "best_of_breed": "Upid Wdpwlrez Csbny",
+    "best_puppy_in_breed": "Upid Wdpwlrez Csbny",
+    "best_veteran_in_breed": "Upid Wdpwlrez Csbny"
+  },
+  "resultsSheet": {
+    "judges": [
+      "Upid Wdpwlrez Csbny"
+    ],
+    "jhJudges": []
+  },
+  "svResults": {
+    "breed": [
+      "Upid Wdpwlrez Csbny"
+    ],
+    "jh": []
+  }
+}

@@ -1,0 +1,204 @@
+{
+  "offers": [
+    {
+      "judge": "Ychn Iwpeno Hdryo Qutim",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [
+          "The Judge confirms that they are at Level 4 or above of the Royal Kennel Club Judges Education Programme (JEP) for this breed (German Shepherd Dog). This does not apply to a judge who lives overseas.",
+          "From accepting this offer, the Judge will not accept any other appointment to judge this breed (German Shepherd Dog) before the date of this show.",
+          "The Judge must tell the Society of every appointment to judge this breed (German Shepherd Dog) that they have already agreed to. The Judge does this when accepting."
+        ],
+        "alreadyAgreedQuestion": "Have you already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show?",
+        "alreadyAgreedNotice": "When you accept, you will be asked whether you have already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show."
+      }
+    },
+    {
+      "judge": "Qkhx Qizmjo PY Gcsdy",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "Junior Handling",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [],
+        "alreadyAgreedQuestion": null,
+        "alreadyAgreedNotice": null
+      }
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "ef2adddbf3903a4e16c9934d578cf42a2bf55f0d69e2a29a723f4e3e0bf3ef42",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Ychn Iwpeno Hdryo Qutim",
+      "Junior Handling — Qkhx Qizmjo PY Gcsdy"
+    ],
+    "judgeList": [
+      {
+        "name": "Ychn Iwpeno Hdryo Qutim",
+        "displayName": "Ychn Iwpeno Hdryo Qutim",
+        "roles": [
+          "Dogs & Bitches"
+        ]
+      },
+      {
+        "name": "Qkhx Qizmjo PY Gcsdy",
+        "displayName": "Qkhx Qizmjo PY Gcsdy",
+        "roles": [
+          "Junior Handling"
+        ]
+      }
+    ],
+    "judgesByBreedName": {
+      "German Shepherd Dog": "Ychn Iwpeno Hdryo Qutim"
+    },
+    "judgeRingNumbers": {
+      "German Shepherd Dog": "1"
+    }
+  },
+  "scheduleJudges": [
+    {
+      "name": "Ychn Iwpeno Hdryo Qutim",
+      "affix": null,
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Ychn Iwpeno Hdryo Qutim"
+    },
+    {
+      "name": "Qkhx Qizmjo PY Gcsdy",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — Qkhx Qizmjo PY Gcsdy"
+    }
+  ],
+  "classJudges": [
+    "1 Minor Puppy dog => Ychn Iwpeno Hdryo Qutim",
+    "2 Minor Puppy bitch => Ychn Iwpeno Hdryo Qutim",
+    "3 Puppy dog => Ychn Iwpeno Hdryo Qutim",
+    "4 Puppy bitch => Ychn Iwpeno Hdryo Qutim",
+    "5 Junior dog => Ychn Iwpeno Hdryo Qutim",
+    "6 Junior bitch => Ychn Iwpeno Hdryo Qutim",
+    "7 Special Long Coat Junior dog => Ychn Iwpeno Hdryo Qutim",
+    "8 Special Long Coat Junior bitch => Ychn Iwpeno Hdryo Qutim",
+    "9 Yearling dog => Ychn Iwpeno Hdryo Qutim",
+    "10 Yearling bitch => Ychn Iwpeno Hdryo Qutim",
+    "11 Novice dog => Ychn Iwpeno Hdryo Qutim",
+    "12 Novice bitch => Ychn Iwpeno Hdryo Qutim",
+    "13 Undergraduate dog => Ychn Iwpeno Hdryo Qutim",
+    "14 Undergraduate bitch => Ychn Iwpeno Hdryo Qutim",
+    "15 Graduate dog => Ychn Iwpeno Hdryo Qutim",
+    "16 Graduate bitch => Ychn Iwpeno Hdryo Qutim",
+    "17 Post Graduate dog => Ychn Iwpeno Hdryo Qutim",
+    "18 Post Graduate bitch => Ychn Iwpeno Hdryo Qutim",
+    "19 Minor Limit dog => Ychn Iwpeno Hdryo Qutim",
+    "20 Minor Limit bitch => Ychn Iwpeno Hdryo Qutim",
+    "21 Mid Limit dog => Ychn Iwpeno Hdryo Qutim",
+    "22 Mid Limit bitch => Ychn Iwpeno Hdryo Qutim",
+    "23 Limit dog => Ychn Iwpeno Hdryo Qutim",
+    "24 Limit bitch => Ychn Iwpeno Hdryo Qutim",
+    "25 Open dog => Ychn Iwpeno Hdryo Qutim",
+    "26 Open bitch => Ychn Iwpeno Hdryo Qutim",
+    "27 Special Long Coat Open dog => Ychn Iwpeno Hdryo Qutim",
+    "28 Special Long Coat Open bitch => Ychn Iwpeno Hdryo Qutim",
+    "29 Veteran dog => Ychn Iwpeno Hdryo Qutim",
+    "30 Veteran bitch => Ychn Iwpeno Hdryo Qutim",
+    "31 Champion Stakes dog => Ychn Iwpeno Hdryo Qutim",
+    "32 Champion Stakes bitch => Ychn Iwpeno Hdryo Qutim",
+    "33 Special Award Class - Puppy dog => Ychn Iwpeno Hdryo Qutim",
+    "34 Special Award Class - Puppy bitch => Ychn Iwpeno Hdryo Qutim",
+    "35 Special Award Class - Junior dog => Ychn Iwpeno Hdryo Qutim",
+    "36 Special Award Class - Junior bitch => Ychn Iwpeno Hdryo Qutim",
+    "37 Special Award Class - Post Graduate dog => Ychn Iwpeno Hdryo Qutim",
+    "38 Special Award Class - Post Graduate bitch => Ychn Iwpeno Hdryo Qutim",
+    "39 Special Award Class - Open dog => Ychn Iwpeno Hdryo Qutim",
+    "40 Special Award Class - Open bitch => Ychn Iwpeno Hdryo Qutim",
+    "41 Junior Handling mixed => Qkhx Qizmjo PY Gcsdy"
+  ],
+  "coverage": {
+    "coveredCount": 3,
+    "totalCount": 3,
+    "allCovered": true,
+    "items": [
+      {
+        "label": "German Shepherd Dog",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 20,
+        "judges": [
+          "Ychn Iwpeno Hdryo Qutim"
+        ]
+      },
+      {
+        "label": "German Shepherd Dog",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 20,
+        "judges": [
+          "Ychn Iwpeno Hdryo Qutim"
+        ]
+      },
+      {
+        "label": "Junior Handling",
+        "sex": null,
+        "isSpecialAwards": false,
+        "classCount": 1,
+        "judges": [
+          "Qkhx Qizmjo PY Gcsdy"
+        ]
+      }
+    ]
+  },
+  "critique": [
+    "Ychn Iwpeno Hdryo Qutim"
+  ],
+  "conflicts": [
+    {
+      "judge": "Ychn Iwpeno Hdryo Qutim",
+      "conflict": true
+    },
+    {
+      "judge": "Qkhx Qizmjo PY Gcsdy",
+      "conflict": false
+    }
+  ],
+  "awards": {
+    "best_dog": null,
+    "reserve_best_dog": null,
+    "best_bitch": null,
+    "reserve_best_bitch": null,
+    "dog_cc": null,
+    "bitch_cc": null,
+    "best_of_breed": null,
+    "best_puppy_in_breed": null,
+    "best_veteran_in_breed": null
+  },
+  "resultsSheet": {
+    "judges": [
+      "Ychn Iwpeno Hdryo Qutim"
+    ],
+    "jhJudges": [
+      "Qkhx Qizmjo PY Gcsdy"
+    ]
+  },
+  "svResults": {
+    "breed": [
+      "Ychn Iwpeno Hdryo Qutim"
+    ],
+    "jh": [
+      "Qkhx Qizmjo PY Gcsdy"
+    ]
+  }
+}

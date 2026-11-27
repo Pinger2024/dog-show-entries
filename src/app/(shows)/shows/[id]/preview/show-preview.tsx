@@ -62,6 +62,7 @@ import {
   Wordmark,
 } from '@/components/show-experience/kit';
 import { SE_H } from '@/components/show-experience/tokens';
+import { isSpecialAwardsClassesRow, type HasKind } from '@/lib/judging/kinds';
 
 /* ─── Local keyframes ────────────────────────────────
  * A couple of one-off animations that don't belong in the shared kit
@@ -423,10 +424,10 @@ export function ShowPreviewClient() {
       const sex = (ja as { sex?: string }).sex;
       if (sex) agg.sexes.add(sex);
       else agg.hasNullSex = true;
-      // SAC judge assignments are marked with isSpecialAwardsClassesJudge
-      // — without this check, the SAC judge (whose assignments have no
-      // breed and no sex) falls through to the Junior Handling bucket.
-      if ((ja as { isSpecialAwardsClassesJudge?: boolean }).isSpecialAwardsClassesJudge) {
+      // The SAC judge's row is kind 'special_awards_classes' — without this
+      // check, the SAC judge (whose assignments have no breed and no sex)
+      // falls through to the Junior Handling bucket.
+      if (isSpecialAwardsClassesRow(ja as HasKind)) {
         agg.isSac = true;
       }
     }

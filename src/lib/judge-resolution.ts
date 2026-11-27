@@ -1,4 +1,5 @@
 import { isSpecialAwardClass } from './class-labels';
+import { isJuniorHandlingRow, isPanelRow, isSpecialAwardsClassesRow, type JudgeAssignmentKind } from './judging/kinds';
 
 /**
  * Per-class judge resolution — shared by the Judge's Book and Prize Cards
@@ -15,7 +16,9 @@ export type JudgeAssignmentInput = {
   breedId?: string | null;
   sex?: string | null;
   ring?: { number?: number | null } | null;
-  isSpecialAwardsClassesJudge?: boolean | null;
+  /** What the row is (src/lib/judging/kinds.ts) — Junior Handling and Special
+   *  Awards Classes are told apart by it, never by the row's shape. */
+  kind: JudgeAssignmentKind;
 };
 
 /** Minimal shape of a show-class row {@link resolveJudgeForClass}'s returned
@@ -77,12 +80,13 @@ export function resolveJudgeForClass(
   for (const ja of judgeAssignments) {
     if (!ja.judge?.id || !ja.judge?.name) continue;
     const ref: JudgeRef = { id: ja.judge.id, name: ja.judge.name, ring: ja.ring?.number ?? null };
-    if (ja.isSpecialAwardsClassesJudge) {
+    if (isPanelRow(ja)) continue; // group / BIS panel judges judge no class
+    if (isSpecialAwardsClassesRow(ja)) {
       sacJudge = ref; // SAC judges sign the SAC block only
       continue;
     }
-    if (!ja.breedId && !ja.sex) {
-      jhJudge = ref; // no breed AND no sex = the Junior Handling judge
+    if (isJuniorHandlingRow(ja)) {
+      jhJudge = ref; // the Junior Handling judge (was: no breed AND no sex)
       continue;
     }
     if (ja.breedId && ja.sex) judgeByBreedAndSex.set(`${ja.breedId}|${ja.sex}`, ref);
