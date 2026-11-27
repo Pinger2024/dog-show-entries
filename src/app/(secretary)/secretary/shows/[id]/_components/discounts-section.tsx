@@ -15,6 +15,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import type { ShowBandColumns } from '@/lib/fee-calc';
+import { bandBlankHelp } from '@/lib/fee-wording';
+import {
+  FirstEntryFeeBands,
+  penceToPoundsInput,
+  poundsInputToPence,
+  type BandBoxes,
+} from './first-entry-fee-bands';
 
 type MultiDogValue = {
   threshold: string;
@@ -25,20 +33,29 @@ type DiscountGroup = {
   id: string;
   label: string;
   firstEntryFeePence: number;
+  firstEntryFeeCcPence: number | null;
+  firstEntryFeeVarietyPence: number | null;
   multiDogPackagePence: number | null;
 };
+
+const NO_BANDS: BandBoxes = { cc: false, variety: false };
 
 type Props = {
   showId: string;
   multiDog: MultiDogValue;
   onMultiDogChange: (value: MultiDogValue) => void;
+  /** Which first-entry band prices this show offers (`firstEntryBandBoxes`).
+   *  Absent / none (single-breed shows) → the group dialog looks as before. */
+  bandBoxes?: BandBoxes;
+  /** The show's first-entry prices as currently typed, for the helper text. */
+  bandShow?: ShowBandColumns;
 };
 
 // Inline section that manages a show's advanced fee discounts.
 // Multi-dog package fields are propagated up to the parent dialog so
 // they save with the rest of the show settings. Discount groups have
 // their own mutations and refresh independently.
-export function DiscountsSection({ showId, multiDog, onMultiDogChange }: Props) {
+export function DiscountsSection({ showId, multiDog, onMultiDogChange, bandBoxes = NO_BANDS, bandShow }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<DiscountGroup | null>(null);
@@ -106,6 +123,12 @@ export function DiscountsSection({ showId, multiDog, onMultiDogChange }: Props) 
                       <p className="truncate text-sm font-medium">{g.label}</p>
                       <p className="text-xs text-muted-foreground">
                         First-entry £{(g.firstEntryFeePence / 100).toFixed(2)}
+                        {g.firstEntryFeeCcPence != null && (
+                          <span> · CC breeds £{(g.firstEntryFeeCcPence / 100).toFixed(2)}</span>
+                        )}
+                        {g.firstEntryFeeVarietyPence != null && (
+                          <span> · Stakes only £{(g.firstEntryFeeVarietyPence / 100).toFixed(2)}</span>
+                        )}
                         {g.multiDogPackagePence != null && (
                           <span> · Multi-dog package £{(g.multiDogPackagePence / 100).toFixed(2)}</span>
                         )}
@@ -274,6 +297,8 @@ export function DiscountsSection({ showId, multiDog, onMultiDogChange }: Props) 
         onOpenChange={setGroupDialogOpen}
         existing={editingGroup}
         multiDogEnabled={multiDogEnabled}
+        bandBoxes={bandBoxes}
+        bandShow={bandShow}
         onSaved={async () => {
           await utils.secretary.listDiscountGroups.invalidate({ showId });
           setGroupDialogOpen(false);
@@ -289,6 +314,8 @@ function DiscountGroupDialog({
   onOpenChange,
   existing,
   multiDogEnabled,
+  bandBoxes,
+  bandShow,
   onSaved,
 }: {
   showId: string;
@@ -296,12 +323,16 @@ function DiscountGroupDialog({
   onOpenChange: (next: boolean) => void;
   existing: DiscountGroup | null;
   multiDogEnabled: boolean;
+  bandBoxes: BandBoxes;
+  bandShow?: ShowBandColumns;
   onSaved: () => Promise<void>;
 }) {
   const [label, setLabel] = useState(existing?.label ?? 'Members');
   const [feeStr, setFeeStr] = useState(
     existing ? (existing.firstEntryFeePence / 100).toFixed(2) : ''
   );
+  const [ccStr, setCcStr] = useState(penceToPoundsInput(existing?.firstEntryFeeCcPence));
+  const [varietyStr, setVarietyStr] = useState(penceToPoundsInput(existing?.firstEntryFeeVarietyPence));
   const [packageStr, setPackageStr] = useState(
     existing?.multiDogPackagePence != null
       ? (existing.multiDogPackagePence / 100).toFixed(2)
@@ -313,6 +344,8 @@ function DiscountGroupDialog({
     if (next) {
       setLabel(existing?.label ?? 'Members');
       setFeeStr(existing ? (existing.firstEntryFeePence / 100).toFixed(2) : '');
+      setCcStr(penceToPoundsInput(existing?.firstEntryFeeCcPence));
+      setVarietyStr(penceToPoundsInput(existing?.firstEntryFeeVarietyPence));
       setPackageStr(
         existing?.multiDogPackagePence != null
           ? (existing.multiDogPackagePence / 100).toFixed(2)
@@ -351,6 +384,8 @@ function DiscountGroupDialog({
         id: existing.id,
         label: trimmed,
         firstEntryFeePence: Math.round(fee * 100),
+        firstEntryFeeCcPence: poundsInputToPence(ccStr),
+        firstEntryFeeVarietyPence: poundsInputToPence(varietyStr),
         multiDogPackagePence: pack,
       });
     } else {
@@ -358,6 +393,8 @@ function DiscountGroupDialog({
         showId,
         label: trimmed,
         firstEntryFeePence: Math.round(fee * 100),
+        firstEntryFeeCcPence: poundsInputToPence(ccStr),
+        firstEntryFeeVarietyPence: poundsInputToPence(varietyStr),
         multiDogPackagePence: pack,
       });
     }
@@ -403,6 +440,26 @@ function DiscountGroupDialog({
               What this group pays for the first class of each dog. Subsequent-class fees stay the same for everyone.
             </p>
           </div>
+          {(() => {
+            const group = {
+              firstEntryFeePence: poundsInputToPence(feeStr) ?? 0,
+              firstEntryFeeCcPence: poundsInputToPence(ccStr),
+              firstEntryFeeVarietyPence: poundsInputToPence(varietyStr),
+            };
+            const show = bandShow ?? { firstEntryFee: null };
+            return (
+              <FirstEntryFeeBands
+                idPrefix="dg-band"
+                boxes={bandBoxes}
+                cc={ccStr}
+                variety={varietyStr}
+                onCcChange={setCcStr}
+                onVarietyChange={setVarietyStr}
+                ccHelp={bandBlankHelp('cc', show, group)}
+                varietyHelp={bandBlankHelp('variety', show, group)}
+              />
+            );
+          })()}
           {multiDogEnabled && (
             <div className="space-y-1.5">
               <Label htmlFor="dg-package">Multi-dog package price for this group (optional)</Label>

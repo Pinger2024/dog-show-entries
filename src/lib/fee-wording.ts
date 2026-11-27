@@ -154,6 +154,35 @@ export function discountGroupFeeHint(
 }
 
 /**
+ * The helper under a blank band box in the secretary's fee settings — what
+ * leaving it blank will charge, from the same resolution checkout uses.
+ *  - show: "Leave blank to charge the normal first entry fee (£19.00)";
+ *  - group: "Leave blank to charge £31.00, the same as everyone" when blank
+ *    falls back to the show's price, else "Leave blank to charge £28.00,
+ *    this group's normal first entry fee".
+ */
+export function bandBlankHelp(
+  band: 'cc' | 'variety',
+  show: ShowBandColumns,
+  group?: GroupBandColumns | null,
+): string {
+  if (!group) {
+    return show.firstEntryFee != null
+      ? `Leave blank to charge the normal first entry fee (${formatCurrency(show.firstEntryFee)})`
+      : 'Leave blank to charge the normal first entry fee';
+  }
+  const blank = firstEntryFeesByBand(show, {
+    ...group,
+    ...(band === 'cc' ? { firstEntryFeeCcPence: null } : { firstEntryFeeVarietyPence: null }),
+  });
+  const everyone = firstEntryFeesByBand(show);
+  if (!blank || !everyone) return 'Leave blank to charge the same as everyone';
+  return blank[band] === everyone[band] && (band === 'cc' ? show.firstEntryFeeCc : show.firstEntryFeeVariety) != null
+    ? `Leave blank to charge ${formatCurrency(blank[band])}, the same as everyone`
+    : `Leave blank to charge ${formatCurrency(blank[band])}, this group's normal first entry fee`;
+}
+
+/**
  * The cheapest first entry anyone pays at the standard rate — the "from £X"
  * on the Enter button, the shows list and the JSON-LD offer price. No bands:
  * the first entry fee, as before. Null when the show has no first-entry fee.

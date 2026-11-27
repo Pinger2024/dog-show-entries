@@ -80,6 +80,13 @@ import { SetupWizard } from './_components/setup-wizard';
 import { ClassManager, BulkClassCreator, AddIndividualClass, VarietyClassQuickAdd } from './_components/class-manager';
 import { SundryItemManager } from './_components/sundry-item-manager';
 import { DiscountsSection } from './_components/discounts-section';
+import {
+  FirstEntryFeeBands,
+  useFirstEntryBandBoxes,
+  poundsInputToPence,
+  penceToPoundsInput,
+} from './_components/first-entry-fee-bands';
+import { bandBlankHelp } from '@/lib/fee-wording';
 import { RegionalFeesEditor, type RegionalFeePayload } from './_components/regional-fees-editor';
 import type { RegionalFeeConfig } from '@/server/db/schema/shows';
 
@@ -500,6 +507,8 @@ function EditShowDetailsDialog({
     bannerImageUrl: string | null;
     bannerImageStorageKey: string | null;
     firstEntryFee: number | null;
+    firstEntryFeeCc: number | null;
+    firstEntryFeeVariety: number | null;
     subsequentEntryFee: number | null;
     nfcEntryFee: number | null;
     juniorHandlerFee: number | null;
@@ -542,6 +551,10 @@ function EditShowDetailsDialog({
   const [bannerDragOver, setBannerDragOver] = useState(false);
   const bannerFileRef = useRef<HTMLInputElement>(null);
   const [firstEntryFee, setFirstEntryFee] = useState(show.firstEntryFee != null ? (show.firstEntryFee / 100).toFixed(2) : '');
+  // First-entry fee bands (group / general shows) — hidden on single-breed.
+  const [firstEntryFeeCc, setFirstEntryFeeCc] = useState(penceToPoundsInput(show.firstEntryFeeCc));
+  const [firstEntryFeeVariety, setFirstEntryFeeVariety] = useState(penceToPoundsInput(show.firstEntryFeeVariety));
+  const bandBoxes = useFirstEntryBandBoxes(showId, show);
   const [subsequentEntryFee, setSubsequentEntryFee] = useState(show.subsequentEntryFee != null ? (show.subsequentEntryFee / 100).toFixed(2) : '');
   const [nfcEntryFee, setNfcEntryFee] = useState(show.nfcEntryFee != null ? (show.nfcEntryFee / 100).toFixed(2) : '');
   const [juniorHandlerFee, setJuniorHandlerFee] = useState(show.juniorHandlerFee != null ? (show.juniorHandlerFee / 100).toFixed(2) : '');
@@ -614,6 +627,8 @@ function EditShowDetailsDialog({
       // embedded RegionalFeesEditor); their RKC fee fields are left untouched
       // (undefined) so the single Save never clobbers the regional config.
       firstEntryFee: isWusv ? undefined : firstEntryFee ? poundsToPence(Number(firstEntryFee)) : null,
+      firstEntryFeeCc: isWusv ? undefined : poundsInputToPence(firstEntryFeeCc),
+      firstEntryFeeVariety: isWusv ? undefined : poundsInputToPence(firstEntryFeeVariety),
       subsequentEntryFee: isWusv ? undefined : subsequentEntryFee ? poundsToPence(Number(subsequentEntryFee)) : null,
       nfcEntryFee: isWusv ? undefined : nfcEntryFee ? poundsToPence(Number(nfcEntryFee)) : null,
       juniorHandlerFee: isWusv
@@ -648,6 +663,8 @@ function EditShowDetailsDialog({
     setOnCallVet(show.onCallVet ?? '');
     setBannerImageUrl(show.bannerImageUrl ?? '');
     setFirstEntryFee(show.firstEntryFee != null ? (show.firstEntryFee / 100).toFixed(2) : '');
+    setFirstEntryFeeCc(penceToPoundsInput(show.firstEntryFeeCc));
+    setFirstEntryFeeVariety(penceToPoundsInput(show.firstEntryFeeVariety));
     setSubsequentEntryFee(show.subsequentEntryFee != null ? (show.subsequentEntryFee / 100).toFixed(2) : '');
     setNfcEntryFee(show.nfcEntryFee != null ? (show.nfcEntryFee / 100).toFixed(2) : '');
     setJuniorHandlerFee(show.juniorHandlerFee != null ? (show.juniorHandlerFee / 100).toFixed(2) : '');
@@ -1085,10 +1102,27 @@ function EditShowDetailsDialog({
               </div>
             </div>
 
+            <FirstEntryFeeBands
+              idPrefix="edit-band"
+              boxes={bandBoxes}
+              cc={firstEntryFeeCc}
+              variety={firstEntryFeeVariety}
+              onCcChange={setFirstEntryFeeCc}
+              onVarietyChange={setFirstEntryFeeVariety}
+              ccHelp={bandBlankHelp('cc', { firstEntryFee: poundsInputToPence(firstEntryFee) })}
+              varietyHelp={bandBlankHelp('variety', { firstEntryFee: poundsInputToPence(firstEntryFee) })}
+            />
+
             <DiscountsSection
               showId={showId}
               multiDog={multiDog}
               onMultiDogChange={setMultiDog}
+              bandBoxes={bandBoxes}
+              bandShow={{
+                firstEntryFee: poundsInputToPence(firstEntryFee),
+                firstEntryFeeCc: poundsInputToPence(firstEntryFeeCc),
+                firstEntryFeeVariety: poundsInputToPence(firstEntryFeeVariety),
+              }}
             />
               </>
             )}
