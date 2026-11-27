@@ -1,0 +1,173 @@
+{
+  "offers": [
+    {
+      "judge": "Tz Q I Ecciyun",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Special Award Classes",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [
+          "The Judge confirms that they are at Level 4 or above of the Royal Kennel Club Judges Education Programme (JEP) for this breed (German Shepherd Dog). This does not apply to a judge who lives overseas.",
+          "From accepting this offer, the Judge will not accept any other appointment to judge this breed (German Shepherd Dog) before the date of this show.",
+          "The Judge must tell the Society of every appointment to judge this breed (German Shepherd Dog) that they have already agreed to. The Judge does this when accepting."
+        ],
+        "alreadyAgreedQuestion": "Have you already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show?",
+        "alreadyAgreedNotice": "When you accept, you will be asked whether you have already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show."
+      }
+    },
+    {
+      "judge": "Ju Y Phqfj",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [
+          "The Judge confirms that they are at Level 4 or above of the Royal Kennel Club Judges Education Programme (JEP) for this breed (German Shepherd Dog). This does not apply to a judge who lives overseas.",
+          "From accepting this offer, the Judge will not accept any other appointment to judge this breed (German Shepherd Dog) before the date of this show.",
+          "The Judge must tell the Society of every appointment to judge this breed (German Shepherd Dog) that they have already agreed to. The Judge does this when accepting."
+        ],
+        "alreadyAgreedQuestion": "Have you already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show?",
+        "alreadyAgreedNotice": "When you accept, you will be asked whether you have already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show."
+      }
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "88f34640fac8704c266626509d0ace8ba24fb7354f59c127b0640587a4248cc9",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Ju Y Phqfj (Hzespomb)",
+      "Special Awards Classes — Tz Q I Ecciyun (Uqyhgjdcc)"
+    ],
+    "judgeList": [
+      {
+        "name": "Ju Y Phqfj",
+        "displayName": "Ju Y Phqfj (Hzespomb)",
+        "roles": [
+          "Dogs & Bitches"
+        ]
+      },
+      {
+        "name": "Tz Q I Ecciyun",
+        "displayName": "Tz Q I Ecciyun (Uqyhgjdcc)",
+        "roles": [
+          "Special Awards Classes"
+        ]
+      }
+    ],
+    "judgesByBreedName": {},
+    "judgeRingNumbers": null
+  },
+  "classJudges": [
+    "1 Minor Puppy dog => Ju Y Phqfj",
+    "2 Puppy dog => Ju Y Phqfj",
+    "3 Junior dog => Ju Y Phqfj",
+    "4 Special Long Coat Junior dog => Ju Y Phqfj",
+    "5 Yearling dog => Ju Y Phqfj",
+    "6 Post Graduate dog => Ju Y Phqfj",
+    "7 Limit dog => Ju Y Phqfj",
+    "8 Open dog => Ju Y Phqfj",
+    "9 Special Long Coat Open dog => Ju Y Phqfj",
+    "10 Veteran dog => Ju Y Phqfj",
+    "11 Minor Puppy bitch => Ju Y Phqfj",
+    "12 Puppy bitch => Ju Y Phqfj",
+    "13 Junior bitch => Ju Y Phqfj",
+    "14 Special Long Coat Junior bitch => Ju Y Phqfj",
+    "15 Yearling bitch => Ju Y Phqfj",
+    "16 Post Graduate bitch => Ju Y Phqfj",
+    "17 Limit bitch => Ju Y Phqfj",
+    "18 Open bitch => Ju Y Phqfj",
+    "19 Special Long Coat Open bitch => Ju Y Phqfj",
+    "20 Veteran bitch => Ju Y Phqfj",
+    "- JHA Handling (6-11) mixed => TBC",
+    "- JHA Handling (12-16) mixed => TBC",
+    "- JHA Handling (17-24) mixed => TBC",
+    "- Special Award Class - Puppy mixed => Tz Q I Ecciyun",
+    "- Special Award Class - Special Yearling mixed => Tz Q I Ecciyun",
+    "- Special Award Class - Open mixed => Tz Q I Ecciyun"
+  ],
+  "coverage": {
+    "coveredCount": 3,
+    "totalCount": 4,
+    "allCovered": false,
+    "items": [
+      {
+        "label": "Breed Classes",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 10,
+        "judges": [
+          "Ju Y Phqfj"
+        ]
+      },
+      {
+        "label": "Breed Classes",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 10,
+        "judges": [
+          "Ju Y Phqfj"
+        ]
+      },
+      {
+        "label": "German Shepherd Dog — Special Awards Classes",
+        "sex": null,
+        "isSpecialAwards": true,
+        "classCount": 3,
+        "judges": [
+          "Tz Q I Ecciyun"
+        ]
+      },
+      {
+        "label": "Junior Handling",
+        "sex": null,
+        "isSpecialAwards": false,
+        "classCount": 3,
+        "judges": []
+      }
+    ]
+  },
+  "critique": [
+    "Ju Y Phqfj",
+    "Tz Q I Ecciyun"
+  ],
+  "conflicts": [
+    {
+      "judge": "Tz Q I Ecciyun",
+      "conflict": true
+    },
+    {
+      "judge": "Ju Y Phqfj",
+      "conflict": true
+    }
+  ],
+  "awards": {
+    "best_dog": "Ju Y Phqfj",
+    "reserve_best_dog": "Ju Y Phqfj",
+    "best_bitch": "Ju Y Phqfj",
+    "reserve_best_bitch": "Ju Y Phqfj",
+    "dog_cc": "Ju Y Phqfj",
+    "bitch_cc": "Ju Y Phqfj",
+    "best_of_breed": "Ju Y Phqfj",
+    "best_puppy_in_breed": "Ju Y Phqfj",
+    "best_veteran_in_breed": "Ju Y Phqfj"
+  },
+  "resultsSheet": {
+    "judges": [
+      "Ju Y Phqfj"
+    ],
+    "jhJudges": []
+  },
+  "svResults": {
+    "breed": [
+      "Ju Y Phqfj"
+    ],
+    "jh": []
+  }
+}

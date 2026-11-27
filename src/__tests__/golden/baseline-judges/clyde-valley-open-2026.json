@@ -1,0 +1,159 @@
+{
+  "offers": [
+    {
+      "judge": "Khucxnn Dvytrj",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "Junior Handling",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [],
+        "alreadyAgreedQuestion": null,
+        "alreadyAgreedNotice": null
+      }
+    },
+    {
+      "judge": "Qzqe J Zjrbcskje",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [
+          "The Judge confirms that they are at Level 2 or above of the Royal Kennel Club Judges Education Programme (JEP) for this breed (German Shepherd Dog). This does not apply to a judge who lives overseas.",
+          "From accepting this offer, the Judge will not accept any other appointment to judge this breed (German Shepherd Dog) before the date of this show.",
+          "The Judge must tell the Society of every appointment to judge this breed (German Shepherd Dog) that they have already agreed to. The Judge does this when accepting."
+        ],
+        "alreadyAgreedQuestion": "Have you already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show?",
+        "alreadyAgreedNotice": "When you accept, you will be asked whether you have already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show."
+      }
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "ae940a1c3e22c7c639963a2df67382db83a1d11dabb898199f437c67cb4859c1",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Qzqe J Zjrbcskje (Iolxacq)",
+      "Junior Handling — Khucxnn Dvytrj"
+    ],
+    "judgeList": [
+      {
+        "name": "Qzqe J Zjrbcskje",
+        "displayName": "Qzqe J Zjrbcskje (Iolxacq)",
+        "roles": [
+          "Dogs & Bitches"
+        ]
+      },
+      {
+        "name": "Khucxnn Dvytrj",
+        "displayName": "Khucxnn Dvytrj",
+        "roles": [
+          "Junior Handling"
+        ]
+      }
+    ],
+    "judgesByBreedName": {},
+    "judgeRingNumbers": null
+  },
+  "classJudges": [
+    "1 Minor Puppy dog => Qzqe J Zjrbcskje",
+    "2 Puppy dog => Qzqe J Zjrbcskje",
+    "3 Special Long Coat Puppy dog => Qzqe J Zjrbcskje",
+    "4 Junior dog => Qzqe J Zjrbcskje",
+    "5 Yearling dog => Qzqe J Zjrbcskje",
+    "6 Post Graduate dog => Qzqe J Zjrbcskje",
+    "7 Open dog => Qzqe J Zjrbcskje",
+    "8 Special Long Coat Open dog => Qzqe J Zjrbcskje",
+    "- JHA Handling (6-11) mixed => Khucxnn Dvytrj",
+    "- JHA Handling (12-16) mixed => Khucxnn Dvytrj",
+    "9 Veteran dog => Qzqe J Zjrbcskje",
+    "10 Minor Puppy bitch => Qzqe J Zjrbcskje",
+    "11 Puppy bitch => Qzqe J Zjrbcskje",
+    "12 Special Long Coat Puppy bitch => Qzqe J Zjrbcskje",
+    "13 Junior bitch => Qzqe J Zjrbcskje",
+    "14 Yearling bitch => Qzqe J Zjrbcskje",
+    "15 Post Graduate bitch => Qzqe J Zjrbcskje",
+    "16 Open bitch => Qzqe J Zjrbcskje",
+    "17 Special Long Coat Open bitch => Qzqe J Zjrbcskje",
+    "18 Veteran bitch => Qzqe J Zjrbcskje"
+  ],
+  "coverage": {
+    "coveredCount": 3,
+    "totalCount": 3,
+    "allCovered": true,
+    "items": [
+      {
+        "label": "Breed Classes",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 9,
+        "judges": [
+          "Qzqe J Zjrbcskje"
+        ]
+      },
+      {
+        "label": "Junior Handling",
+        "sex": null,
+        "isSpecialAwards": false,
+        "classCount": 2,
+        "judges": [
+          "Khucxnn Dvytrj"
+        ]
+      },
+      {
+        "label": "Breed Classes",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 9,
+        "judges": [
+          "Qzqe J Zjrbcskje"
+        ]
+      }
+    ]
+  },
+  "critique": [
+    "Qzqe J Zjrbcskje"
+  ],
+  "conflicts": [
+    {
+      "judge": "Khucxnn Dvytrj",
+      "conflict": false
+    },
+    {
+      "judge": "Qzqe J Zjrbcskje",
+      "conflict": true
+    }
+  ],
+  "awards": {
+    "best_dog": null,
+    "reserve_best_dog": null,
+    "best_bitch": null,
+    "reserve_best_bitch": null,
+    "dog_cc": null,
+    "bitch_cc": null,
+    "best_of_breed": null,
+    "best_puppy_in_breed": null,
+    "best_veteran_in_breed": null
+  },
+  "resultsSheet": {
+    "judges": [
+      "Qzqe J Zjrbcskje"
+    ],
+    "jhJudges": [
+      "Khucxnn Dvytrj"
+    ]
+  },
+  "svResults": {
+    "breed": [
+      "Qzqe J Zjrbcskje"
+    ],
+    "jh": [
+      "Khucxnn Dvytrj"
+    ]
+  }
+}

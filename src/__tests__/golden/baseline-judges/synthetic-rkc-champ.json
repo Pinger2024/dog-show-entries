@@ -1,0 +1,206 @@
+{
+  "offers": [
+    {
+      "judge": "Jqqs IM Twioc",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "Junior Handling",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [],
+        "alreadyAgreedQuestion": null,
+        "alreadyAgreedNotice": null
+      }
+    },
+    {
+      "judge": "Ozrh DBP Fokcx",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Special Award Classes",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [
+          "The Judge confirms that they are at Level 4 or above of the Royal Kennel Club Judges Education Programme (JEP) for this breed (German Shepherd Dog). This does not apply to a judge who lives overseas.",
+          "From accepting this offer, the Judge will not accept any other appointment to judge this breed (German Shepherd Dog) before the date of this show.",
+          "The Judge must tell the Society of every appointment to judge this breed (German Shepherd Dog) that they have already agreed to. The Judge does this when accepting."
+        ],
+        "alreadyAgreedQuestion": "Have you already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show?",
+        "alreadyAgreedNotice": "When you accept, you will be asked whether you have already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show."
+      }
+    },
+    {
+      "judge": "Dmuw Lyqiz Pvqjm",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [
+          "The Judge confirms that they are at Level 4 or above of the Royal Kennel Club Judges Education Programme (JEP) for this breed (German Shepherd Dog). This does not apply to a judge who lives overseas.",
+          "From accepting this offer, the Judge will not accept any other appointment to judge this breed (German Shepherd Dog) before the date of this show.",
+          "The Judge must tell the Society of every appointment to judge this breed (German Shepherd Dog) that they have already agreed to. The Judge does this when accepting."
+        ],
+        "alreadyAgreedQuestion": "Have you already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show?",
+        "alreadyAgreedNotice": "When you accept, you will be asked whether you have already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show."
+      }
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "5d097749f90a2808bd0ba666752fd13b530a8af800ba36439a9ece301ed38989",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Dmuw Lyqiz Pvqjm (Qymfvqlsw)",
+      "Special Awards Classes — Ozrh DBP Fokcx",
+      "Junior Handling — Jqqs IM Twioc"
+    ],
+    "judgeList": [
+      {
+        "name": "Dmuw Lyqiz Pvqjm",
+        "displayName": "Dmuw Lyqiz Pvqjm (Qymfvqlsw)",
+        "roles": [
+          "Dogs & Bitches"
+        ]
+      },
+      {
+        "name": "Ozrh DBP Fokcx",
+        "displayName": "Ozrh DBP Fokcx",
+        "roles": [
+          "Special Awards Classes"
+        ]
+      },
+      {
+        "name": "Jqqs IM Twioc",
+        "displayName": "Jqqs IM Twioc",
+        "roles": [
+          "Junior Handling"
+        ]
+      }
+    ],
+    "judgesByBreedName": {
+      "German Shepherd Dog": "Dmuw Lyqiz Pvqjm"
+    },
+    "judgeRingNumbers": {
+      "German Shepherd Dog": "1"
+    }
+  },
+  "classJudges": [
+    "1 Minor Puppy dog => Dmuw Lyqiz Pvqjm",
+    "2 Puppy dog => Dmuw Lyqiz Pvqjm",
+    "3 Junior dog => Dmuw Lyqiz Pvqjm",
+    "4 Yearling dog => Dmuw Lyqiz Pvqjm",
+    "5 Novice dog => Dmuw Lyqiz Pvqjm",
+    "6 Undergraduate dog => Dmuw Lyqiz Pvqjm",
+    "7 Graduate dog => Dmuw Lyqiz Pvqjm",
+    "8 Post Graduate dog => Dmuw Lyqiz Pvqjm",
+    "9 Limit dog => Dmuw Lyqiz Pvqjm",
+    "10 Open dog => Dmuw Lyqiz Pvqjm",
+    "11 Minor Puppy bitch => Dmuw Lyqiz Pvqjm",
+    "12 Puppy bitch => Dmuw Lyqiz Pvqjm",
+    "13 Junior bitch => Dmuw Lyqiz Pvqjm",
+    "14 Yearling bitch => Dmuw Lyqiz Pvqjm",
+    "15 Novice bitch => Dmuw Lyqiz Pvqjm",
+    "16 Undergraduate bitch => Dmuw Lyqiz Pvqjm",
+    "17 Graduate bitch => Dmuw Lyqiz Pvqjm",
+    "18 Post Graduate bitch => Dmuw Lyqiz Pvqjm",
+    "19 Limit bitch => Dmuw Lyqiz Pvqjm",
+    "20 Open bitch => Dmuw Lyqiz Pvqjm",
+    "21 Special Award Class A mixed => Ozrh DBP Fokcx",
+    "22 Junior Handling mixed => Jqqs IM Twioc"
+  ],
+  "coverage": {
+    "coveredCount": 4,
+    "totalCount": 4,
+    "allCovered": true,
+    "items": [
+      {
+        "label": "German Shepherd Dog",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 10,
+        "judges": [
+          "Dmuw Lyqiz Pvqjm"
+        ]
+      },
+      {
+        "label": "German Shepherd Dog",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 10,
+        "judges": [
+          "Dmuw Lyqiz Pvqjm"
+        ]
+      },
+      {
+        "label": "German Shepherd Dog — Special Awards Classes",
+        "sex": null,
+        "isSpecialAwards": true,
+        "classCount": 1,
+        "judges": [
+          "Ozrh DBP Fokcx"
+        ]
+      },
+      {
+        "label": "Junior Handling",
+        "sex": null,
+        "isSpecialAwards": false,
+        "classCount": 1,
+        "judges": [
+          "Jqqs IM Twioc"
+        ]
+      }
+    ]
+  },
+  "critique": [
+    "Dmuw Lyqiz Pvqjm",
+    "Ozrh DBP Fokcx"
+  ],
+  "conflicts": [
+    {
+      "judge": "Jqqs IM Twioc",
+      "conflict": false
+    },
+    {
+      "judge": "Ozrh DBP Fokcx",
+      "conflict": true
+    },
+    {
+      "judge": "Dmuw Lyqiz Pvqjm",
+      "conflict": true
+    }
+  ],
+  "awards": {
+    "best_dog": null,
+    "reserve_best_dog": null,
+    "best_bitch": null,
+    "reserve_best_bitch": null,
+    "dog_cc": null,
+    "bitch_cc": null,
+    "best_of_breed": null,
+    "best_puppy_in_breed": null,
+    "best_veteran_in_breed": null
+  },
+  "resultsSheet": {
+    "judges": [
+      "Dmuw Lyqiz Pvqjm"
+    ],
+    "jhJudges": [
+      "Jqqs IM Twioc"
+    ]
+  },
+  "svResults": {
+    "breed": [
+      "Dmuw Lyqiz Pvqjm"
+    ],
+    "jh": [
+      "Jqqs IM Twioc"
+    ]
+  }
+}
