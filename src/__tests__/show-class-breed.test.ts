@@ -84,9 +84,11 @@ describe('show class breed — one owner (guard)', () => {
       if (n > 0) sites[rel] = n;
     }
     // A new insert site: route its breed through newShowClassBreed, then add it here.
+    // services/class-order.ts is insertClassesInOrder — the class order owner's
+    // insert, which shows.create, addShowClass and bulkCreateClasses call with
+    // rows whose breed came from newShowClassBreed (checked below).
     expect(sites).toEqual({
-      'server/trpc/routers/shows.ts': 3,
-      'server/trpc/routers/secretary.ts': 3,
+      'server/services/class-order.ts': 1,
     });
   });
 
@@ -119,7 +121,7 @@ describe('show class breed — one owner (guard)', () => {
     // Regional (SV) wizard: every class is Dog or Bitch.
     const sv = create.slice(create.indexOf('SV/WUSV ruleset auto-setup'));
     expect(sv).toContain('SV_CLASS_AUTO_CREATE_COMBOS');
-    expect(sv.slice(0, sv.indexOf('insert(showClasses)'))).not.toMatch(/sex: null/);
+    expect(sv.slice(0, sv.indexOf('insertClassesInOrder('))).not.toMatch(/sex: null/);
     // Regional class editor: its only sex-less classes are Junior Handling.
     const wusv = procedureBody(secretary, 'setupWusvClasses');
     const sexless = wusv.split('values.push({').slice(1).filter((push) => /sex: null/.test(push.slice(0, push.indexOf('});'))));

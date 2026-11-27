@@ -61,6 +61,13 @@ import {
 import type { RouterOutputs } from '@/server/trpc/router';
 import { ClassManager, BulkClassCreator } from './class-manager';
 import { DiscountsSection } from './discounts-section';
+import {
+  FirstEntryFeeBands,
+  useFirstEntryBandBoxes,
+  poundsInputToPence,
+  penceToPoundsInput,
+} from './first-entry-fee-bands';
+import { bandBlankHelp } from '@/lib/fee-wording';
 import { RegionalFeesEditor, type RegionalFeePayload } from './regional-fees-editor';
 import { SectionHeading, InlineHelp } from './section-help';
 import { JudgesSection } from './judge-section';
@@ -707,6 +714,10 @@ function StepDetails({
       ? penceToPoundsString(show.subsequentEntryFee)
       : '',
   );
+  // First-entry fee bands (group / general shows) — hidden on single-breed.
+  const [firstEntryFeeCc, setFirstEntryFeeCc] = useState(penceToPoundsInput(show.firstEntryFeeCc));
+  const [firstEntryFeeVariety, setFirstEntryFeeVariety] = useState(penceToPoundsInput(show.firstEntryFeeVariety));
+  const bandBoxes = useFirstEntryBandBoxes(showId, show);
   const [nfcEntryFee, setNfcEntryFee] = useState(
     show.nfcEntryFee != null ? penceToPoundsString(show.nfcEntryFee) : '',
   );
@@ -799,6 +810,8 @@ function StepDetails({
       // Regional (SV/WUSV) shows price via regionalFeeConfig (reported up by the
       // embedded RegionalFeesEditor); their RKC fee fields stay untouched.
       firstEntryFee: isWusv ? undefined : firstEntryFee ? poundsToPence(Number(firstEntryFee)) : null,
+      firstEntryFeeCc: isWusv ? undefined : poundsInputToPence(firstEntryFeeCc),
+      firstEntryFeeVariety: isWusv ? undefined : poundsInputToPence(firstEntryFeeVariety),
       subsequentEntryFee: isWusv
         ? undefined
         : subsequentEntryFee
@@ -955,10 +968,27 @@ function StepDetails({
           </div>
         </div>
 
+        <FirstEntryFeeBands
+          idPrefix="wiz-band"
+          boxes={bandBoxes}
+          cc={firstEntryFeeCc}
+          variety={firstEntryFeeVariety}
+          onCcChange={setFirstEntryFeeCc}
+          onVarietyChange={setFirstEntryFeeVariety}
+          ccHelp={bandBlankHelp('cc', { firstEntryFee: poundsInputToPence(firstEntryFee) })}
+          varietyHelp={bandBlankHelp('variety', { firstEntryFee: poundsInputToPence(firstEntryFee) })}
+        />
+
         <DiscountsSection
           showId={showId}
           multiDog={multiDog}
           onMultiDogChange={setMultiDog}
+          bandBoxes={bandBoxes}
+          bandShow={{
+            firstEntryFee: poundsInputToPence(firstEntryFee),
+            firstEntryFeeCc: poundsInputToPence(firstEntryFeeCc),
+            firstEntryFeeVariety: poundsInputToPence(firstEntryFeeVariety),
+          }}
         />
           </>
         )}

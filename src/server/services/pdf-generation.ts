@@ -8,6 +8,8 @@
 import path from 'node:path';
 import sharp from 'sharp';
 import { db } from '@/server/db';
+import { breedGroupRank } from '@/lib/class-order';
+import { loadBreedGroupOrder } from './class-order';
 import { and, eq, isNull, asc, sql } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
 import { formatLondonLongDateNoComma } from '@/lib/date-utils';
@@ -167,7 +169,7 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
 
   if (!show) throw new Error(`Show ${showId} not found`);
 
-  const [showClasses, judgeAssignments, showSponsors, discountGroups, advertRows, sundryItemRows, showBreedRows] = await Promise.all([
+  const [showClasses, judgeAssignments, showSponsors, discountGroups, advertRows, sundryItemRows, showBreedRows, groupOrder] = await Promise.all([
     db.query.showClasses.findMany({
       where: eq(schema.showClasses.showId, showId),
       with: {
@@ -201,6 +203,7 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
       where: eq(schema.showBreeds.showId, showId),
       columns: { breedId: true, ccOffered: true },
     }),
+    loadBreedGroupOrder(db),
   ]);
 
   const adverts = advertRows.map((ad) => ({
@@ -338,9 +341,8 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
     classType: sc.classDefinition?.type ?? null,
     svCoatType: (sc as { svCoatType?: 'stock' | 'long_stock' | null }).svCoatType ?? null,
     breedGroupName: sc.breed?.group?.name ?? sc.classGroup ?? null,
-    breedGroupSortOrder: sc.breed?.group?.sortOrder ?? (sc.classGroup
-      ? ['Gundog', 'Hound', 'Pastoral', 'Terrier', 'Toy', 'Utility', 'Working'].indexOf(sc.classGroup) + 1
-      : null),
+    // RKC group order from breed_groups (lib/class-order.ts), never typed out.
+    breedGroupSortOrder: sc.breed?.group?.sortOrder ?? breedGroupRank(sc.classGroup, groupOrder),
     classGroup: sc.classGroup,
     entryFee: sc.entryFee ?? null,
     ccOffered: sc.breedId ? ccOfferedByBreed.get(sc.breedId) === true : false,
@@ -398,6 +400,8 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
     onCallVet: show.onCallVet,
     description: show.description,
     firstEntryFee: show.firstEntryFee,
+    firstEntryFeeCc: show.firstEntryFeeCc ?? null,
+    firstEntryFeeVariety: show.firstEntryFeeVariety ?? null,
     subsequentEntryFee: show.subsequentEntryFee,
     nfcEntryFee: show.nfcEntryFee,
     juniorHandlerFee: show.juniorHandlerFee ?? null,
@@ -408,6 +412,8 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
     discountGroups: discountGroups.map((g) => ({
       label: g.label,
       firstEntryFeePence: g.firstEntryFeePence,
+      firstEntryFeeCcPence: g.firstEntryFeeCcPence ?? null,
+      firstEntryFeeVarietyPence: g.firstEntryFeeVarietyPence ?? null,
       multiDogPackagePence: g.multiDogPackagePence,
     })),
     acceptsPostalEntries: show.acceptsPostalEntries ?? false,

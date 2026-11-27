@@ -1,0 +1,4689 @@
+{
+ "bagsd-champ-2026": {
+  "stored": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 2
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 4
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 5
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 6
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 7
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 8
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 10
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 9,
+    "classNumber": 11
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 10,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 13
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 14
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 15
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 16
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 17
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 18
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 19
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 18,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 19,
+    "classNumber": null
+   },
+   {
+    "cls": "Veteran | mixed | breed",
+    "sortOrder": 20,
+    "classNumber": 1
+   }
+  ],
+  "autoAssign": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 2
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 4
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 5
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 6
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 7
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 8
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 10
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 9,
+    "classNumber": 11
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 10,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 13
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 14
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 15
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 16
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 17
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 18
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 19
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 18,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 19,
+    "classNumber": null
+   },
+   {
+    "cls": "Veteran | mixed | breed",
+    "sortOrder": 20,
+    "classNumber": 1
+   }
+  ],
+  "resort": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "Veteran | mixed | breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 19,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 20,
+    "classNumber": null
+   }
+  ],
+  "reorderAsStored": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 18,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 19,
+    "classNumber": null
+   },
+   {
+    "cls": "Veteran | mixed | breed",
+    "sortOrder": 20,
+    "classNumber": 19
+   }
+  ],
+  "bulkAddSpecialBeginners": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 18,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 19,
+    "classNumber": null
+   },
+   {
+    "cls": "Veteran | mixed | breed",
+    "sortOrder": 20,
+    "classNumber": 19
+   },
+   {
+    "cls": "Special Beginners (test) | mixed | breed",
+    "sortOrder": 21,
+    "classNumber": 20
+   }
+  ]
+ },
+ "south-western-champ-2026": {
+  "stored": [
+   {
+    "cls": "Baby Puppy | dog | breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Special Long Coat Yearling | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Baby Puppy | bitch | breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Yearling | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 22,
+    "classNumber": 23
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 23,
+    "classNumber": 24
+   },
+   {
+    "cls": "Special Award Class - Junior | mixed | breed",
+    "sortOrder": 24,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Post Graduate | mixed | breed",
+    "sortOrder": 25,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Open | mixed | breed",
+    "sortOrder": 26,
+    "classNumber": null
+   }
+  ],
+  "autoAssign": [
+   {
+    "cls": "Baby Puppy | dog | breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Special Long Coat Yearling | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Baby Puppy | bitch | breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Yearling | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 22,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 23,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Junior | mixed | breed",
+    "sortOrder": 24,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Post Graduate | mixed | breed",
+    "sortOrder": 25,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Open | mixed | breed",
+    "sortOrder": 26,
+    "classNumber": null
+   }
+  ],
+  "resort": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Special Long Coat Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Baby Puppy | dog | breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Special Long Coat Yearling | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "Baby Puppy | bitch | breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "Special Award Class - Junior | mixed | breed",
+    "sortOrder": 22,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Post Graduate | mixed | breed",
+    "sortOrder": 23,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Open | mixed | breed",
+    "sortOrder": 24,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 25,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 26,
+    "classNumber": null
+   }
+  ],
+  "reorderAsStored": [
+   {
+    "cls": "Baby Puppy | dog | breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Special Long Coat Yearling | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Baby Puppy | bitch | breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Yearling | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 22,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 23,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Junior | mixed | breed",
+    "sortOrder": 24,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Post Graduate | mixed | breed",
+    "sortOrder": 25,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Open | mixed | breed",
+    "sortOrder": 26,
+    "classNumber": null
+   }
+  ],
+  "bulkAddSpecialBeginners": [
+   {
+    "cls": "Baby Puppy | dog | breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Special Long Coat Yearling | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Baby Puppy | bitch | breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Yearling | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 22,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 23,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Junior | mixed | breed",
+    "sortOrder": 24,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Post Graduate | mixed | breed",
+    "sortOrder": 25,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Open | mixed | breed",
+    "sortOrder": 26,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Beginners (test) | mixed | breed",
+    "sortOrder": 27,
+    "classNumber": 23
+   }
+  ]
+ },
+ "north-eastern-champ-2026": {
+  "stored": [
+   {
+    "cls": "Veteran | mixed | breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 1,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 2,
+    "classNumber": null
+   },
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 2
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 4
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 5
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 6
+   },
+   {
+    "cls": "Special Long Coat Yearling | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 7
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 8
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 11,
+    "classNumber": 10
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 12,
+    "classNumber": 11
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 12
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 13
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 14
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 15
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Yearling | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 17
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 18
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 19
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 20
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 22,
+    "classNumber": 21
+   }
+  ],
+  "autoAssign": [
+   {
+    "cls": "Veteran | mixed | breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 1,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 2,
+    "classNumber": null
+   },
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 2
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 4
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 5
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 6
+   },
+   {
+    "cls": "Special Long Coat Yearling | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 7
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 8
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 11,
+    "classNumber": 10
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 12,
+    "classNumber": 11
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 12
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 13
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 14
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 15
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Yearling | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 17
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 18
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 19
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 20
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 22,
+    "classNumber": 21
+   }
+  ],
+  "resort": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Special Long Coat Yearling | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Special Long Coat Yearling | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Veteran | mixed | breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 21,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 22,
+    "classNumber": null
+   }
+  ],
+  "reorderAsStored": [
+   {
+    "cls": "Veteran | mixed | breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 1,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 2,
+    "classNumber": null
+   },
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 2
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 4
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 5
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 6
+   },
+   {
+    "cls": "Special Long Coat Yearling | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 7
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 8
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 11,
+    "classNumber": 10
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 12,
+    "classNumber": 11
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 12
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 13
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 14
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 15
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Yearling | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 17
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 18
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 19
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 20
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 22,
+    "classNumber": 21
+   }
+  ],
+  "bulkAddSpecialBeginners": [
+   {
+    "cls": "Veteran | mixed | breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 1,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 2,
+    "classNumber": null
+   },
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 2
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 4
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 5
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 6
+   },
+   {
+    "cls": "Special Long Coat Yearling | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 7
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 8
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 11,
+    "classNumber": 10
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 12,
+    "classNumber": 11
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 12
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 13
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 14
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 15
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Yearling | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 17
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 18
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 19
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 20
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 22,
+    "classNumber": 21
+   },
+   {
+    "cls": "Special Beginners (test) | mixed | breed",
+    "sortOrder": 23,
+    "classNumber": 22
+   }
+  ]
+ },
+ "clyde-valley-open-2026": {
+  "stored": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Special Long Coat Puppy | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 6
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 7
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 8
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 9,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 10,
+    "classNumber": null
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 11,
+    "classNumber": 9
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 10
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 11
+   },
+   {
+    "cls": "Special Long Coat Puppy | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 13
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 14
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 15
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 17
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 18
+   }
+  ],
+  "autoAssign": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Special Long Coat Puppy | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 6
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 7
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 8
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 9,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 10,
+    "classNumber": null
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 11,
+    "classNumber": 9
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 10
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 11
+   },
+   {
+    "cls": "Special Long Coat Puppy | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 13
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 14
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 15
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 17
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 18
+   }
+  ],
+  "resort": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Special Long Coat Puppy | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Special Long Coat Puppy | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 18,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 19,
+    "classNumber": null
+   }
+  ],
+  "reorderAsStored": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Special Long Coat Puppy | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 8,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 9,
+    "classNumber": null
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 9
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 10
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 11
+   },
+   {
+    "cls": "Special Long Coat Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 13
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 14
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 15
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 17
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 18
+   }
+  ],
+  "bulkAddSpecialBeginners": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Special Long Coat Puppy | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 6
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 7
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 8
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 9,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 10,
+    "classNumber": null
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 11,
+    "classNumber": 9
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 10
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 11
+   },
+   {
+    "cls": "Special Long Coat Puppy | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 13
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 14
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 15
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 17
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 18
+   },
+   {
+    "cls": "Special Beginners (test) | mixed | breed",
+    "sortOrder": 22,
+    "classNumber": 19
+   }
+  ]
+ },
+ "gsd-scotland-champ-2026": {
+  "stored": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 6
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 7
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 8
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 9
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 10
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 11
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 13
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 14
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 15
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 16
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 17
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 18
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 19
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 20
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 22,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 23,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (17-24) | mixed | no-breed",
+    "sortOrder": 24,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Puppy | mixed | breed",
+    "sortOrder": 25,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Special Yearling | mixed | breed",
+    "sortOrder": 26,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Open | mixed | breed",
+    "sortOrder": 27,
+    "classNumber": null
+   }
+  ],
+  "autoAssign": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 6
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 7
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 8
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 9
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 10
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 11
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 13
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 14
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 15
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 16
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 17
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 18
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 19
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 20
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 22,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 23,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (17-24) | mixed | no-breed",
+    "sortOrder": 24,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Puppy | mixed | breed",
+    "sortOrder": 25,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Special Yearling | mixed | breed",
+    "sortOrder": 26,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Open | mixed | breed",
+    "sortOrder": 27,
+    "classNumber": null
+   }
+  ],
+  "resort": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Special Award Class - Puppy | mixed | breed",
+    "sortOrder": 20,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Special Yearling | mixed | breed",
+    "sortOrder": 21,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Open | mixed | breed",
+    "sortOrder": 22,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (17-24) | mixed | no-breed",
+    "sortOrder": 23,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 24,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 25,
+    "classNumber": null
+   }
+  ],
+  "reorderAsStored": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 20,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 21,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (17-24) | mixed | no-breed",
+    "sortOrder": 22,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Puppy | mixed | breed",
+    "sortOrder": 23,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Special Yearling | mixed | breed",
+    "sortOrder": 24,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Open | mixed | breed",
+    "sortOrder": 25,
+    "classNumber": null
+   }
+  ],
+  "bulkAddSpecialBeginners": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Special Long Coat Junior | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 6
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 7
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": 8
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 9,
+    "classNumber": 9
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 10
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 11
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 12
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 13
+   },
+   {
+    "cls": "Special Long Coat Junior | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 14
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 15
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 16
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 17
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": 18
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 19
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 21,
+    "classNumber": 20
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 22,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 23,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (17-24) | mixed | no-breed",
+    "sortOrder": 24,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Puppy | mixed | breed",
+    "sortOrder": 25,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Special Yearling | mixed | breed",
+    "sortOrder": 26,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Award Class - Open | mixed | breed",
+    "sortOrder": 27,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Beginners (test) | mixed | breed",
+    "sortOrder": 28,
+    "classNumber": 21
+   }
+  ]
+ },
+ "winter-spectacular-2026": {
+  "stored": [
+   {
+    "cls": "Baby Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Baby Puppy | bitch | stock | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Baby Puppy | dog | long_stock | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Baby Puppy | dog | stock | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | stock | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "SV Minor Puppy | dog | long_stock | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "SV Minor Puppy | dog | stock | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "SV Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "SV Puppy | bitch | stock | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "SV Puppy | dog | long_stock | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "SV Puppy | dog | stock | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "SV Junior | bitch | long_stock | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "SV Junior | bitch | stock | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "SV Junior | dog | long_stock | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "SV Junior | dog | stock | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "SV Yearling | bitch | long_stock | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "SV Yearling | bitch | stock | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "SV Yearling | dog | long_stock | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "SV Yearling | dog | stock | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Adult | bitch | long_stock | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "Adult | bitch | stock | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "Adult | dog | long_stock | no-breed",
+    "sortOrder": 22,
+    "classNumber": 23
+   },
+   {
+    "cls": "Adult | dog | stock | no-breed",
+    "sortOrder": 23,
+    "classNumber": 24
+   },
+   {
+    "cls": "Working | bitch | long_stock | no-breed",
+    "sortOrder": 24,
+    "classNumber": 25
+   },
+   {
+    "cls": "Working | bitch | stock | no-breed",
+    "sortOrder": 25,
+    "classNumber": 26
+   },
+   {
+    "cls": "Working | dog | long_stock | no-breed",
+    "sortOrder": 26,
+    "classNumber": 27
+   },
+   {
+    "cls": "Working | dog | stock | no-breed",
+    "sortOrder": 27,
+    "classNumber": 28
+   },
+   {
+    "cls": "Junior Handler (6-11) | mixed | breed",
+    "sortOrder": 28,
+    "classNumber": null
+   }
+  ],
+  "autoAssign": [
+   {
+    "cls": "Baby Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 0,
+    "classNumber": 15
+   },
+   {
+    "cls": "Baby Puppy | bitch | stock | no-breed",
+    "sortOrder": 1,
+    "classNumber": 16
+   },
+   {
+    "cls": "Baby Puppy | dog | long_stock | no-breed",
+    "sortOrder": 2,
+    "classNumber": 1
+   },
+   {
+    "cls": "Baby Puppy | dog | stock | no-breed",
+    "sortOrder": 3,
+    "classNumber": 2
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 4,
+    "classNumber": 17
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | stock | no-breed",
+    "sortOrder": 5,
+    "classNumber": 18
+   },
+   {
+    "cls": "SV Minor Puppy | dog | long_stock | no-breed",
+    "sortOrder": 6,
+    "classNumber": 3
+   },
+   {
+    "cls": "SV Minor Puppy | dog | stock | no-breed",
+    "sortOrder": 7,
+    "classNumber": 4
+   },
+   {
+    "cls": "SV Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 8,
+    "classNumber": 19
+   },
+   {
+    "cls": "SV Puppy | bitch | stock | no-breed",
+    "sortOrder": 9,
+    "classNumber": 20
+   },
+   {
+    "cls": "SV Puppy | dog | long_stock | no-breed",
+    "sortOrder": 10,
+    "classNumber": 5
+   },
+   {
+    "cls": "SV Puppy | dog | stock | no-breed",
+    "sortOrder": 11,
+    "classNumber": 6
+   },
+   {
+    "cls": "SV Junior | bitch | long_stock | no-breed",
+    "sortOrder": 12,
+    "classNumber": 21
+   },
+   {
+    "cls": "SV Junior | bitch | stock | no-breed",
+    "sortOrder": 13,
+    "classNumber": 22
+   },
+   {
+    "cls": "SV Junior | dog | long_stock | no-breed",
+    "sortOrder": 14,
+    "classNumber": 7
+   },
+   {
+    "cls": "SV Junior | dog | stock | no-breed",
+    "sortOrder": 15,
+    "classNumber": 8
+   },
+   {
+    "cls": "SV Yearling | bitch | long_stock | no-breed",
+    "sortOrder": 16,
+    "classNumber": 23
+   },
+   {
+    "cls": "SV Yearling | bitch | stock | no-breed",
+    "sortOrder": 17,
+    "classNumber": 24
+   },
+   {
+    "cls": "SV Yearling | dog | long_stock | no-breed",
+    "sortOrder": 18,
+    "classNumber": 9
+   },
+   {
+    "cls": "SV Yearling | dog | stock | no-breed",
+    "sortOrder": 19,
+    "classNumber": 10
+   },
+   {
+    "cls": "Adult | bitch | long_stock | no-breed",
+    "sortOrder": 20,
+    "classNumber": 25
+   },
+   {
+    "cls": "Adult | bitch | stock | no-breed",
+    "sortOrder": 21,
+    "classNumber": 26
+   },
+   {
+    "cls": "Adult | dog | long_stock | no-breed",
+    "sortOrder": 22,
+    "classNumber": 11
+   },
+   {
+    "cls": "Adult | dog | stock | no-breed",
+    "sortOrder": 23,
+    "classNumber": 12
+   },
+   {
+    "cls": "Working | bitch | long_stock | no-breed",
+    "sortOrder": 24,
+    "classNumber": 27
+   },
+   {
+    "cls": "Working | bitch | stock | no-breed",
+    "sortOrder": 25,
+    "classNumber": 28
+   },
+   {
+    "cls": "Working | dog | long_stock | no-breed",
+    "sortOrder": 26,
+    "classNumber": 13
+   },
+   {
+    "cls": "Working | dog | stock | no-breed",
+    "sortOrder": 27,
+    "classNumber": 14
+   },
+   {
+    "cls": "Junior Handler (6-11) | mixed | breed",
+    "sortOrder": 28,
+    "classNumber": null
+   }
+  ],
+  "resort": [
+   {
+    "cls": "Baby Puppy | dog | long_stock | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Baby Puppy | dog | stock | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "SV Minor Puppy | dog | long_stock | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "SV Minor Puppy | dog | stock | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "SV Puppy | dog | long_stock | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "SV Puppy | dog | stock | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "SV Junior | dog | long_stock | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "SV Junior | dog | stock | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "SV Yearling | dog | long_stock | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "SV Yearling | dog | stock | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Adult | dog | long_stock | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Adult | dog | stock | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Working | dog | long_stock | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Working | dog | stock | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Baby Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Baby Puppy | bitch | stock | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | stock | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "SV Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "SV Puppy | bitch | stock | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "SV Junior | bitch | long_stock | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "SV Junior | bitch | stock | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "SV Yearling | bitch | long_stock | no-breed",
+    "sortOrder": 22,
+    "classNumber": 23
+   },
+   {
+    "cls": "SV Yearling | bitch | stock | no-breed",
+    "sortOrder": 23,
+    "classNumber": 24
+   },
+   {
+    "cls": "Adult | bitch | long_stock | no-breed",
+    "sortOrder": 24,
+    "classNumber": 25
+   },
+   {
+    "cls": "Adult | bitch | stock | no-breed",
+    "sortOrder": 25,
+    "classNumber": 26
+   },
+   {
+    "cls": "Working | bitch | long_stock | no-breed",
+    "sortOrder": 26,
+    "classNumber": 27
+   },
+   {
+    "cls": "Working | bitch | stock | no-breed",
+    "sortOrder": 27,
+    "classNumber": 28
+   },
+   {
+    "cls": "Junior Handler (6-11) | mixed | no-breed",
+    "sortOrder": 28,
+    "classNumber": null
+   }
+  ],
+  "reorderAsStored": [
+   {
+    "cls": "Baby Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Baby Puppy | bitch | stock | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Baby Puppy | dog | long_stock | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Baby Puppy | dog | stock | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | stock | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "SV Minor Puppy | dog | long_stock | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "SV Minor Puppy | dog | stock | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "SV Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "SV Puppy | bitch | stock | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "SV Puppy | dog | long_stock | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "SV Puppy | dog | stock | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "SV Junior | bitch | long_stock | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "SV Junior | bitch | stock | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "SV Junior | dog | long_stock | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "SV Junior | dog | stock | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "SV Yearling | bitch | long_stock | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "SV Yearling | bitch | stock | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "SV Yearling | dog | long_stock | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "SV Yearling | dog | stock | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Adult | bitch | long_stock | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "Adult | bitch | stock | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "Adult | dog | long_stock | no-breed",
+    "sortOrder": 22,
+    "classNumber": 23
+   },
+   {
+    "cls": "Adult | dog | stock | no-breed",
+    "sortOrder": 23,
+    "classNumber": 24
+   },
+   {
+    "cls": "Working | bitch | long_stock | no-breed",
+    "sortOrder": 24,
+    "classNumber": 25
+   },
+   {
+    "cls": "Working | bitch | stock | no-breed",
+    "sortOrder": 25,
+    "classNumber": 26
+   },
+   {
+    "cls": "Working | dog | long_stock | no-breed",
+    "sortOrder": 26,
+    "classNumber": 27
+   },
+   {
+    "cls": "Working | dog | stock | no-breed",
+    "sortOrder": 27,
+    "classNumber": 28
+   },
+   {
+    "cls": "Junior Handler (6-11) | mixed | breed",
+    "sortOrder": 28,
+    "classNumber": null
+   }
+  ],
+  "bulkAddSpecialBeginners": [
+   {
+    "cls": "Baby Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Baby Puppy | bitch | stock | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Baby Puppy | dog | long_stock | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Baby Puppy | dog | stock | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | stock | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "SV Minor Puppy | dog | long_stock | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "SV Minor Puppy | dog | stock | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "SV Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "SV Puppy | bitch | stock | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "SV Puppy | dog | long_stock | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "SV Puppy | dog | stock | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "SV Junior | bitch | long_stock | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "SV Junior | bitch | stock | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "SV Junior | dog | long_stock | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "SV Junior | dog | stock | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "SV Yearling | bitch | long_stock | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "SV Yearling | bitch | stock | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "SV Yearling | dog | long_stock | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "SV Yearling | dog | stock | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Adult | bitch | long_stock | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "Adult | bitch | stock | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "Adult | dog | long_stock | no-breed",
+    "sortOrder": 22,
+    "classNumber": 23
+   },
+   {
+    "cls": "Adult | dog | stock | no-breed",
+    "sortOrder": 23,
+    "classNumber": 24
+   },
+   {
+    "cls": "Working | bitch | long_stock | no-breed",
+    "sortOrder": 24,
+    "classNumber": 25
+   },
+   {
+    "cls": "Working | bitch | stock | no-breed",
+    "sortOrder": 25,
+    "classNumber": 26
+   },
+   {
+    "cls": "Working | dog | long_stock | no-breed",
+    "sortOrder": 26,
+    "classNumber": 27
+   },
+   {
+    "cls": "Working | dog | stock | no-breed",
+    "sortOrder": 27,
+    "classNumber": 28
+   },
+   {
+    "cls": "Junior Handler (6-11) | mixed | breed",
+    "sortOrder": 28,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Beginners (test) | mixed | breed",
+    "sortOrder": 29,
+    "classNumber": 29
+   }
+  ]
+ },
+ "ne-regional-2026": {
+  "stored": [
+   {
+    "cls": "Baby Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Baby Puppy | bitch | stock | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Baby Puppy | dog | long_stock | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Baby Puppy | dog | stock | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | stock | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "SV Minor Puppy | dog | long_stock | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "SV Minor Puppy | dog | stock | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "SV Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "SV Puppy | bitch | stock | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "SV Puppy | dog | long_stock | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "SV Puppy | dog | stock | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "SV Junior | bitch | long_stock | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "SV Junior | bitch | stock | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "SV Junior | dog | long_stock | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "SV Junior | dog | stock | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "SV Yearling | bitch | long_stock | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "SV Yearling | bitch | stock | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "SV Yearling | dog | long_stock | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "SV Yearling | dog | stock | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Adult | bitch | long_stock | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "Adult | bitch | stock | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "Adult | dog | long_stock | no-breed",
+    "sortOrder": 22,
+    "classNumber": 23
+   },
+   {
+    "cls": "Adult | dog | stock | no-breed",
+    "sortOrder": 23,
+    "classNumber": 24
+   },
+   {
+    "cls": "Working | bitch | long_stock | no-breed",
+    "sortOrder": 24,
+    "classNumber": 25
+   },
+   {
+    "cls": "Working | bitch | stock | no-breed",
+    "sortOrder": 25,
+    "classNumber": 26
+   },
+   {
+    "cls": "Working | dog | long_stock | no-breed",
+    "sortOrder": 26,
+    "classNumber": 27
+   },
+   {
+    "cls": "Working | dog | stock | no-breed",
+    "sortOrder": 27,
+    "classNumber": 28
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 28,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 29,
+    "classNumber": null
+   }
+  ],
+  "autoAssign": [
+   {
+    "cls": "Baby Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 0,
+    "classNumber": 15
+   },
+   {
+    "cls": "Baby Puppy | bitch | stock | no-breed",
+    "sortOrder": 1,
+    "classNumber": 16
+   },
+   {
+    "cls": "Baby Puppy | dog | long_stock | no-breed",
+    "sortOrder": 2,
+    "classNumber": 1
+   },
+   {
+    "cls": "Baby Puppy | dog | stock | no-breed",
+    "sortOrder": 3,
+    "classNumber": 2
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 4,
+    "classNumber": 17
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | stock | no-breed",
+    "sortOrder": 5,
+    "classNumber": 18
+   },
+   {
+    "cls": "SV Minor Puppy | dog | long_stock | no-breed",
+    "sortOrder": 6,
+    "classNumber": 3
+   },
+   {
+    "cls": "SV Minor Puppy | dog | stock | no-breed",
+    "sortOrder": 7,
+    "classNumber": 4
+   },
+   {
+    "cls": "SV Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 8,
+    "classNumber": 19
+   },
+   {
+    "cls": "SV Puppy | bitch | stock | no-breed",
+    "sortOrder": 9,
+    "classNumber": 20
+   },
+   {
+    "cls": "SV Puppy | dog | long_stock | no-breed",
+    "sortOrder": 10,
+    "classNumber": 5
+   },
+   {
+    "cls": "SV Puppy | dog | stock | no-breed",
+    "sortOrder": 11,
+    "classNumber": 6
+   },
+   {
+    "cls": "SV Junior | bitch | long_stock | no-breed",
+    "sortOrder": 12,
+    "classNumber": 21
+   },
+   {
+    "cls": "SV Junior | bitch | stock | no-breed",
+    "sortOrder": 13,
+    "classNumber": 22
+   },
+   {
+    "cls": "SV Junior | dog | long_stock | no-breed",
+    "sortOrder": 14,
+    "classNumber": 7
+   },
+   {
+    "cls": "SV Junior | dog | stock | no-breed",
+    "sortOrder": 15,
+    "classNumber": 8
+   },
+   {
+    "cls": "SV Yearling | bitch | long_stock | no-breed",
+    "sortOrder": 16,
+    "classNumber": 23
+   },
+   {
+    "cls": "SV Yearling | bitch | stock | no-breed",
+    "sortOrder": 17,
+    "classNumber": 24
+   },
+   {
+    "cls": "SV Yearling | dog | long_stock | no-breed",
+    "sortOrder": 18,
+    "classNumber": 9
+   },
+   {
+    "cls": "SV Yearling | dog | stock | no-breed",
+    "sortOrder": 19,
+    "classNumber": 10
+   },
+   {
+    "cls": "Adult | bitch | long_stock | no-breed",
+    "sortOrder": 20,
+    "classNumber": 25
+   },
+   {
+    "cls": "Adult | bitch | stock | no-breed",
+    "sortOrder": 21,
+    "classNumber": 26
+   },
+   {
+    "cls": "Adult | dog | long_stock | no-breed",
+    "sortOrder": 22,
+    "classNumber": 11
+   },
+   {
+    "cls": "Adult | dog | stock | no-breed",
+    "sortOrder": 23,
+    "classNumber": 12
+   },
+   {
+    "cls": "Working | bitch | long_stock | no-breed",
+    "sortOrder": 24,
+    "classNumber": 27
+   },
+   {
+    "cls": "Working | bitch | stock | no-breed",
+    "sortOrder": 25,
+    "classNumber": 28
+   },
+   {
+    "cls": "Working | dog | long_stock | no-breed",
+    "sortOrder": 26,
+    "classNumber": 13
+   },
+   {
+    "cls": "Working | dog | stock | no-breed",
+    "sortOrder": 27,
+    "classNumber": 14
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 28,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 29,
+    "classNumber": null
+   }
+  ],
+  "resort": [
+   {
+    "cls": "Baby Puppy | dog | stock | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Baby Puppy | dog | long_stock | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "SV Minor Puppy | dog | stock | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "SV Minor Puppy | dog | long_stock | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "SV Puppy | dog | stock | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "SV Puppy | dog | long_stock | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "SV Junior | dog | stock | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "SV Junior | dog | long_stock | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "SV Yearling | dog | stock | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "SV Yearling | dog | long_stock | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "Adult | dog | stock | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "Adult | dog | long_stock | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "Working | dog | stock | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "Working | dog | long_stock | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "Baby Puppy | bitch | stock | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "Baby Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | stock | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "SV Puppy | bitch | stock | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "SV Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "SV Junior | bitch | stock | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "SV Junior | bitch | long_stock | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "SV Yearling | bitch | stock | no-breed",
+    "sortOrder": 22,
+    "classNumber": 23
+   },
+   {
+    "cls": "SV Yearling | bitch | long_stock | no-breed",
+    "sortOrder": 23,
+    "classNumber": 24
+   },
+   {
+    "cls": "Adult | bitch | stock | no-breed",
+    "sortOrder": 24,
+    "classNumber": 25
+   },
+   {
+    "cls": "Adult | bitch | long_stock | no-breed",
+    "sortOrder": 25,
+    "classNumber": 26
+   },
+   {
+    "cls": "Working | bitch | stock | no-breed",
+    "sortOrder": 26,
+    "classNumber": 27
+   },
+   {
+    "cls": "Working | bitch | long_stock | no-breed",
+    "sortOrder": 27,
+    "classNumber": 28
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 28,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 29,
+    "classNumber": null
+   }
+  ],
+  "reorderAsStored": [
+   {
+    "cls": "Baby Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Baby Puppy | bitch | stock | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Baby Puppy | dog | long_stock | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Baby Puppy | dog | stock | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | stock | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "SV Minor Puppy | dog | long_stock | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "SV Minor Puppy | dog | stock | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "SV Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "SV Puppy | bitch | stock | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "SV Puppy | dog | long_stock | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "SV Puppy | dog | stock | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "SV Junior | bitch | long_stock | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "SV Junior | bitch | stock | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "SV Junior | dog | long_stock | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "SV Junior | dog | stock | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "SV Yearling | bitch | long_stock | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "SV Yearling | bitch | stock | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "SV Yearling | dog | long_stock | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "SV Yearling | dog | stock | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Adult | bitch | long_stock | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "Adult | bitch | stock | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "Adult | dog | long_stock | no-breed",
+    "sortOrder": 22,
+    "classNumber": 23
+   },
+   {
+    "cls": "Adult | dog | stock | no-breed",
+    "sortOrder": 23,
+    "classNumber": 24
+   },
+   {
+    "cls": "Working | bitch | long_stock | no-breed",
+    "sortOrder": 24,
+    "classNumber": 25
+   },
+   {
+    "cls": "Working | bitch | stock | no-breed",
+    "sortOrder": 25,
+    "classNumber": 26
+   },
+   {
+    "cls": "Working | dog | long_stock | no-breed",
+    "sortOrder": 26,
+    "classNumber": 27
+   },
+   {
+    "cls": "Working | dog | stock | no-breed",
+    "sortOrder": 27,
+    "classNumber": 28
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 28,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 29,
+    "classNumber": null
+   }
+  ],
+  "bulkAddSpecialBeginners": [
+   {
+    "cls": "Baby Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Baby Puppy | bitch | stock | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Baby Puppy | dog | long_stock | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Baby Puppy | dog | stock | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "SV Minor Puppy | bitch | stock | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "SV Minor Puppy | dog | long_stock | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "SV Minor Puppy | dog | stock | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "SV Puppy | bitch | long_stock | no-breed",
+    "sortOrder": 8,
+    "classNumber": 9
+   },
+   {
+    "cls": "SV Puppy | bitch | stock | no-breed",
+    "sortOrder": 9,
+    "classNumber": 10
+   },
+   {
+    "cls": "SV Puppy | dog | long_stock | no-breed",
+    "sortOrder": 10,
+    "classNumber": 11
+   },
+   {
+    "cls": "SV Puppy | dog | stock | no-breed",
+    "sortOrder": 11,
+    "classNumber": 12
+   },
+   {
+    "cls": "SV Junior | bitch | long_stock | no-breed",
+    "sortOrder": 12,
+    "classNumber": 13
+   },
+   {
+    "cls": "SV Junior | bitch | stock | no-breed",
+    "sortOrder": 13,
+    "classNumber": 14
+   },
+   {
+    "cls": "SV Junior | dog | long_stock | no-breed",
+    "sortOrder": 14,
+    "classNumber": 15
+   },
+   {
+    "cls": "SV Junior | dog | stock | no-breed",
+    "sortOrder": 15,
+    "classNumber": 16
+   },
+   {
+    "cls": "SV Yearling | bitch | long_stock | no-breed",
+    "sortOrder": 16,
+    "classNumber": 17
+   },
+   {
+    "cls": "SV Yearling | bitch | stock | no-breed",
+    "sortOrder": 17,
+    "classNumber": 18
+   },
+   {
+    "cls": "SV Yearling | dog | long_stock | no-breed",
+    "sortOrder": 18,
+    "classNumber": 19
+   },
+   {
+    "cls": "SV Yearling | dog | stock | no-breed",
+    "sortOrder": 19,
+    "classNumber": 20
+   },
+   {
+    "cls": "Adult | bitch | long_stock | no-breed",
+    "sortOrder": 20,
+    "classNumber": 21
+   },
+   {
+    "cls": "Adult | bitch | stock | no-breed",
+    "sortOrder": 21,
+    "classNumber": 22
+   },
+   {
+    "cls": "Adult | dog | long_stock | no-breed",
+    "sortOrder": 22,
+    "classNumber": 23
+   },
+   {
+    "cls": "Adult | dog | stock | no-breed",
+    "sortOrder": 23,
+    "classNumber": 24
+   },
+   {
+    "cls": "Working | bitch | long_stock | no-breed",
+    "sortOrder": 24,
+    "classNumber": 25
+   },
+   {
+    "cls": "Working | bitch | stock | no-breed",
+    "sortOrder": 25,
+    "classNumber": 26
+   },
+   {
+    "cls": "Working | dog | long_stock | no-breed",
+    "sortOrder": 26,
+    "classNumber": 27
+   },
+   {
+    "cls": "Working | dog | stock | no-breed",
+    "sortOrder": 27,
+    "classNumber": 28
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 28,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (12-16) | mixed | no-breed",
+    "sortOrder": 29,
+    "classNumber": null
+   },
+   {
+    "cls": "Special Beginners (test) | mixed | breed",
+    "sortOrder": 30,
+    "classNumber": 29
+   }
+  ]
+ },
+ "create-separate_sex": {
+  "create": [
+   {
+    "cls": "Minor Puppy | dog | no-breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | dog | no-breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | dog | no-breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Yearling | dog | no-breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Post Graduate | dog | no-breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Limit | dog | no-breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Open | dog | no-breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Special Long Coat Open | dog | no-breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Special Award Class - Puppy | dog | no-breed",
+    "sortOrder": 8,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 9,
+    "classNumber": null
+   },
+   {
+    "cls": "Veteran | dog | no-breed",
+    "sortOrder": 10,
+    "classNumber": 9
+   },
+   {
+    "cls": "Minor Puppy | bitch | no-breed",
+    "sortOrder": 11,
+    "classNumber": 10
+   },
+   {
+    "cls": "Puppy | bitch | no-breed",
+    "sortOrder": 12,
+    "classNumber": 11
+   },
+   {
+    "cls": "Junior | bitch | no-breed",
+    "sortOrder": 13,
+    "classNumber": 12
+   },
+   {
+    "cls": "Yearling | bitch | no-breed",
+    "sortOrder": 14,
+    "classNumber": 13
+   },
+   {
+    "cls": "Post Graduate | bitch | no-breed",
+    "sortOrder": 15,
+    "classNumber": 14
+   },
+   {
+    "cls": "Limit | bitch | no-breed",
+    "sortOrder": 16,
+    "classNumber": 15
+   },
+   {
+    "cls": "Open | bitch | no-breed",
+    "sortOrder": 17,
+    "classNumber": 16
+   },
+   {
+    "cls": "Special Long Coat Open | bitch | no-breed",
+    "sortOrder": 18,
+    "classNumber": 17
+   },
+   {
+    "cls": "Special Award Class - Puppy | bitch | no-breed",
+    "sortOrder": 19,
+    "classNumber": null
+   },
+   {
+    "cls": "Veteran | bitch | no-breed",
+    "sortOrder": 20,
+    "classNumber": 18
+   }
+  ]
+ },
+ "create-combined_sex": {
+  "create": [
+   {
+    "cls": "Minor Puppy | mixed | breed",
+    "sortOrder": 0,
+    "classNumber": 1
+   },
+   {
+    "cls": "Puppy | mixed | breed",
+    "sortOrder": 1,
+    "classNumber": 2
+   },
+   {
+    "cls": "Junior | mixed | breed",
+    "sortOrder": 2,
+    "classNumber": 3
+   },
+   {
+    "cls": "Yearling | mixed | breed",
+    "sortOrder": 3,
+    "classNumber": 4
+   },
+   {
+    "cls": "Post Graduate | mixed | breed",
+    "sortOrder": 4,
+    "classNumber": 5
+   },
+   {
+    "cls": "Limit | mixed | breed",
+    "sortOrder": 5,
+    "classNumber": 6
+   },
+   {
+    "cls": "Open | mixed | breed",
+    "sortOrder": 6,
+    "classNumber": 7
+   },
+   {
+    "cls": "Special Long Coat Open | mixed | breed",
+    "sortOrder": 7,
+    "classNumber": 8
+   },
+   {
+    "cls": "Special Award Class - Puppy | mixed | breed",
+    "sortOrder": 8,
+    "classNumber": null
+   },
+   {
+    "cls": "JHA Handling (6-11) | mixed | no-breed",
+    "sortOrder": 9,
+    "classNumber": null
+   },
+   {
+    "cls": "Veteran | mixed | breed",
+    "sortOrder": 10,
+    "classNumber": 9
+   }
+  ]
+ }
+}

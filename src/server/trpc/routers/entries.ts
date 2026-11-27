@@ -964,6 +964,8 @@ export const entriesRouter = createTRPCRouter({
         where: eq(shows.id, input.showId),
         columns: {
           firstEntryFee: true,
+          firstEntryFeeCc: true,
+          firstEntryFeeVariety: true,
           subsequentEntryFee: true,
           nfcEntryFee: true,
           juniorHandlerFee: true,

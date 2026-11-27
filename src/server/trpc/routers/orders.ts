@@ -45,6 +45,7 @@ import { takeGuestCheckoutAttempt } from '@/server/services/rate-limit';
 import {
   computeOrderFees,
   buildFeeContext,
+  classPricingInputs,
   amountChargedPence,
   type DogEntryInput,
 } from '@/lib/fee-calc';
@@ -60,7 +61,7 @@ import { entryAgeError } from '@/lib/date-utils';
 import { PARKING_KINDS } from '@/lib/sundry-kind';
 import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
 import { formatAtcNumber } from '@/lib/registration-flags';
-import { specialAwardClassFee } from '@/lib/class-labels';
+import { feeBandShow } from '@/server/services/show-cc-breeds';
 import { dogAccessCondition } from '@/server/dog-access';
 
 const cartEntrySchema = z.object({
@@ -574,7 +575,7 @@ async function placeOrder(
   const allClassIds = input.entries.flatMap((e) => e.classIds);
   const classMap = new Map<
     string,
-    { id: string; entryFee: number; classDefinition?: { name: string; type: string } | null }
+    { id: string; entryFee: number; breedId: string | null; classDefinition?: { name: string; type: string } | null }
   >();
 
   if (allClassIds.length > 0) {
@@ -665,6 +666,8 @@ async function placeOrder(
     // Standard RKC path — first/subsequent class fees + optional discount
     // group + multi-dog package. Legacy per-class fallback for shows that
     // pre-date show-level fees.
+    // Which breeds have CCs here — ONE owner, feeBandShow.
+    const bandShow = await feeBandShow(db, show);
     const dogEntries: DogEntryInput[] = input.entries.map((e, i) => ({
       key: String(i),
       kind:
@@ -674,13 +677,11 @@ async function placeOrder(
             ? 'nfc'
             : 'standard',
       classCount: e.classIds.length,
-      // Special Award Classes charge their own fee, not the tier (Mandy
-      // 2026-07-19). ONE owner: specialAwardClassFee. Aligned to classIds
-      // order so perClassFees[idx] matches.
-      specialClassFees: e.classIds.map((cid) => {
-        const c = classMap.get(cid);
-        return c ? specialAwardClassFee(c) : null;
-      }),
+      // Special Award Classes charge their own fee; every other class its
+      // first-entry band (CC breed / other breed / stakes-or-AV). ONE owner:
+      // classPricingInputs. Aligned to classIds order so perClassFees[idx]
+      // matches.
+      classPricing: classPricingInputs(e.classIds.map((cid) => classMap.get(cid)), bandShow),
     }));
     const usePerClassFallback = show.firstEntryFee == null;
     // Dogs this exhibitor already has at this show count toward the

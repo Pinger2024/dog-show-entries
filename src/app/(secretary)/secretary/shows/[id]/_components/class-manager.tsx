@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { CLASS_TEMPLATES, getRelevantTemplates } from '@/lib/class-templates';
 import { svCoatDisplayName } from '@/lib/class-labels';
 import { buildClassManagerGroups } from '../_lib/class-manager-groups';
+import { classOrderContext, numberShowClasses, orderAfterDrag } from '@/lib/class-order';
 import { missingChampionshipClasses } from '@/lib/championship-class-requirements';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -74,7 +75,8 @@ interface ClassManagerProps {
     sortOrder: number;
     classNumber?: number | null;
     classGroup?: string | null;
-    classDefinition?: { name: string; type: string } | null;
+    breedId?: string | null;
+    classDefinition?: { name: string; type: string; sortOrder?: number | null } | null;
     breed?: { name: string; group?: { name: string; sortOrder: number } | null } | null;
   }[];
 }
@@ -87,6 +89,12 @@ export function ClassManager({ showId, showType, showScope, showRuleset, classes
   const [optimisticOrder, setOptimisticOrder] = useState<Record<string, number> | null>(null);
   const [pendingAction, setPendingAction] = useState<{ message: string; action: () => void } | null>(null);
   const utils = trpc.useUtils();
+  const { data: breedGroupRows } = trpc.breeds.groups.useQuery();
+  // THE class order (lib/class-order.ts) — the same order Auto-number uses.
+  const orderCtx = useMemo(
+    () => classOrderContext({ showScope, showRuleset }, breedGroupRows ?? []),
+    [showScope, showRuleset, breedGroupRows],
+  );
   const managesCcAllocations = showType === 'championship' && showScope !== 'single_breed' && showRuleset !== 'wusv';
   const { data: ccBreedSettings = [] } = trpc.secretary.getShowBreedCcSettings.useQuery(
     { showId },
@@ -177,18 +185,25 @@ export function ClassManager({ showId, showType, showScope, showRuleset, classes
   }
 
   // Hooks must come before early returns (Rules of Hooks)
+  // Optimistic: the order and numbers the server will save after a drag —
+  // the same owner (orderAfterDrag + numberShowClasses), so Junior Handling
+  // and Special Award Classes never flash a number they will not get.
   const effectiveClasses = useMemo(() => {
     if (!optimisticOrder) return classes;
+    const ids = Object.entries(optimisticOrder).sort((a, b) => a[1] - b[1]).map(([id]) => id);
+    const ordered = orderAfterDrag(classes, ids, orderCtx);
+    const numbers = numberShowClasses(ordered);
+    const position = new Map(ordered.map((c, i) => [c.id, i]));
     return classes.map((c) => ({
       ...c,
-      sortOrder: optimisticOrder[c.id] ?? c.sortOrder,
-      classNumber: optimisticOrder[c.id] != null ? optimisticOrder[c.id] + 1 : c.classNumber,
+      sortOrder: position.get(c.id) ?? c.sortOrder,
+      classNumber: numbers.get(c.id) ?? null,
     }));
-  }, [classes, optimisticOrder]);
+  }, [classes, optimisticOrder, orderCtx]);
 
   const { isMultiBreed, grouped, breedGroupHeaders } = useMemo(
-    () => buildClassManagerGroups(effectiveClasses),
-    [effectiveClasses],
+    () => buildClassManagerGroups(effectiveClasses, orderCtx),
+    [effectiveClasses, orderCtx],
   );
 
   // Collapse all sections except the first one on initial load
@@ -267,26 +282,6 @@ export function ClassManager({ showId, showType, showScope, showRuleset, classes
     });
   }
 
-  // Section-level drag: reorder entire groups
-  function handleSectionDragEnd(result: DropResult) {
-    if (!result.destination || result.source.index === result.destination.index) return;
-
-    // Build new order by moving the entire group
-    const newGrouped = [...grouped];
-    const [movedGroup] = newGrouped.splice(result.source.index, 1);
-    newGrouped.splice(result.destination.index, 0, movedGroup);
-
-    // Flatten all class IDs in the new group order
-    const allIds = newGrouped.flatMap((g) => g.classes.map((c) => c.id));
-
-    // Optimistic: apply new order instantly so UI doesn't snap back
-    const newOrder: Record<string, number> = {};
-    allIds.forEach((id, i) => { newOrder[id] = i; });
-    setOptimisticOrder(newOrder);
-
-    reorderMutation.mutate({ showId, classIds: allIds });
-  }
-
   function toggleGroup(key: string) {
     setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
   }
@@ -325,7 +320,7 @@ export function ClassManager({ showId, showType, showScope, showRuleset, classes
         <div className="flex items-center justify-between gap-3">
           <div>
             <CardTitle>Classes ({classes.length})</CardTitle>
-            <CardDescription>Tap a section header to collapse it. Drag to reorder.</CardDescription>
+            <CardDescription>Tap a section header to collapse it. Drag a class to move it within its section.</CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button
@@ -392,9 +387,9 @@ export function ClassManager({ showId, showType, showScope, showRuleset, classes
         {/* Section-level drag and drop */}
         <DragDropContext onDragEnd={(result) => {
           if (reorderMutation.isPending) return; // ignore drag while saving
-          if (result.type === 'SECTION') {
-            handleSectionDragEnd(result);
-          } else {
+          // Sections are not draggable: THE class order fixes where each runs.
+          if (result.type === 'SECTION') return;
+          {
             // Class-level drag — find group by stable key
             const groupKey = result.source.droppableId;
             const gi = grouped.findIndex((g) => g.key === groupKey);
@@ -427,7 +422,7 @@ export function ClassManager({ showId, showType, showScope, showRuleset, classes
                           <div className="h-px flex-1 bg-border" />
                         </div>
                       )}
-                    <Draggable draggableId={`section-${group.key}`} index={gi}>
+                    <Draggable draggableId={`section-${group.key}`} index={gi} isDragDisabled>
                       {(sectionDragProvided, sectionSnapshot) => (
                         <div
                           ref={sectionDragProvided.innerRef}
@@ -445,14 +440,9 @@ export function ClassManager({ showId, showType, showScope, showRuleset, classes
                                 : 'rounded-t-lg border-b bg-muted/30 hover:bg-muted/50'
                             )}
                           >
-                            {/* Section drag handle */}
-                            <div
-                              {...sectionDragProvided.dragHandleProps}
-                              className="flex size-8 shrink-0 items-center justify-center rounded text-muted-foreground/40 active:bg-background active:text-foreground"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <GripVertical className="size-4" />
-                            </div>
+                            {/* Sections are not draggable (THE class order fixes where each
+                                runs); the library still needs a handle element. */}
+                            <div {...sectionDragProvided.dragHandleProps} className="hidden" aria-hidden />
 
                             <ChevronDown className={cn(
                               'size-4 shrink-0 text-muted-foreground/60 transition-transform duration-200',

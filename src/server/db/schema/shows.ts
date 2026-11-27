@@ -193,6 +193,13 @@ export const shows = pgTable(
     bannerImageStorageKey: text('banner_image_storage_key'),
     firstEntryFee: integer('first_entry_fee'),
     subsequentEntryFee: integer('subsequent_entry_fee'),
+    // First-entry fee bands for group / general shows (27 Nov 2026): a dog's
+    // first class costs more in a breed with CCs (UK Toydog £31) and less when
+    // it is only in stakes / Any Variety classes (Toydog £19, National Terrier
+    // £15). Null = the same as firstEntryFee. Resolved ONLY by buildFeeContext
+    // / firstEntryFeeForBand in lib/fee-calc.ts.
+    firstEntryFeeCc: integer('first_entry_fee_cc'),
+    firstEntryFeeVariety: integer('first_entry_fee_variety'),
     nfcEntryFee: integer('nfc_entry_fee'),
     juniorHandlerFee: integer('junior_handler_fee'),
     // Multi-dog package — when threshold paying dogs entered in one order,

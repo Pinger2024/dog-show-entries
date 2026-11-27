@@ -1,6 +1,6 @@
 import { useReducer, useCallback, useEffect } from 'react';
 import type { SundryKind } from '@/lib/sundry-kind';
-import { computeOrderFees, classSelectionFeeContext } from '@/lib/fee-calc';
+import { computeOrderFees, classSelectionFeeContext, type ClassPricing, type ShowFeeColumns } from '@/lib/fee-calc';
 
 export type EntryType = 'standard' | 'junior_handler';
 
@@ -39,13 +39,6 @@ export interface CartSundryItem {
   kind?: SundryKind;
 }
 
-export interface SelectedClassForPricing {
-  /** True for a Special Award Class — charged its own `entryFee`, never the tier. */
-  isSpecial: boolean;
-  /** The class's own entry_fee (pence). Only used when `isSpecial` is true. */
-  entryFee: number;
-}
-
 /**
  * Running total for the classes currently selected in the class-picker, for a
  * STANDARD (non-NFC, non-JH, non-regional) show using show-level first/
@@ -57,10 +50,14 @@ export interface SelectedClassForPricing {
  * reported 2026-07-21: a Special Award Class (its own low fee, e.g. £3) was
  * shown at the normal first-class tier rate (e.g. £20) in both the
  * class-picker running total AND the dog's card in the entry cart, because
- * `3d1f4e5` taught the server + checkout preview about `specialClassFees` but
+ * `3d1f4e5` taught the server + checkout preview about Special Award Class fees but
  * not this client running-total calc. Checkout itself was always correct —
  * this was purely a display bug. Never hand-duplicate fee logic again; route
  * new pricing branches through `computeOrderFees`.
+ *
+ * Takes the classes' per-class pricing from `classPricingInputs` (lib/fee-calc)
+ * — the same input checkout prices with — so a CC breed's first class shows
+ * its CC price and a stakes-only dog its stakes price (fee bands, 27 Nov 2026).
  *
  * Deliberately has NO multi-dog-package or discount-group awareness — this
  * mirrors the pre-existing (pre-bug) behaviour: it's a per-dog estimate shown
@@ -69,26 +66,21 @@ export interface SelectedClassForPricing {
  * the checkout preview once all dogs are in the cart.
  */
 export function computeClassSelectionTotal(
-  selectedClasses: SelectedClassForPricing[],
-  firstEntryFeePence: number,
-  subsequentEntryFeePence: number | null,
+  classPricing: ClassPricing[],
+  show: Pick<ShowFeeColumns, 'firstEntryFee' | 'firstEntryFeeCc' | 'firstEntryFeeVariety' | 'subsequentEntryFee'>,
 ): number {
-  if (selectedClasses.length === 0) return 0;
-  const specialClassFees = selectedClasses.map((c) => (c.isSpecial ? c.entryFee : null));
+  if (classPricing.length === 0) return 0;
   const result = computeOrderFees(
     [
       {
         key: 'selection',
         kind: 'standard',
-        classCount: selectedClasses.length,
-        specialClassFees,
+        classCount: classPricing.length,
+        classPricing,
       },
     ],
     // ONE owner: the class-picker context (no package, no discount group).
-    classSelectionFeeContext({
-      firstEntryFee: firstEntryFeePence,
-      subsequentEntryFee: subsequentEntryFeePence,
-    }),
+    classSelectionFeeContext(show),
   );
   return result.total;
 }

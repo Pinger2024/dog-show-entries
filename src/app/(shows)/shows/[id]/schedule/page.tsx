@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { formatCurrency, parseLocalDate } from '@/lib/date-utils';
+import { firstEntryFeeRows } from '@/lib/fee-wording';
 import { displayShowTypeLabel } from '@/lib/show-types';
 import { buildClassLabelMap, CLASS_SECTION_SCREEN_TITLES, sectionClasses } from '@/lib/class-labels';
 import { breedClassGroups } from './_lib/breed-class-groups';
@@ -168,6 +169,8 @@ export default function SchedulePage({
     acceptsPostalEntries?: boolean;
     scheduleData?: ScheduleData | null;
     firstEntryFee?: number | null;
+    firstEntryFeeCc?: number | null;
+    firstEntryFeeVariety?: number | null;
     subsequentEntryFee?: number | null;
     nfcEntryFee?: number | null;
     juniorHandlerFee?: number | null;
@@ -257,9 +260,18 @@ export default function SchedulePage({
         <section>
           <SectionHeading icon={PoundSterling} title="Entry Fees" />
           <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
-            {showAny.firstEntryFee != null && (
-              <InfoCard label="First Entry" value={formatCurrency(showAny.firstEntryFee)} />
-            )}
+            {/* ONE owner for first-entry wording (fee bands): lib/fee-wording.
+                No bands: the one "First Entry" card, as before. */}
+            {firstEntryFeeRows(
+              {
+                firstEntryFee: showAny.firstEntryFee ?? null,
+                firstEntryFeeCc: showAny.firstEntryFeeCc,
+                firstEntryFeeVariety: showAny.firstEntryFeeVariety,
+              },
+              [],
+            ).map((row, _i, rows) => (
+              <InfoCard key={row.label} label={rows.length === 1 ? 'First Entry' : row.label} value={formatCurrency(row.pence)} />
+            ))}
             {showAny.subsequentEntryFee != null && (
               <InfoCard label="Subsequent" value={formatCurrency(showAny.subsequentEntryFee)} />
             )}

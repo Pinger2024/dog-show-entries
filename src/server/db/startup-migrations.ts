@@ -500,6 +500,21 @@ export async function runStartupMigrations() {
     ALTER TABLE shows ADD COLUMN IF NOT EXISTS entry_close_extended_from TIMESTAMPTZ;
   `);
 
+  // ── 2026-11-27: first-entry fee bands for group / general shows — a CC
+  // breed price and a stakes-or-Any-Variety-only price, on the show and on
+  // each discount group. Nullable, no default: null means "same as the normal
+  // first entry fee", so every existing show prices exactly as before. ──
+  await db.execute(sql`
+    ALTER TABLE shows
+      ADD COLUMN IF NOT EXISTS first_entry_fee_cc INTEGER,
+      ADD COLUMN IF NOT EXISTS first_entry_fee_variety INTEGER;
+  `);
+  await db.execute(sql`
+    ALTER TABLE show_discount_groups
+      ADD COLUMN IF NOT EXISTS first_entry_fee_cc_pence INTEGER,
+      ADD COLUMN IF NOT EXISTS first_entry_fee_variety_pence INTEGER;
+  `);
+
   // -- 2026-11-14: judge-offer terms + the judge's answer (see migrateJudgeOfferTerms above) --
   await migrateJudgeOfferTerms(db);
 

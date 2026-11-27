@@ -48,3 +48,4 @@ export function newShowClassBreed(
   }
   return { breedId: null, isBreedSpecific: false };
 }
+
