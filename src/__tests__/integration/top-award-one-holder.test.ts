@@ -141,7 +141,9 @@ describe('secretary: correcting a top award leaves exactly one holder', () => {
     const wrong: string[] = [];
     for (const type of ACHIEVEMENT_TYPES) {
       if (MANY_HOLDER_TYPES.has(type)) continue;
-      const sex = awardFilter(type).sex ?? 'dog';
+      // Best Opposite Sex must go to the other sex to Best in Show / Best of
+      // Breed — both held by dogB by the time the loop reaches it.
+      const sex = type === 'best_opposite_sex' ? 'bitch' : awardFilter(type).sex ?? 'dog';
       const a = sex === 'bitch' ? dogIds.bitchA! : dogIds.dogA!;
       const b = sex === 'bitch' ? dogIds.bitchB! : dogIds.dogB!;
       await secretaryCaller.secretary.recordAchievement({ showId: show.id, dogId: a, type, date: DATE });
@@ -169,6 +171,33 @@ describe('secretary: correcting a top award leaves exactly one holder', () => {
       secretaryCaller.secretary.recordAchievement({ showId: show.id, dogId: dogIds.male!, type: 'best_bitch', date: DATE }),
     ).rejects.toThrow(/bitches only/);
     expect(await holders(show.id, 'best_bitch')).toHaveLength(0);
+  });
+
+  // Mandy, 2 Dec 2026: Best Opposite Sex is the best of the OTHER sex to the
+  // Best in Show winner — the same rule the picker uses, held on the server.
+  it('refuses Best Opposite Sex for a dog once Best in Show has gone to a dog', async () => {
+    const { show, dogIds, secretaryCaller, stewardCaller } = await showWithDogs({
+      dogs: [{ key: 'bis', sex: 'dog' }, { key: 'otherDog', sex: 'dog' }, { key: 'bitch', sex: 'bitch' }],
+    });
+    await secretaryCaller.secretary.recordAchievement({ showId: show.id, dogId: dogIds.bis!, type: 'best_in_show', date: DATE });
+    await expect(
+      secretaryCaller.secretary.recordAchievement({ showId: show.id, dogId: dogIds.otherDog!, type: 'best_opposite_sex', date: DATE }),
+    ).rejects.toThrow(/goes to a bitch/);
+    await expect(
+      stewardCaller.steward.recordAchievement({ showId: show.id, dogId: dogIds.otherDog!, type: 'best_opposite_sex', date: DATE }),
+    ).rejects.toThrow(/goes to a bitch/);
+    expect(await holders(show.id, 'best_opposite_sex')).toHaveLength(0);
+
+    await secretaryCaller.secretary.recordAchievement({ showId: show.id, dogId: dogIds.bitch!, type: 'best_opposite_sex', date: DATE });
+    expect((await holders(show.id, 'best_opposite_sex')).map((r) => r.dogId)).toEqual([dogIds.bitch]);
+  });
+
+  it('accepts Best Opposite Sex for either sex before Best in Show is recorded', async () => {
+    const { show, dogIds, secretaryCaller } = await showWithDogs({
+      dogs: [{ key: 'male', sex: 'dog' }],
+    });
+    await secretaryCaller.secretary.recordAchievement({ showId: show.id, dogId: dogIds.male!, type: 'best_opposite_sex', date: DATE });
+    expect(await holders(show.id, 'best_opposite_sex')).toHaveLength(1);
   });
 });
 

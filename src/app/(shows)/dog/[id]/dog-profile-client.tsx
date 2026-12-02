@@ -104,6 +104,7 @@ const achievementLabels: Record<string, string> = {
   best_veteran_in_group: 'Best Veteran in Group',
   most_promising_young_dog: 'Most Promising Young Dog',
   most_promising_young_bitch: 'Most Promising Young Bitch',
+  best_opposite_sex: 'Best Opposite Sex',
 };
 
 const achievementWeight: Record<string, number> = {
@@ -118,6 +119,7 @@ const achievementWeight: Record<string, number> = {
   reserve_bitch_cc: 6,
   best_dog: 6,
   best_bitch: 6,
+  best_opposite_sex: 6,
   reserve_best_dog: 5,
   reserve_best_bitch: 5,
   best_puppy_in_show: 5,

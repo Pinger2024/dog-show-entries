@@ -276,6 +276,7 @@ const ACHIEVEMENT_LABELS: Record<string, string> = {
   best_puppy_in_show: 'Best Puppy in Show',
   best_long_coat_in_show: 'Best Long Coat in Show',
   best_of_breed: 'Best of Breed',
+  best_opposite_sex: 'Best Opposite Sex',
   best_puppy_in_breed: 'Best Puppy in Breed',
   best_veteran_in_breed: 'Best Veteran in Breed',
   // The Best Dog / Best Bitch awards ARE stored as best_dog / best_bitch /
@@ -313,12 +314,15 @@ const ACHIEVEMENT_LABELS: Record<string, string> = {
  * Show; the breed/sex awards read Dog CC → Dog Reserve CC → Best Puppy Dog →
  * Bitch CC → Bitch Reserve CC → Best Puppy Bitch → Best Veteran in Show (last).
  * Lower number = higher up. Unknown types fall to the end.
+ * Best Opposite Sex is awarded after Best in Show, so it comes straight after
+ * Best in Show / Reserve Best in Show (Mandy, 2 Dec 2026).
  */
 export const AWARD_ORDER: Record<string, number> = {
   best_in_show: 1,
   reserve_best_in_show: 2,
-  best_puppy_in_show: 3,
-  best_long_coat_in_show: 4,
+  best_opposite_sex: 3,
+  best_puppy_in_show: 4,
+  best_long_coat_in_show: 5,
   best_dog: 10,
   reserve_best_dog: 11,
   best_puppy_dog: 12,
@@ -555,7 +559,7 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
 
   // Separate show-level vs breed-level achievements
   const showLevelTypes = new Set([
-    'best_in_show', 'reserve_best_in_show', 'best_puppy_in_show', 'best_long_coat_in_show',
+    'best_in_show', 'reserve_best_in_show', 'best_opposite_sex', 'best_puppy_in_show', 'best_long_coat_in_show',
   ]);
   const awardRank = (t: string) => AWARD_ORDER[t] ?? 999;
   const showAwards = achievements

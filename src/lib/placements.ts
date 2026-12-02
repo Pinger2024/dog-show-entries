@@ -68,6 +68,11 @@ export const ACHIEVEMENT_TYPES = [
   'best_long_coat_adult',
   'best_long_coat_puppy',
   'best_baby_puppy',
+  // Best Opposite Sex — the best exhibit of the other sex to the Best in Show
+  // (or Best of Breed) winner. Some breed clubs give it alongside Best
+  // Dog/Bitch (Mandy, 2 Dec 2026). Appended per the ordering rule above; the
+  // enum value is added by startup-migrations.ts.
+  'best_opposite_sex',
 ] as const;
 
 export type AchievementType = typeof ACHIEVEMENT_TYPES[number];
@@ -184,6 +189,7 @@ export const achievementLabels: Record<string, string> = {
   best_veteran_in_show: 'Best Veteran in Show',
   reserve_best_veteran_in_show: 'Reserve Best Veteran in Show',
   best_of_breed: 'Best of Breed',
+  best_opposite_sex: 'Best Opposite Sex',
   best_puppy_in_breed: 'Best Puppy in Breed',
   best_veteran_in_breed: 'Best Veteran in Breed',
   best_veteran_in_group: 'Best Veteran in Group',

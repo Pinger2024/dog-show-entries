@@ -349,6 +349,13 @@ export async function runStartupMigrations() {
     ALTER TYPE entry_audit_action ADD VALUE IF NOT EXISTS 'extras_added';
   `);
 
+  // ── 2026-12-02: Best Opposite Sex as an award a club can tick (Mandy).
+  // Appended to the end of achievement_type, matching ACHIEVEMENT_TYPES in
+  // lib/placements.ts. Idempotent with IF NOT EXISTS. ──
+  await db.execute(sql`
+    ALTER TYPE achievement_type ADD VALUE IF NOT EXISTS 'best_opposite_sex';
+  `);
+
   // ── 2026-09-30: SV height and chest depth per entry (Mandy) — every dog
   // from Junior upwards at a regional; onto the League's Results for SV sheet. ──
   await db.execute(sql`

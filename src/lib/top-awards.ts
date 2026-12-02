@@ -24,6 +24,11 @@ const NAME_TO_TYPE: Record<string, AchievementType> = {
   'reserve best in show': 'reserve_best_in_show',
   'res best in show': 'reserve_best_in_show',
   'best of breed': 'best_of_breed',
+  // Best Opposite Sex (Mandy, 2 Dec 2026) and the short forms clubs write.
+  'best opposite sex': 'best_opposite_sex',
+  'best of opposite sex': 'best_opposite_sex',
+  'best opposite sex in show': 'best_opposite_sex',
+  bos: 'best_opposite_sex',
   'best dog': 'best_dog',
   'best bitch': 'best_bitch',
   'reserve best dog': 'reserve_best_dog',
@@ -213,6 +218,8 @@ const AWARD_HOLDER_SCOPE: Record<AchievementType, AwardHolderScope> = {
   best_veteran_in_group: 'group',
   // Per breed — the breed judge's awards.
   best_of_breed: 'breed',
+  // The other-sex partner of Best of Breed, so held the same way.
+  best_opposite_sex: 'breed',
   best_puppy_in_breed: 'breed',
   best_veteran_in_breed: 'breed',
   cc: 'breed',
@@ -288,6 +295,33 @@ export function bestAwardSection(name: string): BestAwardSection {
   if (!type) return 'overall';
   const sex = awardFilter(type).sex;
   return sex === 'dog' ? 'dog' : sex === 'bitch' ? 'bitch' : 'overall';
+}
+
+/**
+ * Where a newly added award goes in a show's Best Awards list. That list is
+ * the ONE order every surface follows (recording screens, public results, the
+ * catalogue and judges book), and most awards simply go on the end. Best
+ * Opposite Sex is awarded AFTER Best in Show, so it goes straight after the
+ * top award — Best in Show / Reserve Best in Show, or Best of Breed where
+ * that is the top award (Mandy, 2 Dec 2026). With none of those in the list
+ * yet, it goes on the end like any other award.
+ */
+const AWARD_FOLLOWS: Partial<Record<AchievementType, readonly AchievementType[]>> = {
+  best_opposite_sex: ['best_in_show', 'reserve_best_in_show', 'best_of_breed'],
+};
+
+export function placeNewAward(list: string[], name: string): string[] {
+  const type = awardNameToType(name);
+  const after = type ? AWARD_FOLLOWS[type] : undefined;
+  if (after) {
+    let at = -1;
+    list.forEach((n, i) => {
+      const t = awardNameToType(n);
+      if (t && after.includes(t)) at = i;
+    });
+    if (at >= 0) return [...list.slice(0, at + 1), name, ...list.slice(at + 1)];
+  }
+  return [...list, name];
 }
 
 export type TopAward = {
@@ -504,6 +538,61 @@ export function beatenByRival(
   });
 }
 
+/** An award already recorded at the show — enough to know who holds it. */
+export type RecordedAward = { type: string; dogId: string | null };
+
+/**
+ * The awards whose winner decides who can be Best Opposite Sex, in order:
+ * Best in Show, or — on a show whose top award is Best of Breed — Best of
+ * Breed. The first one recorded is the one that counts.
+ */
+export const OPPOSITE_SEX_ANCHORS: readonly AchievementType[] = ['best_in_show', 'best_of_breed'];
+
+/**
+ * The sex Best Opposite Sex must go to, given the awards recorded so far
+ * (each with its holder's sex): the other sex to the first recorded
+ * OPPOSITE_SEX_ANCHORS winner, or null while none is recorded (either sex
+ * may then be offered). The ONE owner of this rule: the pickers
+ * (`eligibleCandidates`) and the server (`recordTopAward`) both call it.
+ */
+export function bestOppositeSexRequiredSex(
+  recorded: readonly { type: string; sex: string | null | undefined }[],
+): 'dog' | 'bitch' | null {
+  for (const anchor of OPPOSITE_SEX_ANCHORS) {
+    const sex = recorded.find((r) => r.type === anchor && (r.sex === 'dog' || r.sex === 'bitch'))?.sex;
+    if (sex === 'dog') return 'bitch';
+    if (sex === 'bitch') return 'dog';
+  }
+  return null;
+}
+
+/**
+ * Best Opposite Sex goes to the best exhibit of the OTHER sex to the Best in
+ * Show (or Best of Breed) winner (Mandy, 2 Dec 2026). So, once that winner is
+ * recorded, the candidates are exactly the Best Dog candidates (winner is a
+ * bitch) or the Best Bitch candidates (winner is a dog) — the same sex filter
+ * and beaten rule, not a second copy. Before it is recorded, both lists are
+ * offered. Beaten is judged within each sex: a bitch beaten only by a dog in
+ * a mixed class is still the best of the bitches.
+ */
+function oppositeSexCandidates<T extends { dogId: string; sex: string | null }>(
+  dogs: T[],
+  index: PlacementIndex,
+  recorded: readonly RecordedAward[],
+): T[] {
+  const required = bestOppositeSexRequiredSex(
+    recorded.map((r) => ({ type: r.type, sex: dogs.find((d) => d.dogId === r.dogId)?.sex })),
+  );
+  const sexAwards: AchievementType[] =
+    required === 'bitch' ? ['best_bitch'] : required === 'dog' ? ['best_dog'] : ['best_dog', 'best_bitch'];
+  const eligible = new Set(
+    sexAwards.flatMap((type) =>
+      eligibleCandidates({ name: type, type, filter: awardFilter(type) }, dogs, index).map((d) => d.dogId),
+    ),
+  );
+  return dogs.filter((d) => eligible.has(d.dogId));
+}
+
 /**
  * The dogs eligible to be recorded for `award`, under the RKC beaten rule.
  * `dogs` is the candidate set (each carrying an id + sex); only dogs that
@@ -511,12 +600,17 @@ export function beatenByRival(
  * band, then — for non-reserve awards — drops any dog beaten by an in-category
  * rival. (Long-coat awards aren't coat-filtered yet: we don't carry coat on the
  * candidate. Fine for the single-breed shows this serves today.)
+ *
+ * `recorded` — the awards already recorded at the show. Only Best Opposite
+ * Sex reads it (see `oppositeSexCandidates`); every other award ignores it.
  */
 export function eligibleCandidates<T extends { dogId: string; sex: string | null }>(
   award: TopAward,
   dogs: T[],
   index: PlacementIndex,
+  recorded: readonly RecordedAward[] = [],
 ): T[] {
+  if (award.type === 'best_opposite_sex') return oppositeSexCandidates(dogs, index, recorded);
   let pool = dogs.filter((d) => index.placements.has(d.dogId));
   if (award.filter.sex) pool = pool.filter((d) => d.sex === award.filter.sex);
   if (award.filter.puppy) pool = pool.filter((d) => index.inPuppyClass.has(d.dogId));

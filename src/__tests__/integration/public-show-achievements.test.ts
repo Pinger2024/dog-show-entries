@@ -102,6 +102,31 @@ describe('steward.getPublicShowAchievements', () => {
     expect(types[0]).toBe('best_of_breed');
   });
 
+  // Mandy, 2 Dec 2026: Best Opposite Sex as an option, awarded after Best in
+  // Show. It used to be dropped (no award type), so it never reached here.
+  it('shows a recorded Best Opposite Sex by its name, straight after Best in Show', async () => {
+    const { org } = await makeSecretaryWithOrg();
+    const breed = await makeBreed();
+    const show = await makeShow({
+      organisationId: org.id,
+      breedId: breed.id,
+      showType: 'open',
+      scheduleData: { bestAwards: ['Best in Show', 'Best Opposite Sex', 'Best Dog', 'Best Bitch'] },
+    });
+    const exhibitor = await makeUser({ role: 'exhibitor' });
+    const dogA = await makeDog({ ownerId: exhibitor.id, breedId: breed.id, sex: 'dog' });
+    const bitchB = await makeDog({ ownerId: exhibitor.id, breedId: breed.id, sex: 'bitch' });
+
+    const bestBitch = await makeAchievement({ showId: show.id, dogId: bitchB.id, type: 'best_bitch' });
+    const bos = await makeAchievement({ showId: show.id, dogId: bitchB.id, type: 'best_opposite_sex' });
+    const bis = await makeAchievement({ showId: show.id, dogId: dogA.id, type: 'best_in_show' });
+    await Promise.all([bestBitch, bos, bis].map((a) => publish(a.id)));
+
+    const rows = await createTestCaller(null).steward.getPublicShowAchievements({ showId: show.id });
+    expect(rows.map((r) => r.type)).toEqual(['best_in_show', 'best_opposite_sex', 'best_bitch']);
+    expect(rows[1]!.awardName).toBe('Best Opposite Sex');
+  });
+
   it('hides unpublished achievements from an anonymous caller but shows them to the host-org secretary', async () => {
     const { user: secretary, org } = await makeSecretaryWithOrg();
     const breed = await makeBreed();
