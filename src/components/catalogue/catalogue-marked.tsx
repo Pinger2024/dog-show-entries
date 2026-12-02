@@ -15,6 +15,7 @@ import { formatDobKC, formatPedigreeKC, formatOwnerKC, uppercaseName } from './c
 import type { CatalogueEntry, CatalogueShowInfo } from './catalogue-types';
 import { catalogueBackMatter } from '@/lib/catalogue-back-matter';
 import { comparePlacing } from '@/lib/placements';
+import { inAwardGroup, placeFollowingAwards } from '@/lib/top-awards';
 
 // The marked catalogue is a secretary-only submission to the RKC, not a public
 // publication. RKC F(1).11.b.(6) withhold-from-publication rules apply to
@@ -335,6 +336,28 @@ export const AWARD_ORDER: Record<string, number> = {
   reserve_best_veteran_in_show: 21,
 };
 
+/**
+ * The Awards Summary's two blocks — "Show Awards" and "Breed Awards" — each in
+ * AWARD_ORDER. Best Opposite Sex goes in whichever block its top award is in,
+ * straight after it: after Best in Show / Reserve Best in Show, or after Best
+ * of Breed where that is the top award (Mandy, 2 Dec 2026).
+ */
+export function splitAwardsSummary<T extends { type: string }>(
+  achievements: T[],
+): { showAwards: T[]; breedAwards: T[] } {
+  const showLevelTypes = new Set([
+    'best_in_show', 'reserve_best_in_show', 'best_puppy_in_show', 'best_long_coat_in_show',
+  ]);
+  const recordedTypes = new Set(achievements.map((a) => a.type));
+  const isShowLevel = (t: string) => inAwardGroup(t, showLevelTypes, recordedTypes);
+  const awardRank = (t: string) => AWARD_ORDER[t] ?? 999;
+  const byRank = (a: T, b: T) => awardRank(a.type) - awardRank(b.type);
+  return {
+    showAwards: placeFollowingAwards(achievements.filter((a) => isShowLevel(a.type)).sort(byRank), (a) => a.type),
+    breedAwards: placeFollowingAwards(achievements.filter((a) => !isShowLevel(a.type)).sort(byRank), (a) => a.type),
+  };
+}
+
 function achievementLabel(type: string, isChampionship: boolean): string {
   if (isChampionship) {
     switch (type) {
@@ -557,17 +580,7 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
     }
   }
 
-  // Separate show-level vs breed-level achievements
-  const showLevelTypes = new Set([
-    'best_in_show', 'reserve_best_in_show', 'best_opposite_sex', 'best_puppy_in_show', 'best_long_coat_in_show',
-  ]);
-  const awardRank = (t: string) => AWARD_ORDER[t] ?? 999;
-  const showAwards = achievements
-    .filter((a) => showLevelTypes.has(a.type))
-    .sort((a, b) => awardRank(a.type) - awardRank(b.type));
-  const breedAwards = achievements
-    .filter((a) => !showLevelTypes.has(a.type))
-    .sort((a, b) => awardRank(a.type) - awardRank(b.type));
+  const { showAwards, breedAwards } = splitAwardsSummary(achievements);
 
   // RKC F(1).11.b(6) exhibitor index policy — see catalogue-standard.tsx.
   // Whether an exhibitor index prints AT ALL (either shape) is owned by

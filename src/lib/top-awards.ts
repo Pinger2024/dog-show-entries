@@ -324,6 +324,44 @@ export function placeNewAward(list: string[], name: string): string[] {
   return [...list, name];
 }
 
+/**
+ * The same rule for a list of recorded awards (a results summary): each award
+ * that follows another (AWARD_FOLLOWS) is moved to straight after the last of
+ * those present; with none present it stays where it was. Everything else
+ * keeps its order.
+ */
+export function placeFollowingAwards<T>(items: T[], typeOf: (item: T) => string): T[] {
+  let out = [...items];
+  for (const item of items) {
+    const after = AWARD_FOLLOWS[typeOf(item) as AchievementType];
+    if (!after) continue;
+    const rest = out.filter((x) => x !== item);
+    let at = -1;
+    rest.forEach((x, i) => {
+      if (after.includes(typeOf(x) as AchievementType)) at = i;
+    });
+    if (at >= 0) out = [...rest.slice(0, at + 1), item, ...rest.slice(at + 1)];
+  }
+  return out;
+}
+
+/**
+ * Does an award belong in a summary group (e.g. a page's "Show Awards" set)?
+ * Yes if the group lists it, or — for an award that follows another — if one
+ * it follows is in the group AND recorded, so Best Opposite Sex sits with
+ * Best in Show on a Best in Show show and with Best of Breed on a Best of
+ * Breed show.
+ */
+export function inAwardGroup(
+  type: string,
+  groupTypes: ReadonlySet<string>,
+  recordedTypes: ReadonlySet<string>,
+): boolean {
+  if (groupTypes.has(type)) return true;
+  const after = AWARD_FOLLOWS[type as AchievementType];
+  return !!after && after.some((t) => groupTypes.has(t) && recordedTypes.has(t));
+}
+
 export type TopAward = {
   /** The display name exactly as configured for the show. */
   name: string;

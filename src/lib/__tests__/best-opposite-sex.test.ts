@@ -8,12 +8,14 @@ import {
   buildPlacementIndex,
   eligibleCandidates,
   placeNewAward,
+  placeFollowingAwards,
+  inAwardGroup,
   type IndexClass,
   type TopAward,
 } from '@/lib/top-awards';
 import { bestAwardsPickerOptions, OPTIONAL_AWARDS } from '@/lib/best-awards';
 import { achievementLabels, type AchievementType } from '@/lib/placements';
-import { AWARD_ORDER } from '@/components/catalogue/catalogue-marked';
+import { AWARD_ORDER, splitAwardsSummary } from '@/components/catalogue/catalogue-marked';
 
 // Mandy, 2 Dec 2026: other breed clubs "do give best opposite sex, they do
 // best dog best bitch as well so let's have it on as an option". Before this,
@@ -155,5 +157,42 @@ describe('placeNewAward — ticking Best Opposite Sex puts it after the top awar
 
   it('every other award still goes at the end, as before', () => {
     expect(placeNewAward(['Best in Show', 'Best Dog'], 'Best Bitch')).toEqual(['Best in Show', 'Best Dog', 'Best Bitch']);
+  });
+});
+
+describe('Best Opposite Sex — on a show whose top award is Best of Breed', () => {
+  const t = (...types: string[]) => types.map((type) => ({ type }));
+  const types = (rows: { type: string }[]) => rows.map((r) => r.type);
+
+  it('placeFollowingAwards puts it straight after Best of Breed, everything else in place', () => {
+    const rows = t('best_dog', 'best_bitch', 'best_of_breed', 'best_opposite_sex', 'best_puppy_in_breed');
+    expect(types(placeFollowingAwards(t('best_dog', 'best_opposite_sex', 'best_bitch', 'best_of_breed', 'best_puppy_in_breed'), (r) => r.type)))
+      .toEqual(types(rows));
+    // No top award present: left where it is.
+    expect(types(placeFollowingAwards(t('best_opposite_sex', 'best_dog'), (r) => r.type))).toEqual(['best_opposite_sex', 'best_dog']);
+  });
+
+  it('joins the group its top award is in', () => {
+    const showLevel = new Set(['best_in_show', 'reserve_best_in_show', 'best_puppy_in_show']);
+    expect(inAwardGroup('best_opposite_sex', showLevel, new Set(['best_in_show', 'best_opposite_sex']))).toBe(true);
+    expect(inAwardGroup('best_opposite_sex', showLevel, new Set(['best_of_breed', 'best_opposite_sex']))).toBe(false);
+    expect(inAwardGroup('best_in_show', showLevel, new Set())).toBe(true);
+    expect(inAwardGroup('best_dog', showLevel, new Set(['best_in_show']))).toBe(false);
+  });
+
+  it('marked catalogue: printed directly after Best of Breed under Breed Awards', () => {
+    const { showAwards, breedAwards } = splitAwardsSummary(
+      t('best_puppy_in_show', 'best_dog', 'best_opposite_sex', 'best_bitch', 'best_of_breed'),
+    );
+    expect(types(showAwards)).toEqual(['best_puppy_in_show']);
+    expect(types(breedAwards)).toEqual(['best_dog', 'best_bitch', 'best_of_breed', 'best_opposite_sex']);
+  });
+
+  it('marked catalogue: printed directly after Reserve Best in Show under Show Awards when Best in Show is the top award', () => {
+    const { showAwards, breedAwards } = splitAwardsSummary(
+      t('best_puppy_in_show', 'best_dog', 'best_opposite_sex', 'reserve_best_in_show', 'best_in_show'),
+    );
+    expect(types(showAwards)).toEqual(['best_in_show', 'reserve_best_in_show', 'best_opposite_sex', 'best_puppy_in_show']);
+    expect(types(breedAwards)).toEqual(['best_dog']);
   });
 });
