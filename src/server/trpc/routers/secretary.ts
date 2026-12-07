@@ -314,9 +314,13 @@ export const secretaryRouter = createTRPCRouter({
       };
     };
 
-    // For admins there's no membership list to read club names off, so
-    // derive the distinct set of organisations from the shows themselves —
-    // this is what feeds the club switcher and the "create show" org picker.
+    // This list feeds the club switcher and the "create show" club picker.
+    // An admin has no membership list to read clubs off, so they get EVERY
+    // club: first the clubs that have shows (most recent show first, the
+    // order this list has always had), then the clubs with no show yet, by
+    // name. The list used to be built from the shows alone, so a club with
+    // no show was missing and an admin could never create its first show
+    // (Mandy, 6 Dec 2026).
     let organisations = organisationScope?.map((m) => m.organisation) ?? [];
     if (!organisationScope) {
       const seenOrgIds = new Set<string>();
@@ -325,6 +329,15 @@ export const secretaryRouter = createTRPCRouter({
         if (s.organisation && !seenOrgIds.has(s.organisation.id)) {
           seenOrgIds.add(s.organisation.id);
           organisations.push(s.organisation);
+        }
+      }
+      const everyClub = await ctx.db.query.organisations.findMany({
+        orderBy: (o, { asc }) => [asc(o.name), asc(o.id)],
+      });
+      for (const club of everyClub) {
+        if (!seenOrgIds.has(club.id)) {
+          seenOrgIds.add(club.id);
+          organisations.push(club);
         }
       }
     }
