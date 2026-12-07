@@ -24,7 +24,8 @@ import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { formatCurrency, penceToPoundsString, poundsToPence } from '@/lib/date-utils';
 import { cn } from '@/lib/utils';
-import { CLASS_TEMPLATES, getRelevantTemplates } from '@/lib/class-templates';
+import { getRelevantTemplates } from '@/lib/class-templates';
+import { classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
 import { svCoatDisplayName } from '@/lib/class-labels';
 import { buildClassManagerGroups } from '../_lib/class-manager-groups';
 import { classOrderContext, numberShowClasses, orderAfterDrag } from '@/lib/class-order';
@@ -694,7 +695,14 @@ export function BulkClassCreator({ showId }: { showId: string }) {
     onError: () => toast.error('Failed to create classes'),
   });
 
-  const template = CLASS_TEMPLATES.find((t) => t.id === selectedTemplate);
+  const showType = showData?.showType;
+  const showScope = showData?.showScope;
+  const showRuleset = (showData as { showRuleset?: 'rkc' | 'wusv' } | undefined)?.showRuleset;
+  const templates = useMemo(
+    () => getRelevantTemplates(showType, showScope, showRuleset),
+    [showType, showScope, showRuleset],
+  );
+  const template = templates.find((t) => t.id === selectedTemplate);
 
   const matchedClassDefs = useMemo(() => {
     if (!template || !classDefs) return [];
@@ -735,7 +743,7 @@ export function BulkClassCreator({ showId }: { showId: string }) {
   }, [template, classDefs, breeds]);
 
   function handleSelectTemplate(templateId: string) {
-    const t = CLASS_TEMPLATES.find((t) => t.id === templateId);
+    const t = templates.find((t) => t.id === templateId);
     setSelectedTemplate(templateId);
     setSplitBySex(t?.splitBySex ?? false);
     setFeeInput(penceToPoundsString(t?.defaultFeePence ?? 500));
@@ -765,11 +773,7 @@ export function BulkClassCreator({ showId }: { showId: string }) {
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {getRelevantTemplates(
-            showData?.showType ?? undefined,
-            showData?.showScope ?? undefined,
-            (showData as { showRuleset?: 'rkc' | 'wusv' } | undefined)?.showRuleset,
-          ).map((t) => (
+          {templates.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -1102,9 +1106,12 @@ export function AddIndividualClass({ showId }: { showId: string }) {
                     const rulesetList = isWusvShow
                       ? fullList
                       : fullList.filter((cd) => cd.type !== 'sv_age');
-                    const list = showInfo?.showScope !== 'single_breed' && !isWusvShow
-                      ? rulesetList.filter((cd) => cd.name.trim().toLowerCase() !== 'baby puppy')
-                      : rulesetList;
+                    const list = rulesetList.filter((cd) =>
+                      classNameAllowedAtShow(cd.name, {
+                        showScope: showInfo?.showScope,
+                        showRuleset: isWusvShow ? 'wusv' : 'rkc',
+                      }),
+                    );
                     const buckets: Array<{ label: string; defs: typeof list }> = [];
                     const age = list.filter((cd) => cd.type === 'age');
                     const achievement = list.filter((cd) => cd.type === 'achievement');

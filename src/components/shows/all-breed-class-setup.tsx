@@ -3,8 +3,9 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Check, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
-import { CLASS_TEMPLATES } from '@/lib/class-templates';
+import { getPerBreedTemplates, perBreedClassTotal } from '@/lib/class-templates';
 import { compareBreedGroups } from '@/lib/class-order';
+import { ClassChipPicker } from '@/components/shows/class-chip-picker';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -31,10 +32,8 @@ export interface AllBreedClassData {
   selectedBreedIds: string[];
   /** Selected class template ID */
   selectedTemplateId: string | null;
-  /** Class definition IDs from the selected template */
+  /** The template's classes, less any the secretary tapped off */
   classDefinitionIds: string[];
-  /** Per-breed class overrides: breedId -> class definition IDs (if customised) */
-  breedClassOverrides: Record<string, string[]>;
   /** Championship breeds for which Dog and Bitch CCs are allocated. */
   ccBreedIds: string[];
 }
@@ -44,12 +43,9 @@ interface AllBreedClassSetupProps {
   onChange: (data: AllBreedClassData) => void;
   classDefinitions: { id: string; name: string }[];
   showType: string;
+  /** Dog and Bitch classes set up separately */
+  splitBySex: boolean;
 }
-
-// Filter templates appropriate for all-breed shows (exclude GSD-specific)
-const ALL_BREED_TEMPLATES = CLASS_TEMPLATES.filter(
-  (t) => !t.id.includes('gsd_')
-);
 
 // ── Sub-step navigation ────────────────────────────────────
 
@@ -68,6 +64,7 @@ export function AllBreedClassSetup({
   onChange,
   classDefinitions,
   showType,
+  splitBySex,
 }: AllBreedClassSetupProps) {
   const [subStep, setSubStep] = useState<SubStep>('breeds');
   const [search, setSearch] = useState('');
@@ -211,9 +208,11 @@ export function AllBreedClassSetup({
 
   // ── Template helpers ──────────────────────────────────────
 
+  const templates = useMemo(() => getPerBreedTemplates(showType, 'general'), [showType]);
+
   const handleSelectTemplate = useCallback(
     (templateId: string) => {
-      const template = ALL_BREED_TEMPLATES.find((t) => t.id === templateId);
+      const template = templates.find((t) => t.id === templateId);
       if (!template) return;
 
       const isAlreadySelected = value.selectedTemplateId === templateId;
@@ -236,14 +235,19 @@ export function AllBreedClassSetup({
         ...value,
         selectedTemplateId: templateId,
         classDefinitionIds: matchedIds,
-        breedClassOverrides: {}, // Reset overrides on template change
       });
     },
-    [value, onChange, classDefinitions]
+    [value, onChange, classDefinitions, templates]
   );
 
-  const selectedTemplate = ALL_BREED_TEMPLATES.find(
+  const selectedTemplate = templates.find(
     (t) => t.id === value.selectedTemplateId
+  );
+
+  // Every class of the template, including ones tapped off (so they can go back).
+  const templateClasses = useMemo(
+    () => classDefinitions.filter((cd) => selectedTemplate?.classNames.includes(cd.name)),
+    [classDefinitions, selectedTemplate]
   );
 
   const matchedClasses = useMemo(() => {
@@ -254,18 +258,8 @@ export function AllBreedClassSetup({
 
   // ── Review stats ──────────────────────────────────────────
 
-  const reviewStats = useMemo(() => {
-    const breedCount = value.selectedBreedIds.length;
-    const classesPerBreed = value.classDefinitionIds.length;
-    const overrideCount = Object.keys(value.breedClassOverrides).length;
-    const totalClasses =
-      (breedCount - overrideCount) * classesPerBreed +
-      Object.values(value.breedClassOverrides).reduce(
-        (sum, ids) => sum + ids.length,
-        0
-      );
-    return { breedCount, classesPerBreed, overrideCount, totalClasses };
-  }, [value]);
+  const classesPerBreed = value.classDefinitionIds.length;
+  const totalClasses = perBreedClassTotal(value.selectedBreedIds.length, classesPerBreed, splitBySex);
 
   // ── Group breed counts for review ─────────────────────────
 
@@ -305,7 +299,7 @@ export function AllBreedClassSetup({
                 else if (
                   s.key === 'review' &&
                   value.selectedBreedIds.length > 0 &&
-                  value.selectedTemplateId
+                  value.classDefinitionIds.length > 0
                 )
                   setSubStep(s.key);
               }}
@@ -479,16 +473,16 @@ export function AllBreedClassSetup({
         <div className="space-y-4">
           <div>
             <p className="text-sm font-medium">
-              Choose a class template for {value.selectedBreedIds.length} breeds
+              Choose the classes for your {value.selectedBreedIds.length} breed{value.selectedBreedIds.length === 1 ? '' : 's'}
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              The selected template will apply uniformly to all breeds. You can
-              customise individual breeds in the next step.
+              Every breed gets the same classes to start with. Once the show is
+              created you can change one breed&apos;s classes, and add handling or stakes.
             </p>
           </div>
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {ALL_BREED_TEMPLATES.map((t) => {
+            {templates.map((t) => {
               const isActive = value.selectedTemplateId === t.id;
               return (
                 <button
@@ -520,24 +514,17 @@ export function AllBreedClassSetup({
             })}
           </div>
 
-          {selectedTemplate && matchedClasses.length > 0 && (
-            <div className="rounded-lg border p-3 space-y-2">
-              <p className="text-sm font-medium">
-                Classes included ({matchedClasses.length})
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {matchedClasses.map((cd) => (
-                  <Badge key={cd.id} variant="secondary">
-                    {cd.name}
-                  </Badge>
-                ))}
-              </div>
-            </div>
+          {selectedTemplate && (
+            <ClassChipPicker
+              classes={templateClasses}
+              selectedIds={value.classDefinitionIds}
+              onChange={(classDefinitionIds) => onChange({ ...value, classDefinitionIds })}
+            />
           )}
 
           {!value.selectedTemplateId && (
             <p className="text-sm text-muted-foreground">
-              Select a template above to define classes for your breeds.
+              Choose a set of classes above. You can then take out any you don&apos;t want.
             </p>
           )}
 
@@ -554,7 +541,7 @@ export function AllBreedClassSetup({
             <Button
               type="button"
               size="sm"
-              disabled={!value.selectedTemplateId}
+              disabled={value.classDefinitionIds.length === 0}
               onClick={() => setSubStep('review')}
             >
               Review
@@ -570,15 +557,15 @@ export function AllBreedClassSetup({
           {/* Summary stats */}
           <div className="grid grid-cols-3 gap-3">
             <div className="rounded-lg border p-3 text-center">
-              <p className="text-2xl font-bold">{reviewStats.breedCount}</p>
+              <p className="text-2xl font-bold">{value.selectedBreedIds.length}</p>
               <p className="text-xs text-muted-foreground">Breeds</p>
             </div>
             <div className="rounded-lg border p-3 text-center">
-              <p className="text-2xl font-bold">{reviewStats.classesPerBreed}</p>
+              <p className="text-2xl font-bold">{classesPerBreed}</p>
               <p className="text-xs text-muted-foreground">Classes/breed</p>
             </div>
             <div className="rounded-lg border p-3 text-center">
-              <p className="text-2xl font-bold">{reviewStats.totalClasses}</p>
+              <p className="text-2xl font-bold">{totalClasses}</p>
               <p className="text-xs text-muted-foreground">Total classes</p>
             </div>
           </div>
@@ -587,7 +574,7 @@ export function AllBreedClassSetup({
             <div className="rounded-lg border p-3">
               <p className="text-sm font-medium">
                 Template: {selectedTemplate.name}
-                {selectedTemplate.splitBySex && (
+                {splitBySex && (
                   <Badge variant="outline" className="ml-2 text-xs">
                     Split by sex
                   </Badge>

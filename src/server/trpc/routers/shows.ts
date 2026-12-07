@@ -40,6 +40,7 @@ import { listResultsShows, showIdsWithPublishedResults } from '@/server/services
 import { SV_CLASS_AUTO_CREATE_COMBOS } from '@/lib/class-labels';
 import { compareClassDefinitionDefault } from '@/lib/class-order';
 import { insertClassesInOrder } from '@/server/services/class-order';
+import { BABY_PUPPY_NOT_ALLOWED_MESSAGE, classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
 import { newShowClassBreed } from '@/lib/show-class-breed';
 import { ccBreedIdsAtShow } from '@/server/services/show-cc-breeds';
 import type { Database } from '@/server/db';
@@ -568,6 +569,18 @@ export const showsRouter = createTRPCRouter({
           code: 'BAD_REQUEST',
           message: entryCloseFloorMessage(showData.startDate, 'postal close date'),
         });
+      }
+
+      // The class rule the later add paths apply, before anything is written.
+      const chosenClassIds = allBreedClassData?.classDefinitionIds ?? classDefinitionIds ?? [];
+      if (chosenClassIds.length > 0) {
+        const chosen = await ctx.db.query.classDefinitions.findMany({
+          where: inArray(classDefinitions.id, chosenClassIds),
+          columns: { name: true },
+        });
+        if (chosen.some((cd) => !classNameAllowedAtShow(cd.name, showData))) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: BABY_PUPPY_NOT_ALLOWED_MESSAGE });
+        }
       }
 
       // Generate a unique slug

@@ -1,3 +1,4 @@
+import { babyPuppyAllowed } from './baby-puppy-rule';
 import { getRkcScheduleProfile } from '@/lib/rkc-schedule-profile';
 
 export interface RkcComplianceShow {
@@ -126,7 +127,7 @@ export function validateRkcSchedule({
     return issues;
   }
 
-  if (licensedClasses.some((item) => isNamed(item, 'Baby Puppy'))) {
+  if (!babyPuppyAllowed(show) && licensedClasses.some((item) => isNamed(item, 'Baby Puppy'))) {
     issues.push({
       code: 'baby_puppy_not_permitted',
       severity: 'required',

@@ -48,6 +48,7 @@ import { wizardStepPath, wizardStepLabel, type WizardStepKey } from '@/lib/show-
 import { SV_CLASS_AUTO_CREATE_COMBOS } from '@/lib/class-labels';
 import { compareClassDefinitionDefault } from '@/lib/class-order';
 import { applyShowClassOrder, insertClassesInOrder } from '@/server/services/class-order';
+import { BABY_PUPPY_NOT_ALLOWED_MESSAGE, classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
 import { newShowClassBreed } from '@/lib/show-class-breed';
 import {
   shows,
@@ -1922,14 +1923,10 @@ export const secretaryRouter = createTRPCRouter({
         }),
       ]);
       if (!targetShow || !classDefinition) throw new TRPCError({ code: 'NOT_FOUND' });
-      if (
-        targetShow.showRuleset !== 'wusv' &&
-        targetShow.showScope !== 'single_breed' &&
-        classDefinition.name.trim().toLowerCase() === 'baby puppy'
-      ) {
+      if (!classNameAllowedAtShow(classDefinition.name, targetShow)) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Baby Puppy classes may only be scheduled at breed club shows under RKC rules.',
+          message: BABY_PUPPY_NOT_ALLOWED_MESSAGE,
         });
       }
       const isGroupVarietyClass = /^(avnsc|avibr|any variety not separately classified|any variety imported breed register)$/i.test(classDefinition.name.trim());
@@ -1993,14 +1990,10 @@ export const secretaryRouter = createTRPCRouter({
         columns: { showScope: true, showRuleset: true, breedId: true },
       });
       if (!targetShow) throw new TRPCError({ code: 'NOT_FOUND' });
-      if (
-        targetShow.showRuleset !== 'wusv' &&
-        targetShow.showScope !== 'single_breed' &&
-        classDefRows.some((row) => row.name.trim().toLowerCase() === 'baby puppy')
-      ) {
+      if (classDefRows.some((row) => !classNameAllowedAtShow(row.name, targetShow))) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Baby Puppy classes may only be scheduled at breed club shows under RKC rules.',
+          message: BABY_PUPPY_NOT_ALLOWED_MESSAGE,
         });
       }
 
