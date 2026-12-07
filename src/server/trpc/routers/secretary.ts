@@ -310,12 +310,14 @@ export const secretaryRouter = createTRPCRouter({
     };
 
     // This list feeds the club switcher and the "create show" club picker.
-    // An admin has no membership list to read clubs off, so they get EVERY
-    // club: first the clubs that have shows (most recent show first, the
-    // order this list has always had), then the clubs with no show yet, by
-    // name. The list used to be built from the shows alone, so a club with
-    // no show was missing and an admin could never create its first show
-    // (Mandy, 6 Dec 2026).
+    // An admin has no membership SCOPE (they see every club's shows), so the
+    // list starts from the shows: every club that has one, most recent show
+    // first. The admin's OWN clubs are then added, by name, because a club
+    // with no show yet appears in no show row. Without that step an admin
+    // who had just been added to a new club could not pick it, so could
+    // never create its first show (Mandy, 6 Dec 2026). Own clubs only:
+    // shows.create needs an active membership of the club, admin or not, so
+    // listing every club would offer clubs the picker cannot complete.
     let organisations = organisationScope?.map((m) => m.organisation) ?? [];
     if (!organisationScope) {
       const seenOrgIds = new Set<string>();
@@ -326,10 +328,18 @@ export const secretaryRouter = createTRPCRouter({
           organisations.push(s.organisation);
         }
       }
-      const everyClub = await ctx.db.query.organisations.findMany({
-        orderBy: (o, { asc }) => [asc(o.name), asc(o.id)],
+      const ownMemberships = await ctx.db.query.memberships.findMany({
+        where: and(
+          eq(memberships.userId, ctx.session.user.id),
+          eq(memberships.status, 'active')
+        ),
+        with: { organisation: true },
       });
-      for (const club of everyClub) {
+      const ownClubsWithoutShows = ownMemberships
+        .map((m) => m.organisation)
+        .filter((club) => !seenOrgIds.has(club.id))
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+      for (const club of ownClubsWithoutShows) {
         if (!seenOrgIds.has(club.id)) {
           seenOrgIds.add(club.id);
           organisations.push(club);
