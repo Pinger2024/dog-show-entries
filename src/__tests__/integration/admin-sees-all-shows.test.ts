@@ -36,6 +36,38 @@ describe('secretary.getDashboard — admin sees every club\'s shows', () => {
     expect(showARow?.organisation?.name).toBe(orgA.name);
   });
 
+  // Mandy, 6 Dec 2026 (Telegram 8437): she asked for a new all-breed club so
+  // she could set up its first show. As an admin her club list was built
+  // from the shows, so a club with no show yet was missing from the "Club"
+  // picker on the new-show screen: nobody could create its FIRST show as
+  // an admin, member of the club or not.
+  it('an admin sees a club that has no shows yet, so its first show can be created', async () => {
+    const admin = await makeUser({ role: 'admin' });
+    const { org: clubWithShow } = await makeSecretaryWithOrg();
+    const { org: newClub } = await makeSecretaryWithOrg();
+    await makeShow({ organisationId: clubWithShow.id, status: 'entries_open' });
+
+    const dashboard = await createTestCaller(admin).secretary.getDashboard();
+
+    const orgIds = dashboard.organisations.map((o) => o.id);
+    expect(orgIds).toContain(newClub.id);
+    expect(orgIds).toContain(clubWithShow.id);
+    // No club is listed twice.
+    expect(new Set(orgIds).size).toBe(orgIds.length);
+    // Clubs with shows keep their place at the top (most recent show
+    // first); clubs without a show follow.
+    expect(orgIds.indexOf(clubWithShow.id)).toBeLessThan(orgIds.indexOf(newClub.id));
+  });
+
+  it('an admin with no shows anywhere still sees every club', async () => {
+    const admin = await makeUser({ role: 'admin' });
+    const { org: newClub } = await makeSecretaryWithOrg();
+
+    const dashboard = await createTestCaller(admin).secretary.getDashboard();
+
+    expect(dashboard.organisations.map((o) => o.id)).toContain(newClub.id);
+  });
+
   it('a plain secretary still sees ONLY their own org\'s shows (no widening)', async () => {
     const { user: secretaryA, org: orgA } = await makeSecretaryWithOrg();
     const { org: orgB } = await makeSecretaryWithOrg();
