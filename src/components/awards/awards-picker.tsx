@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { awardNameToType } from '@/lib/top-awards';
+import { awardNameToType, placeNewAward } from '@/lib/top-awards';
 import { bestAwardsPickerOptions, commitPendingAward } from '@/lib/best-awards';
 
 const canon = (a: string) => a.trim().toLowerCase();
@@ -93,7 +93,7 @@ export function AwardsPicker({
     (name: string, checked: boolean) => {
       if (checked) {
         if (valueSet.has(canon(name))) return;
-        onChange([...value, name]);
+        onChange(placeNewAward(value, name));
       } else {
         onChange(value.filter((a) => canon(a) !== canon(name)));
       }
@@ -103,7 +103,7 @@ export function AwardsPicker({
 
   const handleAddCustom = useCallback(() => {
     const next = commitPendingAward(value, customName);
-    if (next !== value) onChange(next);
+    if (next !== value) onChange(placeNewAward(value, next[next.length - 1]!));
     setCustomName('');
   }, [customName, value, onChange]);
 

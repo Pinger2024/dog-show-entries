@@ -591,7 +591,7 @@ function BestOfBreedSection({
         </p>
         <div className="rounded-lg border p-3 sm:p-4 space-y-3">
           {topAwards.map((award) => {
-            const candidates = eligibleCandidates(award, placedDogs, index);
+            const candidates = eligibleCandidates(award, placedDogs, index, existingAchievements);
             const existing = existingAchievements.find((a) => a.type === award.type);
             if (candidates.length === 0 && !existing) {
               return (

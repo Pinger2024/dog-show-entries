@@ -32,7 +32,12 @@ import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database } from '@/server/db';
 import { achievements, breeds, dogs, entries, shows } from '@/server/db/schema';
-import { awardFilter, awardHolderScope } from '@/lib/top-awards';
+import {
+  awardFilter,
+  awardHolderScope,
+  bestOppositeSexRequiredSex,
+  OPPOSITE_SEX_ANCHORS,
+} from '@/lib/top-awards';
 import type { AchievementType } from '@/lib/placements';
 import { deriveTopAwardJudge } from './derive-award-judge';
 
@@ -73,6 +78,36 @@ export async function recordTopAward(db: Database, input: RecordTopAwardInput) {
       code: 'BAD_REQUEST',
       message: `This award is for ${requiredSex === 'dog' ? 'dogs' : 'bitches'} only`,
     });
+  }
+
+  // Best Opposite Sex goes to the other sex to the Best in Show (or Best of
+  // Breed) winner — the rule is `bestOppositeSexRequiredSex`, the same one the
+  // pickers use. On a multi-breed show it is per breed, so only this breed's
+  // top award counts there.
+  if (input.type === 'best_opposite_sex') {
+    const scopeShow = await db.query.shows.findFirst({
+      where: eq(shows.id, input.showId),
+      columns: { showScope: true },
+    });
+    const perBreed = awardHolderScope(input.type, scopeShow?.showScope ?? 'general') === 'breed';
+    const topAwards = await db
+      .select({ type: achievements.type, sex: dogs.sex })
+      .from(achievements)
+      .innerJoin(dogs, eq(dogs.id, achievements.dogId))
+      .where(
+        and(
+          eq(achievements.showId, input.showId),
+          inArray(achievements.type, [...OPPOSITE_SEX_ANCHORS]),
+          perBreed ? eq(dogs.breedId, dog.breedId) : undefined,
+        ),
+      );
+    const needed = bestOppositeSexRequiredSex(topAwards);
+    if (needed && dog.sex !== needed) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `Best Opposite Sex goes to a ${needed}, because the top award went to a ${needed === 'dog' ? 'bitch' : 'dog'}`,
+      });
+    }
   }
 
   // The judge who made the award, derived from the show's breed-level judge
