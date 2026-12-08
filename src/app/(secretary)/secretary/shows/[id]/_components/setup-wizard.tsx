@@ -59,6 +59,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import type { RouterOutputs } from '@/server/trpc/router';
+import { BreedClassesCard } from './breed-classes-card';
 import { ClassManager, BulkClassCreator } from './class-manager';
 import { DiscountsSection } from './discounts-section';
 import {
@@ -455,6 +456,7 @@ function StepClasses({ showId, show }: { showId: string; show: Show }) {
   return (
     <>
       {help}
+      {show.showScope === 'general' && show.showRuleset !== 'wusv' && <BreedClassesCard showId={showId} status={show.status} />}
       <ClassManager
         showId={showId}
         showType={show.showType}

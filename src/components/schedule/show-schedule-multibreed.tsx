@@ -4,7 +4,7 @@ import { firstEntryFeePhrase, firstEntryFeeRows, lateEntrySurchargeRow } from '@
 import { Document, Page, Text, View, Image, Link } from '@react-pdf/renderer';
 import { sponsorLogoSrc } from '@/lib/sponsor-logo';
 import { formatCurrency } from '@/lib/date-utils';
-import { lookupRkcDefinition, RKC_NFC_DEFINITION } from '@/lib/rkc-class-definitions';
+import { scheduleDefinitionsFor, RKC_NFC_DEFINITION } from '@/lib/rkc-class-definitions';
 import React from 'react';
 import type {
   ScheduleShowInfo,
@@ -1126,20 +1126,8 @@ export function ShowScheduleMultibreed({
           type Def = { label: string; sortOrder: number; text: string };
           const seen = new Map<string, Def>();
           for (const cls of deduplicatedClasses) {
-            const rkc = lookupRkcDefinition(cls.className);
-            if (rkc) {
-              if (!seen.has(rkc.label)) seen.set(rkc.label, rkc);
-              continue;
-            }
-            // Non-RKC class (e.g. "Special Long Coat Open") — use DB description
-            // if present, otherwise label-only.
-            const label = cls.className.toUpperCase();
-            if (!seen.has(label)) {
-              seen.set(label, {
-                label,
-                sortOrder: 500,
-                text: cls.classDescription ?? '',
-              });
+            for (const def of scheduleDefinitionsFor(cls)) {
+              if (!seen.has(def.label)) seen.set(def.label, def);
             }
           }
           if (sd?.acceptsNfc !== false) {

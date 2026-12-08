@@ -118,13 +118,14 @@ export async function applyShowClassOrder(
  * show's whole order in one transaction: one INSERT for the new rows, one
  * UPDATE for the rows already there. With `numbers`, every class is
  * renumbered down the new order; without, existing numbers stay and the new
- * classes have none until the secretary numbers them.
+ * classes have none until the secretary numbers them. `keepOrder`: see
+ * `placeNewClasses`.
  */
 export async function insertClassesInOrder<V extends typeof showClasses.$inferInsert>(
   db: ClassOrderDb,
   showId: string,
   values: readonly V[],
-  opts: { numbers: boolean },
+  opts: { numbers: boolean; keepOrder?: boolean },
 ) {
   if (values.length === 0) return [];
   return db.transaction(async (tx) => {
@@ -152,7 +153,7 @@ export async function insertClassesInOrder<V extends typeof showClasses.$inferIn
       classDefinition: defById.get(v.classDefinitionId) ?? null,
     }));
     type Placed = (typeof existing)[number] | (typeof added)[number];
-    const ordered = placeNewClasses<Placed>(existing, added, ctx);
+    const ordered = placeNewClasses<Placed>(existing, added, ctx, { keepOrder: opts.keepOrder });
     const rows = orderRows(ordered);
     const rowById = new Map(rows.map((r) => [r.id, r]));
 

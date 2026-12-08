@@ -17,6 +17,7 @@ import {
   memberships,
   entries,
   showSponsors,
+  breeds,
   classDefinitions,
   orders,
   orderSundryItems,
@@ -42,6 +43,9 @@ import { compareClassDefinitionDefault } from '@/lib/class-order';
 import { insertClassesInOrder } from '@/server/services/class-order';
 import { BABY_PUPPY_NOT_ALLOWED_MESSAGE, classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
 import { newShowClassBreed } from '@/lib/show-class-breed';
+import { varietyClassOpenToDog } from '@/lib/variety-class';
+import { planFromTemplate } from '@/lib/classification';
+import { checkClassification, classificationInput, createClassification } from '@/server/services/classification';
 import { ccBreedIdsAtShow } from '@/server/services/show-cc-breeds';
 import type { Database } from '@/server/db';
 
@@ -370,14 +374,27 @@ export const showsRouter = createTRPCRouter({
         );
       }
 
-      return ctx.db.query.showClasses.findMany({
-        where: and(...conditions),
-        with: {
-          classDefinition: true,
-          breed: true,
-        },
-        orderBy: [asc(showClasses.sortOrder)],
-      });
+      const [rows, breed] = await Promise.all([
+        ctx.db.query.showClasses.findMany({
+          where: and(...conditions),
+          with: {
+            classDefinition: true,
+            breed: true,
+          },
+          orderBy: [asc(showClasses.sortOrder)],
+        }),
+        input.breedId
+          ? ctx.db.query.breeds.findFirst({ where: eq(breeds.id, input.breedId), with: { group: { columns: { name: true } } } })
+          : undefined,
+      ]);
+      if (!input.breedId) return rows;
+      // For one breed: its own classes, and the group and stakes classes open to
+      // it (lib/variety-class.ts) — not another group's, and no AVNSC when the
+      // breed has classes of its own. Every screen that enters a dog asks here.
+      const dog = { breedGroupName: breed?.group?.name, breedHasOwnClasses: rows.some((r) => r.breedId != null) };
+      return rows.filter(
+        (r) => r.breedId != null || varietyClassOpenToDog({ className: r.classDefinition.name, classGroup: r.classGroup }, dog),
+      );
     }),
 
   // The public Results page and the "Live now" banner (Mandy, 5 Oct 2026).
@@ -528,6 +545,12 @@ export const showsRouter = createTRPCRouter({
           splitBySex: z.boolean().default(false),
           ccBreedIds: z.array(z.string().uuid()).default([]),
         }).optional(),
+        // All-breed show set up breed by breed: an uploaded schedule, or the
+        // same classes as an earlier show. Used instead of allBreedClassData.
+        classification: z.object({
+          plan: classificationInput,
+          ccBreedIds: z.array(z.string().uuid()).default([]),
+        }).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -552,7 +575,7 @@ export const showsRouter = createTRPCRouter({
       // model and would have blocked every club's SECOND show (binned on
       // Mandy's instruction, 2026-07-24).
 
-      const { classDefinitionIds, entryFee, firstEntryFee, subsequentEntryFee, nfcEntryFee, juniorHandlerFee, allBreedClassData, ...showData } = input;
+      const { classDefinitionIds, entryFee, firstEntryFee, subsequentEntryFee, nfcEntryFee, juniorHandlerFee, allBreedClassData, classification, ...showData } = input;
 
       // Mandy's hard rule (2026-08-04, "two weeks give or take a day"): entries
       // — and postal entries — must close at least 13 calendar days before the
@@ -573,15 +596,23 @@ export const showsRouter = createTRPCRouter({
 
       // The class rule the later add paths apply, before anything is written.
       const chosenClassIds = allBreedClassData?.classDefinitionIds ?? classDefinitionIds ?? [];
-      if (chosenClassIds.length > 0) {
-        const chosen = await ctx.db.query.classDefinitions.findMany({
-          where: inArray(classDefinitions.id, chosenClassIds),
-          columns: { name: true },
-        });
-        if (chosen.some((cd) => !classNameAllowedAtShow(cd.name, showData))) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: BABY_PUPPY_NOT_ALLOWED_MESSAGE });
-        }
+      const chosen = chosenClassIds.length === 0 ? [] : await ctx.db.query.classDefinitions.findMany({
+        where: inArray(classDefinitions.id, chosenClassIds),
+        columns: { name: true, sortOrder: true },
+      });
+      if (chosen.some((cd) => !classNameAllowedAtShow(cd.name, showData))) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: BABY_PUPPY_NOT_ALLOWED_MESSAGE });
       }
+      // Every all-breed set-up becomes one plan (lib/classification.ts).
+      const allBreed = classification ?? (allBreedClassData && {
+        plan: planFromTemplate(
+          allBreedClassData.breedIds,
+          chosen.sort(compareClassDefinitionDefault).map((cd) => cd.name),
+          allBreedClassData.splitBySex,
+        ),
+        ccBreedIds: allBreedClassData.ccBreedIds,
+      });
+      if (allBreed) await checkClassification(ctx.db, showData, allBreed.plan);
 
       // Generate a unique slug
       const baseSlug = generateShowSlug(showData.name, showData.startDate);
@@ -627,7 +658,7 @@ export const showsRouter = createTRPCRouter({
         .returning();
 
       // Create show classes from selected class definitions (single-breed flow)
-      if (classDefinitionIds && classDefinitionIds.length > 0 && !allBreedClassData) {
+      if (classDefinitionIds && classDefinitionIds.length > 0 && !allBreed) {
         // Start in class_definitions.sortOrder — the ONE default
         // (compareClassDefinitionDefault, lib/class-order.ts).
         const classDefs = await ctx.db.query.classDefinitions.findMany({
@@ -700,72 +731,15 @@ export const showsRouter = createTRPCRouter({
         await insertClassesInOrder(ctx.db, show!.id, values, { numbers: true });
       }
 
-      // Create show classes for all-breed shows (per-breed classes)
-      if (allBreedClassData && allBreedClassData.breedIds.length > 0 && allBreedClassData.classDefinitionIds.length > 0) {
-        const selectedBreedIds = new Set(allBreedClassData.breedIds);
-        const ccBreedIds = new Set(
-          allBreedClassData.ccBreedIds.filter((breedId) => selectedBreedIds.has(breedId)),
+      // All-breed shows: the plan, through its one writer — THE order and its
+      // numbers (lib/class-order.ts), each breed's classes in the plan's order.
+      if (allBreed) {
+        await createClassification(
+          ctx.db,
+          { ...show!, firstEntryFee: entryFee ?? firstEntryFee ?? null },
+          allBreed.plan,
+          allBreed.ccBreedIds,
         );
-        await ctx.db.insert(showBreeds).values(
-          allBreedClassData.breedIds.map((breedId, displayOrder) => ({
-            showId: show!.id,
-            breedId,
-            ccOffered: showData.showType === 'championship' && ccBreedIds.has(breedId),
-            displayOrder,
-          })),
-        );
-
-        const isSeparateSex = allBreedClassData.splitBySex;
-        const fee = entryFee ?? 0;
-        const allValues: {
-          showId: string;
-          classDefinitionId: string;
-          breedId: string;
-          entryFee: number;
-          sortOrder: number;
-          sex?: 'dog' | 'bitch';
-          isBreedSpecific: boolean;
-        }[] = [];
-
-        let sortOrder = 0;
-
-        // Sort breeds alphabetically for consistent class numbering
-        // We'll batch-insert — sort order goes: breed1-classes, breed2-classes, etc.
-        for (const breedId of allBreedClassData.breedIds) {
-          if (isSeparateSex) {
-            for (const sex of ['dog', 'bitch'] as const) {
-              for (const classDefId of allBreedClassData.classDefinitionIds) {
-                allValues.push({
-                  showId: show!.id,
-                  classDefinitionId: classDefId,
-                  breedId,
-                  entryFee: fee,
-                  sortOrder: sortOrder++,
-                  sex,
-                  isBreedSpecific: true,
-                });
-              }
-            }
-          } else {
-            for (const classDefId of allBreedClassData.classDefinitionIds) {
-              allValues.push({
-                showId: show!.id,
-                classDefinitionId: classDefId,
-                breedId,
-                entryFee: fee,
-                sortOrder: sortOrder++,
-                isBreedSpecific: true,
-              });
-            }
-          }
-        }
-
-        // THE order and its numbers, one owner (lib/class-order.ts): group by
-        // group in RKC order (breed_groups.sortOrder), breeds by name, sections,
-        // numbered 1..N. This path used to insert with no class numbers at all
-        // (every class unnumbered until the secretary pressed Auto-number) and
-        // in the order the breeds were ticked.
-        await insertClassesInOrder(ctx.db, show!.id, allValues, { numbers: true });
       }
 
       // SV/WUSV ruleset auto-setup: spin up the full SV age-class structure

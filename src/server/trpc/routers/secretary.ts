@@ -50,6 +50,8 @@ import { compareClassDefinitionDefault } from '@/lib/class-order';
 import { applyShowClassOrder, insertClassesInOrder } from '@/server/services/class-order';
 import { BABY_PUPPY_NOT_ALLOWED_MESSAGE, classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
 import { newShowClassBreed } from '@/lib/show-class-breed';
+import { VARIETY_GROUP_NEEDED_MESSAGE, parseVarietyClassName, varietyNeedsGroup } from '@/lib/variety-class';
+import { changeClassification, loadClassification, planChangeInput, removeShowClasses } from '@/server/services/classification';
 import {
   shows,
   entries,
@@ -660,10 +662,13 @@ export const secretaryRouter = createTRPCRouter({
       return { deleted: true };
     }),
 
+  // For picking a breed's classes, so without the group and stakes classes
+  // ("AVNSC Puppy"): those are added by group, in the breed-by-breed editor.
   listClassDefinitions: publicProcedure.query(async ({ ctx }) => {
-    return ctx.db.query.classDefinitions.findMany({
+    const all = await ctx.db.query.classDefinitions.findMany({
       orderBy: (cd, { asc }) => [asc(cd.sortOrder), asc(cd.name)],
     });
+    return all.filter((cd) => !parseVarietyClassName(cd.name));
   }),
 
   updateOrganisation: secretaryProcedure
@@ -1929,11 +1934,8 @@ export const secretaryRouter = createTRPCRouter({
           message: BABY_PUPPY_NOT_ALLOWED_MESSAGE,
         });
       }
-      const isGroupVarietyClass = /^(avnsc|avibr|any variety not separately classified|any variety imported breed register)$/i.test(classDefinition.name.trim());
-      if (isGroupVarietyClass && input.classGroup == null) {
-        if (targetShow.scheduleData?.judgedOnGroupSystem) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: 'Choose the RKC breed group for this AVNSC or AVIBR class.' });
-        }
+      if (varietyNeedsGroup(classDefinition.name) && input.classGroup == null && targetShow.scheduleData?.judgedOnGroupSystem) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: VARIETY_GROUP_NEEDED_MESSAGE });
       }
 
       // Which breed the class is saved with — one owner (lib/show-class-breed.ts):
@@ -2237,12 +2239,8 @@ export const secretaryRouter = createTRPCRouter({
       if (!sc) throw new TRPCError({ code: 'NOT_FOUND', message: 'Class not found' });
       await verifyShowAccess(ctx.db, ctx.session.user.id, sc.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
-      const [deleted] = await ctx.db
-        .delete(showClasses)
-        .where(eq(showClasses.id, input.showClassId))
-        .returning({ id: showClasses.id });
-
-      return deleted!;
+      await removeShowClasses(ctx.db, sc.showId, [input.showClassId]);
+      return { id: input.showClassId };
     }),
 
   bulkDeleteShowClasses: secretaryProcedure
@@ -2255,29 +2253,57 @@ export const secretaryRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
-      // Check for existing entries on any of these classes
-      const existingEntries = await ctx.db.query.entryClasses.findFirst({
-        where: inArray(entryClasses.showClassId, input.showClassIds),
-        columns: { id: true },
+      return { deleted: await removeShowClasses(ctx.db, input.showId, input.showClassIds) };
+    }),
+
+  // ── Breed-by-breed classes of an all-breed show ─────────
+
+  /** A show's classes as a plan: the editor's starting point, and "same as last year". */
+  getClassification: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const { plan, ccBreedIds } = await loadClassification(ctx.db, input.showId);
+      return { plan, ccBreedIds };
+    }),
+
+  /** The club's earlier all-breed shows that have classes, latest first. */
+  previousClassifications: secretaryProcedure
+    .input(z.object({ organisationId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyOrgAccess(ctx.db, ctx.session.user.id, input.organisationId, { callerIsAdmin: ctx.callerIsAdmin });
+      const rows = await ctx.db.query.shows.findMany({
+        where: and(eq(shows.organisationId, input.organisationId), eq(shows.showScope, 'general'), eq(shows.showRuleset, 'rkc')),
+        columns: { id: true, name: true, startDate: true },
+        with: { showClasses: { columns: { breedId: true } } },
+        orderBy: [desc(shows.startDate)],
+        limit: 10,
       });
-      if (existingEntries) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message: 'Cannot delete — one or more of these classes already has entries. Remove the entries first.',
-        });
-      }
+      return rows
+        .filter((s) => s.showClasses.length > 0)
+        .map((s) => ({
+          id: s.id,
+          name: s.name,
+          startDate: s.startDate,
+          breeds: new Set(s.showClasses.flatMap((c) => c.breedId ?? [])).size,
+          classes: s.showClasses.length,
+        }));
+    }),
 
-      const deleted = await ctx.db
-        .delete(showClasses)
-        .where(
-          and(
-            inArray(showClasses.id, input.showClassIds),
-            eq(showClasses.showId, input.showId)
-          )
-        )
-        .returning({ id: showClasses.id });
-
-      return { deleted: deleted.length };
+  saveClassification: secretaryProcedure
+    .input(z.object({
+      showId: z.string().uuid(),
+      add: z.array(planChangeInput).max(6000),
+      remove: z.array(planChangeInput).max(6000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const show = await ctx.db.query.shows.findFirst({
+        where: eq(shows.id, input.showId),
+        columns: { id: true, status: true, showScope: true, showRuleset: true, breedId: true, firstEntryFee: true, juniorHandlerFee: true },
+      });
+      if (!show) throw new TRPCError({ code: 'NOT_FOUND' });
+      return changeClassification(ctx.db, show, input);
     }),
 
   reorderClasses: secretaryProcedure

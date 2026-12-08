@@ -756,19 +756,11 @@ export default function EnterShowPage() {
       ? sexFiltered.filter((sc) => !(sc as { svCoatType?: string | null }).svCoatType || (sc as { svCoatType?: string | null }).svCoatType === selectedDogCoatType)
       : sexFiltered;
 
-    // RKC rule: AVNSC classes are hidden when the show has breed-specific classes
-    // for this breed. Check if any classes have the dog's breedId set.
-    const hasBreedClasses = coatFiltered.some((sc) => sc.breedId != null);
-    const isAvnsc = (name: string) =>
-      /avnsc|not separately classified/i.test(name);
-
     // "Special Long Coat" classes only apply to German Shepherd Dogs
     const isGsd = isGsdBreed(selectedDog?.breed?.name ?? '');
 
-    const eligible = (hasBreedClasses
-      ? coatFiltered.filter((sc) => sc.breedId != null || !isAvnsc(sc.classDefinition.name))
-      : coatFiltered
-    ).filter((sc) => !isGsdOnlyClass(sc.classDefinition.name) || isGsd);
+    // AVNSC and other groups' classes are already left out by shows.getClasses.
+    const eligible = coatFiltered.filter((sc) => !isGsdOnlyClass(sc.classDefinition.name) || isGsd);
 
     const byCanonicalOrder = (a: (typeof eligible)[0], b: (typeof eligible)[0]) =>
       (a.classDefinition.sortOrder ?? 0) - (b.classDefinition.sortOrder ?? 0);

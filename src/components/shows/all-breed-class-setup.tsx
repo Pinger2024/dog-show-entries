@@ -5,6 +5,7 @@ import { Check, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { getPerBreedTemplates, perBreedClassTotal } from '@/lib/class-templates';
 import { compareBreedGroups } from '@/lib/class-order';
+import type { ClassificationPlan } from '@/lib/classification';
 import { ClassChipPicker } from '@/components/shows/class-chip-picker';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -36,6 +37,9 @@ export interface AllBreedClassData {
   classDefinitionIds: string[];
   /** Championship breeds for which Dog and Bitch CCs are allocated. */
   ccBreedIds: string[];
+  /** Set when the classes were copied from an earlier schedule or show: used
+   *  instead of the breeds and template above. */
+  classification?: { plan: ClassificationPlan; sourceName: string; offeredCcBreedIds: string[] } | null;
 }
 
 interface AllBreedClassSetupProps {

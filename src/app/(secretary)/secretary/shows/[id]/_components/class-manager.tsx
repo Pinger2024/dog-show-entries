@@ -26,6 +26,7 @@ import { formatCurrency, penceToPoundsString, poundsToPence } from '@/lib/date-u
 import { cn } from '@/lib/utils';
 import { getRelevantTemplates } from '@/lib/class-templates';
 import { classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
+import { varietyNeedsGroup } from '@/lib/variety-class';
 import { svCoatDisplayName } from '@/lib/class-labels';
 import { buildClassManagerGroups } from '../_lib/class-manager-groups';
 import { classOrderContext, numberShowClasses, orderAfterDrag } from '@/lib/class-order';
@@ -1302,7 +1303,7 @@ export function VarietyClassQuickAdd({ showId }: { showId: string }) {
       toast.error('Enter a valid fee in pounds');
       return;
     }
-    const needsGroup = isGroupSystem && /^(Any Variety Not Separately Classified|Any Variety Imported Breed Register)$/i.test(defName);
+    const needsGroup = isGroupSystem && varietyNeedsGroup(defName);
     if (needsGroup && !groupInputs[defId]) {
       toast.error('Choose the RKC breed group for this class');
       return;
@@ -1334,7 +1335,7 @@ export function VarietyClassQuickAdd({ showId }: { showId: string }) {
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {isGroupSystem && /^(Any Variety Not Separately Classified|Any Variety Imported Breed Register)$/i.test(def.name) && (
+              {isGroupSystem && varietyNeedsGroup(def.name) && (
                 <Select
                   value={groupInputs[def.id] ?? ''}
                   onValueChange={(value) => setGroupInputs((prev) => ({ ...prev, [def.id]: value }))}

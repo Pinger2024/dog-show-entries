@@ -1,4 +1,5 @@
 import { babyPuppyAllowed } from './baby-puppy-rule';
+import { varietyKind } from './variety-class';
 import { getRkcScheduleProfile } from '@/lib/rkc-schedule-profile';
 
 export interface RkcComplianceShow {
@@ -166,10 +167,10 @@ export function validateRkcSchedule({
     );
     for (const group of groups) {
       const hasAvnsc = licensedClasses.some((item) =>
-        isNamed(item, 'AVNSC', 'Any Variety Not Separately Classified') && item.classGroup === group,
+        varietyKind(item.className) === 'nsc' && item.classGroup === group,
       );
       const hasAvibr = licensedClasses.some((item) =>
-        isNamed(item, 'AVIBR', 'Any Variety Imported Breed Register') && item.classGroup === group,
+        varietyKind(item.className) === 'imported' && item.classGroup === group,
       );
       if (!hasAvnsc) {
         issues.push({ code: 'group_avnsc', severity: 'required', message: `${group} requires an AVNSC class assigned to that group.` });

@@ -47,7 +47,9 @@ import {
 import { EntryCloseHint, CloseDateRuleHint } from '@/components/shows/entry-close-hint';
 import { VenuePicker } from '@/components/show/venue-picker';
 import { CLASS_TEMPLATES, getRelevantTemplates, perBreedClassTotal } from '@/lib/class-templates';
-import { AllBreedClassSetup, type AllBreedClassData } from '@/components/shows/all-breed-class-setup';
+import type { AllBreedClassData } from '@/components/shows/all-breed-class-setup';
+import { AllBreedStart } from '@/components/shows/all-breed-start';
+import { planCounts } from '@/lib/classification';
 import { ClassChipPicker } from '@/components/shows/class-chip-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -474,7 +476,13 @@ export default function NewShowPage() {
           ? poundsToPence(Number(values.juniorHandlerFee))
           : undefined,
         // All-breed: pass breed + class data
-        allBreedClassData: (values.showScope === 'general' && allBreedData.selectedBreedIds.length > 0 && allBreedData.classDefinitionIds.length > 0)
+        classification: values.showScope === 'general' && allBreedData.classification
+          ? {
+              plan: allBreedData.classification.plan,
+              ccBreedIds: values.showType === 'championship' ? allBreedData.ccBreedIds : [],
+            }
+          : undefined,
+        allBreedClassData: (values.showScope === 'general' && !allBreedData.classification && allBreedData.selectedBreedIds.length > 0 && allBreedData.classDefinitionIds.length > 0)
           ? {
               breedIds: allBreedData.selectedBreedIds,
               classDefinitionIds: allBreedData.classDefinitionIds,
@@ -1451,11 +1459,12 @@ export default function NewShowPage() {
                   All-Breed Classes
                 </CardTitle>
                 <CardDescription>
-                  Choose the breeds, then the classes. Every breed starts with the same classes.
+                  The quickest way is to copy a show you have run before. You can change any breed afterwards.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <AllBreedClassSetup
+                <AllBreedStart
+                  organisationId={currentOrgId}
                   value={allBreedData}
                   onChange={handleAllBreedDataChange}
                   classDefinitions={classDefinitions ?? []}
@@ -1949,7 +1958,12 @@ function ReviewStep({
               <Pencil className="size-3" /> Edit
             </Button>
           </div>
-          {isAllBreed ? (
+          {isAllBreed && allBreedData.classification ? (
+            <p className="text-sm">
+              {planCounts(allBreedData.classification.plan).breeds} breeds and{' '}
+              {planCounts(allBreedData.classification.plan).classes.toLocaleString('en-GB')} classes, copied from {allBreedData.classification.sourceName}
+            </p>
+          ) : isAllBreed ? (
             allBreedData.selectedBreedIds.length > 0 && allBreedClasses.length > 0 ? (
               <div className="space-y-3">
                 <div className="grid grid-cols-3 gap-3">

@@ -84,6 +84,8 @@ export function varietyKind(name: string | null | undefined): VarietyKind | null
   return null;
 }
 
+export const VARIETY_GROUP_NEEDED_MESSAGE = 'Choose the RKC breed group for this AVNSC or AVIBR class.';
+
 /** AVNSC and AV Imported Register classes must name their group on a group-system show. */
 export function varietyNeedsGroup(name: string | null | undefined): boolean {
   const kind = varietyKind(name);

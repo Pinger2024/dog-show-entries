@@ -77,6 +77,7 @@ import { formatDate } from './_lib/show-utils';
 import { useShowId } from './_lib/show-context';
 import { PhaseActionPanel } from './_components/phase-action-panel';
 import { SetupWizard } from './_components/setup-wizard';
+import { BreedClassesCard } from './_components/breed-classes-card';
 import { ClassManager, BulkClassCreator, AddIndividualClass, VarietyClassQuickAdd } from './_components/class-manager';
 import { SundryItemManager } from './_components/sundry-item-manager';
 import { DiscountsSection } from './_components/discounts-section';
@@ -289,6 +290,7 @@ export default function OverviewPage() {
       <div>
         <SecLabel>Classes</SecLabel>
         <div className="space-y-6">
+          {show.showScope === 'general' && show.showRuleset !== 'wusv' && <BreedClassesCard showId={showId} status={show.status} />}
           <ClassManager showId={showId} showType={show.showType} showScope={show.showScope} showRuleset={show.showRuleset} classes={show.showClasses ?? []} />
 
           {/* Add classes — prominent when empty, folded into ClassManager when classes exist */}

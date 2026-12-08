@@ -354,12 +354,15 @@ export function compareClassDefinitionDefault(
  * Puppy, a Veteran after Open), or at the start of that section when every
  * class there comes later (a Minor Puppy). A class the secretary moved stays
  * where she put it. New classes with nothing to sit among follow the
- * definition order. Returns every class, existing and new, in show order.
+ * definition order, or the order given with `keepOrder` (a new show set up from
+ * an earlier schedule keeps that schedule's own order within each breed).
+ * Returns every class, existing and new, in show order.
  */
 export function placeNewClasses<T extends OrderableClass>(
   existing: readonly T[],
   added: readonly T[],
   ctx: ClassOrderContext,
+  opts: { keepOrder?: boolean } = {},
 ): T[] {
   const ordered = orderShowClasses(existing, ctx);
   const rank = new Map<T, number>(ordered.map((cls, i) => [cls, i]));
@@ -374,7 +377,9 @@ export function placeNewClasses<T extends OrderableClass>(
     runs.set(key, run);
   }
 
-  const addedInOrder = [...added].sort((a, b) => compareClassDefinitionDefault(a.classDefinition, b.classDefinition));
+  const addedInOrder = opts.keepOrder
+    ? [...added]
+    : [...added].sort((a, b) => compareClassDefinitionDefault(a.classDefinition, b.classDefinition));
   const step = 1 / (2 * (addedInOrder.length + 1));
   addedInOrder.forEach((cls, j) => {
     const run = runs.get(runKey(cls));
