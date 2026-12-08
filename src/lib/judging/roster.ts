@@ -20,6 +20,7 @@
  *
  * Pure: no db imports.
  */
+import { classNameWithGroup } from '../variety-class';
 import type { ScheduleJudge, SchedulePanelJudge } from '@/components/schedule/shared/types';
 import { judgeDisplayName } from './display-name';
 import { KIND_META, isJudgeAssignmentKind, type JudgeAssignmentKind } from './kinds';
@@ -47,6 +48,7 @@ export interface RosterRow {
 /** A class as the roster reads it: to name a `class` judge's class, and to
  *  know whether the show runs Junior Handling at all. */
 export interface RosterClass {
+  classGroup?: string | null;
   id: string;
   classDefinition?: { type?: string | null; name?: string | null } | null;
 }
@@ -90,7 +92,7 @@ export function judgesForShow(
   rows: Iterable<RosterRow>,
   classes: readonly RosterClass[],
 ): ShowRoster {
-  const className = new Map(classes.map((c) => [c.id, c.classDefinition?.name ?? null]));
+  const className = new Map(classes.map((c) => [c.id, classNameWithGroup(c)]));
   const judges = new Map<string, RosterJudge>();
   const lines: RosterLine[] = [];
   for (const row of rows) {

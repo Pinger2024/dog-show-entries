@@ -15,6 +15,7 @@
  *
  * Pure: the wizard (a client component) and tests both call it.
  */
+import { classNameWithGroup } from '../variety-class';
 import { classJudgingNeed, type ClassNeed, type JudgingShow } from './class-judge';
 import { isMultiBreedShow } from '../class-order';
 import { isBreedRow, isClassRow, isJuniorHandlingRow, isRefereeRow, isSpecialAwardsClassesRow, type JudgeAssignmentKind } from './kinds';
@@ -25,6 +26,7 @@ export interface WizardClass {
   id: string;
   breedId?: string | null;
   sex?: string | null;
+  classGroup?: string | null;
   breed?: { id: string; name: string } | null;
   classDefinition?: { type?: string | null; name?: string | null } | null;
 }
@@ -71,7 +73,7 @@ export function wizardChoices(show: JudgingShow, classes: readonly WizardClass[]
         kind: 'class',
         breedId: null,
         breedName: null,
-        label: sc.classDefinition?.name ?? 'Class',
+        label: classNameWithGroup(sc) ?? 'Class',
         sex: null,
         showClassId: sc.id,
         isJuniorHandling: false,

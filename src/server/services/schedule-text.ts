@@ -93,6 +93,44 @@ async function pdfLines(buffer: Buffer): Promise<string[]> {
   return lines;
 }
 
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' };
+
+/** A cell holding only which sex a class is for, as the reader knows it. */
+const SEX_CELLS: Record<string, string> = {
+  dog: 'Dog', dogs: 'Dog', d: 'Dog',
+  bitch: 'Bitch', bitches: 'Bitch', b: 'Bitch',
+  'dog or bitch': 'Dog or Bitch', 'dogs or bitches': 'Dog or Bitch', 'd/b': 'Dog or Bitch', 'd or b': 'Dog or Bitch', mixed: 'Dog or Bitch',
+};
+
+/**
+ * A Word file's lines. Classes are often typed in a table ("1 | Puppy"), and
+ * plain text extraction puts every cell on a line of its own, so a table row is
+ * made one line here: a space after a class number and before a Dog / Bitch
+ * cell (a class must never lose its sex), else a TAB between cells.
+ */
+async function wordLines(buffer: Buffer): Promise<string[]> {
+  const { value } = await mammoth.convertToHtml({ buffer }, { convertImage: mammoth.images.imgElement(async () => ({ src: '' })) });
+  return value
+    .replace(/<tr>([\s\S]*?)<\/tr>/g, (_, row: string) => {
+      const cells = row
+        .split(/<\/t[dh]>/)
+        .map((cell) => cell.replace(/<\/p>|<br \/>/g, ' ').replace(/<[^>]+>/g, '').trim())
+        .filter(Boolean)
+        .map((cell) => SEX_CELLS[cell.toLowerCase()] ?? cell);
+      const line = cells.reduce((text, cell) => {
+        const joined = /(^|\t)\d{1,4}\.?$/.test(text) || Object.values(SEX_CELLS).includes(cell);
+        return text ? `${text}${joined ? ' ' : '\t'}${cell}` : cell;
+      }, '');
+      return `${line}\n`;
+    })
+    .replace(/<\/(p|h[1-6]|li)>|<br \/>/g, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e: string) => ENTITIES[e]!)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
 export type ScheduleTextProblem = 'unreadable' | 'no_text' | 'too_long';
 
 export class ScheduleTextError extends Error {
@@ -107,7 +145,7 @@ export async function scheduleLines(buffer: Buffer, kind: 'pdf' | 'docx'): Promi
     lines =
       kind === 'pdf'
         ? await pdfLines(buffer)
-        : (await mammoth.extractRawText({ buffer })).value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        : await wordLines(buffer);
   } catch (err) {
     if (err instanceof ScheduleTextError) throw err;
     throw new ScheduleTextError('unreadable');

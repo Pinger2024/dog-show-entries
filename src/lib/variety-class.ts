@@ -84,6 +84,19 @@ export function varietyKind(name: string | null | undefined): VarietyKind | null
   return null;
 }
 
+/**
+ * A class's name where it stands alone, away from its group's heading: "AV Open
+ * (Hound Group)". Every group has an "AV Open", so a judge's offer, the judge
+ * list and the Add judge boxes must say which.
+ */
+export function classNameWithGroup(cls: {
+  classGroup?: string | null;
+  classDefinition?: { name?: string | null } | null;
+} | null | undefined): string | null {
+  const name = cls?.classDefinition?.name ?? null;
+  return name && cls?.classGroup ? `${name} (${cls.classGroup} Group)` : name;
+}
+
 export const VARIETY_GROUP_NEEDED_MESSAGE = 'Choose the RKC breed group for this AVNSC or AVIBR class.';
 
 /** AVNSC and AV Imported Register classes must name their group on a group-system show. */

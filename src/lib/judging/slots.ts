@@ -22,6 +22,7 @@
  *
  * Pure: no db imports, so the wizard (a client component) reads it too.
  */
+import { classNameWithGroup } from '../variety-class';
 import { isMultiBreedShow } from '../class-order';
 import {
   classJudgingNeed,
@@ -33,6 +34,7 @@ import {
 } from './class-judge';
 
 export interface SlotClass extends JudgedClass {
+  classGroup?: string | null;
   breed?: { id?: string | null; name?: string | null } | null;
 }
 
@@ -71,7 +73,7 @@ function slotLabel(show: JudgingShow, need: ClassNeed, cls: SlotClass): string {
   if (need === 'special_awards_classes') {
     return breedName ? `${breedName} — Special Awards Classes` : 'Special Awards Classes';
   }
-  if (need === 'class') return cls.classDefinition?.name ?? 'Class';
+  if (need === 'class') return classNameWithGroup(cls) ?? 'Class';
   // A class that names its breed is labelled by it — even a Junior Handling
   // class that carries one, as the dashboard always has.
   if (breedName) return breedName;

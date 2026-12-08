@@ -77,6 +77,8 @@ const levelFrom = (text: string): VarietyLevel | null => {
 
 const CODED = /(?<![\d£.:/-])(\d{1,4})\.?\s?([A-Z][A-Za-z]{0,6}?)\s?(D\/B|D|B)(?![A-Za-z/])/g;
 const NAMED = new RegExp(`(?<![\\d£.:/-])(\\d{1,4})\\.\\s?(${LEVEL_PATTERN})(?:\\s+(Dog or Bitch|D/B|Dog|Bitch))?(?=\\t|$)`, 'gi');
+/** A club's own typing, no full stop: "1 Puppy Dog or Bitch". Only under a breed or group heading. */
+const UNDOTTED = new RegExp(`(?<=^|\\t)(\\d{1,4}) (${LEVEL_PATTERN})(?:\\s+(Dog or Bitch|D/B|Dog|Bitch))?(?=\\t|$)`, 'gi');
 /** MBJ: one class a row, the breed in the middle. */
 const ROW = new RegExp(`^(\\d{1,4})\\.\\t(.+?)[\\t ](${LEVEL_PATTERN})(?: (Dog or Bitch|Dog|Bitch))?$`, 'i');
 /** "884 AV Toy Open" / "885 6-11 years" / "Class S727 Any Variety Puppy Dog". */
@@ -234,7 +236,9 @@ export function readSchedule(lines: readonly string[], breeds: readonly ImportBr
     tokens.length = 0;
     tokens.push(...coded);
     if (tokens.length === 0) {
-      for (const m of line.matchAll(NAMED)) {
+      const dotted = [...line.matchAll(NAMED)];
+      const underHeading = !stakes && (known ?? unknown ?? current) != null;
+      for (const m of dotted.length > 0 || !underHeading ? dotted : line.matchAll(UNDOTTED)) {
         tokens.push({ at: m.index, number: Number(m[1]), level: levelFrom(m[2]!), sex: sexFrom(m[3]), text: m[0] });
       }
     }

@@ -16,6 +16,7 @@
  * This module is pure (no db/node imports) so it is safe to import from a
  * client component as well as from server routers/services.
  */
+import { classNameWithGroup } from './variety-class';
 import {
   KIND_META,
   isJudgeAssignmentKind,
@@ -34,7 +35,7 @@ export interface JudgeAssignmentForClassification {
    *  driven by it, never by the row's shape. */
   kind: JudgeAssignmentKind;
   /** A `class` row's class (stakes, handling, AV): its name is the line. */
-  showClass?: { classDefinition?: { name?: string | null } | null } | null;
+  showClass?: { classGroup?: string | null; classDefinition?: { name?: string | null } | null } | null;
   /** A group-level panel row's group: "Toy Group", "Toy Puppy Group". */
   breedGroup?: { name?: string | null } | null;
 }
@@ -129,7 +130,7 @@ export function buildJudgeBreedAndClassification(
     }
     if (isClassRow(a)) {
       // One named class (stakes, handling, AV): the class is the line.
-      classLines.push(a.showClass?.classDefinition?.name ?? KIND_META.class.label);
+      classLines.push(classNameWithGroup(a.showClass) ?? KIND_META.class.label);
       continue;
     }
     // A breed judge. On a single-breed show the row may name no breed: it is
