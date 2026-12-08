@@ -248,6 +248,9 @@ export default function NewShowPage() {
   const [step, setStep] = useState(0);
   const [openSections, setOpenSections] = useState<string[]>(['classification', 'schedule', 'secretary']);
   const [selectedTemplates, setSelectedTemplates] = useState<string[]>([]);
+  // A previous schedule has been uploaded but its classes not used yet: without
+  // this, Continue would carry on and make a show with no classes.
+  const [scheduleWaiting, setScheduleWaiting] = useState(false);
   const [allBreedData, setAllBreedData] = useState<AllBreedClassData>({
     selectedBreedIds: [],
     selectedTemplateId: null,
@@ -1464,6 +1467,7 @@ export default function NewShowPage() {
               </CardHeader>
               <CardContent>
                 <AllBreedStart
+                  onScheduleWaiting={setScheduleWaiting}
                   organisationId={currentOrgId}
                   value={allBreedData}
                   onChange={handleAllBreedDataChange}
@@ -1631,6 +1635,10 @@ export default function NewShowPage() {
                         toast.error('Please fill in the required fields marked with *');
                         return;
                       }
+                    }
+                    if (step === 3 && scheduleWaiting) {
+                      toast.error('Press "Use these classes" first, or choose a different file.');
+                      return;
                     }
                     const missing = getMissingFields();
                     if (missing.length === 0) {

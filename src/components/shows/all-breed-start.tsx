@@ -17,8 +17,13 @@ import { Button } from '@/components/ui/button';
  */
 export function AllBreedStart({
   organisationId,
+  onScheduleWaiting,
   ...setup
-}: React.ComponentProps<typeof AllBreedClassSetup> & { organisationId: string }) {
+}: React.ComponentProps<typeof AllBreedClassSetup> & {
+  organisationId: string;
+  /** True while an uploaded schedule is on screen and not yet used. */
+  onScheduleWaiting: (waiting: boolean) => void;
+}) {
   const { value, onChange, showType } = setup;
   const [way, setWay] = useState<'upload' | 'pick' | null>(value.selectedBreedIds.length > 0 ? 'pick' : null);
   const [copying, setCopying] = useState<string | null>(null);
@@ -92,7 +97,7 @@ export function AllBreedStart({
     );
   }
 
-  if (way === 'upload') return <ScheduleUpload onUse={use} onBack={() => setWay(null)} />;
+  if (way === 'upload') return <ScheduleUpload onUse={use} onBack={() => setWay(null)} onWaiting={onScheduleWaiting} />;
 
   if (way === 'pick') {
     return (

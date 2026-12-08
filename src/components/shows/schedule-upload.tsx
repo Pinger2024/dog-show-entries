@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FileUp, Loader2 } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { BREED_GROUPS } from '@/lib/breed-groups';
@@ -18,9 +18,11 @@ const LEAVE_OUT = 'leave-out';
 export function ScheduleUpload({
   onUse,
   onBack,
+  onWaiting,
 }: {
   onUse: (result: { plan: ClassificationPlan; ccBreedIds: string[]; sourceName: string }) => void;
   onBack: () => void;
+  onWaiting: (waiting: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +30,11 @@ export function ScheduleUpload({
   /** Unknown heading → breed id, or LEAVE_OUT. */
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const { data: breeds } = trpc.breeds.list.useQuery();
+
+  useEffect(() => {
+    onWaiting(found != null);
+    return () => onWaiting(false);
+  }, [found, onWaiting]);
 
   async function upload(file: File) {
     setBusy(true);
@@ -121,7 +128,7 @@ export function ScheduleUpload({
       </ul>
 
       {headings.length > 0 && (
-        <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4">
+        <div className="space-y-3 rounded-lg border border-se-honey-line bg-se-honey-soft p-4">
           <p className="text-sm font-medium">Remi was not sure about {headings.length === 1 ? 'this one' : 'these'}. Which breed is it?</p>
           {headings.map((heading) => (
             <label key={heading} className="block space-y-1 text-sm">
@@ -145,7 +152,7 @@ export function ScheduleUpload({
       )}
 
       {read.missing.length > 0 && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
+        <div className="rounded-lg border border-se-honey-line bg-se-honey-soft p-4 text-sm">
           <p className="font-medium">Remi could not read {read.missing.length === 1 ? 'one class' : `${read.missing.length} classes`}</p>
           <p className="mt-1">
             Please look at class {read.missing.slice(0, 30).join(', ')}

@@ -4,6 +4,7 @@ import { firstEntryFeePhrase, firstEntryFeeRows, lateEntrySurchargeRow } from '@
 import { Document, Page, Text, View, Image, Link } from '@react-pdf/renderer';
 import { sponsorLogoSrc } from '@/lib/sponsor-logo';
 import { formatCurrency } from '@/lib/date-utils';
+import { classRuns } from './shared/class-pages';
 import { scheduleDefinitionsFor, RKC_NFC_DEFINITION } from '@/lib/rkc-class-definitions';
 import React from 'react';
 import type {
@@ -846,7 +847,9 @@ export function ShowScheduleMultibreed({
       {/* ════════════════════════════════════════════════════════════════════════
           SCHEDULE OF CLASSES
           ════════════════════════════════════════════════════════════════════ */}
-      <Page size="A5" style={s.page}>
+      {(() => {
+          const intro = (
+            <>
         <SectionBand title="Schedule of Classes" />
 
         {/* "Alphabetical order within group — not in ring order" disclaimer.
@@ -879,8 +882,9 @@ export function ShowScheduleMultibreed({
             <Text style={s.classTableHeaderText}>Breed</Text>
           </View>
         </View>
+            </>
+          );
 
-        {(() => {
           const isSac = (c: ScheduleClass) =>
             c.classType === 'special' && c.className.startsWith('Special Award Class');
           const sacDisplayName = (c: ScheduleClass) => {
@@ -1026,22 +1030,17 @@ export function ShowScheduleMultibreed({
 
           // Single-group multi-breed shows (e.g. a tiny group champ within
           // one RKC group) skip the heading band to avoid visual noise.
-          if (sections.length === 1 && ungrouped.length === 0) {
-            return (
-              <>
-                {renderCcNotices(sections[0].classes)}
-                {sections[0].classes.map(renderRow)}
-                {sacSection}
-              </>
-            );
-          }
+          const showHeadings = !(sections.length === 1 && ungrouped.length === 0);
+          // One <Page> per run of classes: too many rows in one fails (classRuns).
+          const runs = classRuns<ScheduleClass, (typeof sections)[number]>(sections);
 
-          return (
-            <>
-              {sections.map((section, si) => (
+          return runs.map((run, ri) => (
+            <Page key={`classes-${ri}`} size="A5" style={s.page}>
+              {ri === 0 && intro}
+              {run.map((section, si) => (
                 <View key={`section-${si}`}>
-                  <TwoColSectionHeader title={section.heading} />
-                  {section.judges && section.judges.length > 0 && (
+                  {showHeadings && <TwoColSectionHeader title={section.continued ? `${section.heading} (continued)` : section.heading} />}
+                  {showHeadings && !section.continued && section.judges && section.judges.length > 0 && (
                     <View
                       style={{
                         paddingVertical: 4,
@@ -1069,13 +1068,11 @@ export function ShowScheduleMultibreed({
                   {section.classes.map((cls, i) => renderRow(cls, i))}
                 </View>
               ))}
-              {sacSection}
-            </>
-          );
-        })()}
-
-        <Text style={s.footer} render={footerRender} fixed />
-      </Page>
+              {ri === runs.length - 1 && sacSection}
+              <Text style={s.footer} render={footerRender} fixed />
+            </Page>
+          ));
+      })()}
 
       {/* ════════════════════════════════════════════════════════════════════════
           DEFINITIONS OF CLASSES
