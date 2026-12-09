@@ -19,16 +19,16 @@ import { cn } from '@/lib/utils';
 export const metadata = {
   title: 'Pricing - Remi',
   description:
-    'Get in touch to find a plan that fits your club. DIY and fully-managed options available for dog show clubs across the UK.',
+    'Get in touch and we will agree a simple per-show price for your club. Online entries, schedules and catalogues for dog show clubs across the UK.',
 };
 
 const steps = [
   {
     icon: ClipboardList,
     number: 1,
-    title: 'Choose Your Plan',
+    title: 'Get in Touch',
     description:
-      'Pick the plan that fits your club. DIY if you want full control, or Managed if you want us to handle the admin.',
+      'Tell us about your club and your shows, and we will get you set up.',
   },
   {
     icon: Settings,
@@ -98,17 +98,17 @@ export default async function PricingPage() {
         <div className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
             <h1 className={cn(SE_H, 'animate-fade-in-up text-[2.5rem] leading-[1.15] sm:text-5xl')}>
-              A plan to fit{' '}
+              A price to fit{' '}
               <span className="text-primary">your club</span>
             </h1>
             <p className="after:mx-auto after:mt-3 after:block after:h-0.5 after:w-12 after:bg-se-honey after:content-[''] mx-auto mt-6 max-w-2xl animate-fade-in-up text-lg leading-relaxed text-muted-foreground [animation-delay:100ms] sm:text-xl">
-              Every club is different. We&apos;ll work out the right plan with you — whether
+              Every club is different. We&apos;ll work out the right price with you — whether
               you run one show a year or a busy calendar of championships.
             </p>
             <div className="mx-auto mt-8 max-w-2xl animate-fade-in-up rounded-2xl border bg-card/60 p-6 text-left text-sm leading-relaxed text-muted-foreground [animation-delay:200ms] sm:text-base">
               <p>
                 <strong className="text-foreground">For your club:</strong>{' '}
-                a simple per-show price scaled to the level of support you need.
+                a simple per-show price.
                 We&apos;ll agree it with you before your show goes live — no
                 surprise invoices, no hidden charges.
               </p>
@@ -132,8 +132,7 @@ export default async function PricingPage() {
             </h2>
             <p className="mx-auto mt-4 max-w-xl leading-relaxed text-muted-foreground">
               Send us a note with a few details about your club — number of shows a year,
-              typical entry numbers, whether you&apos;d like to run things yourself or have us
-              take care of the admin. We&apos;ll come back with a plan that makes sense.
+              and typical entry numbers. We&apos;ll come back with a price that makes sense.
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Button size="lg" asChild>
@@ -193,8 +192,8 @@ export default async function PricingPage() {
               Everything Your Club Needs
             </h2>
             <p className="mt-5 text-lg text-muted-foreground">
-              Both plans include a complete set of tools purpose-built for
-              running RKC-licensed dog shows.
+              A complete set of tools purpose-built for running RKC-licensed
+              dog shows.
             </p>
           </div>
           <div className="mx-auto mt-16 grid max-w-5xl gap-8 sm:grid-cols-2 lg:grid-cols-3">
@@ -263,7 +262,7 @@ export default async function PricingPage() {
               Frequently Asked Questions
             </h2>
             <p className="mt-5 text-lg text-muted-foreground">
-              Common questions about our pricing and plans.
+              Common questions about our pricing.
             </p>
           </div>
           <div className="mt-14 space-y-6">
@@ -305,8 +304,7 @@ export default async function PricingPage() {
               </h2>
               <p className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-primary-foreground/80">
                 Join the clubs already using Remi to run their shows. Sign up
-                today or get in touch to discuss which plan is right for your
-                club.
+                today or get in touch to talk about your club.
               </p>
               <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
                 <Button
