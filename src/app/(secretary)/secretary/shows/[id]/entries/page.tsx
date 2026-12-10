@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { RegistrationFlagsField } from '@/components/shows/registration-flags-field';
-import { appendRegistrationFlags, registrationFlagSuffix } from '@/lib/registration-flags';
+import { appendRegistrationFlags, atcAppliesToShow, registrationFlagSuffix } from '@/lib/registration-flags';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { formatSvClassName, svCoatDisplayName } from '@/lib/class-labels';
@@ -532,6 +532,7 @@ export default function EntriesPage() {
           <RegistrationFlagsDialog
             entry={flagsEntry}
             showId={showId}
+            showAtc={atcAppliesToShow(showData?.showRuleset)}
             onClose={() => setFlagsEntry(null)}
           />
         )}
@@ -1517,10 +1518,13 @@ function TransferClassDialog({
 function RegistrationFlagsDialog({
   entry,
   showId,
+  showAtc,
   onClose,
 }: {
   entry: EntryItem;
   showId: string;
+  /** `atcAppliesToShow(show.showRuleset)` — regionals take no ATC number. */
+  showAtc: boolean;
   onClose: () => void;
 }) {
   const [flags, setFlags] = useState({
@@ -1565,6 +1569,7 @@ function RegistrationFlagsDialog({
 
           <RegistrationFlagsField
             idPrefix={`sec-regflags-${entry.id}`}
+            showAtc={showAtc}
             value={flags}
             onChange={setFlags}
           />
@@ -1573,7 +1578,7 @@ function RegistrationFlagsDialog({
             Will print as{' '}
             <span className="font-semibold">
               {dogName}
-              {registrationFlagSuffix(flags)}
+              {registrationFlagSuffix(showAtc ? flags : { ...flags, atcNumber: '' })}
             </span>
           </p>
 
@@ -1590,7 +1595,7 @@ function RegistrationFlagsDialog({
                   naf: flags.naf,
                   taf: flags.taf,
                   cnaf: flags.cnaf,
-                  atcNumber: flags.atcNumber.trim() || undefined,
+                  atcNumber: showAtc ? flags.atcNumber.trim() || undefined : undefined,
                 })
               }
             >

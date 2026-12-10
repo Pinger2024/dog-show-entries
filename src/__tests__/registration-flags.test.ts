@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   registrationFlagSuffix,
   appendRegistrationFlags,
+  atcAppliesToShow,
+  atcNumberForShow,
 } from '@/lib/registration-flags';
 
 describe('registrationFlagSuffix', () => {
@@ -90,5 +94,41 @@ describe('ATC number', () => {
     expect(
       appendRegistrationFlags('SOME OVERSEAS DOG', { naf: true, atcNumber: 'ATC9999NOR' })
     ).toBe('SOME OVERSEAS DOG NAF (ATC9999NOR)');
+  });
+});
+
+/**
+ * Regional shows take no Authority to Compete number (Mandy 2026-12-10: "it
+ * doesn't need an ATC number for the British Sieger or any regional").
+ */
+describe('atcAppliesToShow / atcNumberForShow', () => {
+  it('RKC shows take an ATC number; regionals do not', () => {
+    expect(atcAppliesToShow('rkc')).toBe(true);
+    expect(atcAppliesToShow(null)).toBe(true);
+    expect(atcAppliesToShow('wusv')).toBe(false);
+  });
+
+  it('tidies the number on an RKC show and drops it on a regional', () => {
+    expect(atcNumberForShow(' 01234swe ', 'rkc')).toBe('ATC01234SWE');
+    expect(atcNumberForShow('ATC01234SWE', 'wusv')).toBeNull();
+    expect(atcNumberForShow('', 'rkc')).toBeNull();
+  });
+
+  it('every server save path goes through atcNumberForShow (one owner)', () => {
+    // formatAtcNumber on its own skips the regional rule, so outside its own
+    // module it may only be reached through atcNumberForShow.
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const full = join(dir, name);
+        if (statSync(full).isDirectory()) {
+          if (name !== '__tests__' && name !== 'node_modules') walk(full);
+        } else if (/\.(ts|tsx)$/.test(name) && !full.endsWith(join('lib', 'registration-flags.ts'))) {
+          if (/formatAtcNumber\(/.test(readFileSync(full, 'utf8'))) offenders.push(full);
+        }
+      }
+    };
+    walk(join(process.cwd(), 'src'));
+    expect(offenders).toEqual([]);
   });
 });
