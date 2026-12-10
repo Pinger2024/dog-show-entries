@@ -17,11 +17,11 @@ import {
  * (or hasn't) come through, so she must be able to set the flags herself.
  * They are per SHOW, so this writes to the entry, never to the dog.
  */
-async function seedEntry() {
+async function seedEntry(showRuleset: 'rkc' | 'wusv' = 'rkc') {
   const { user: secretary, org } = await makeSecretaryWithOrg();
   const exhibitor = await makeUser({ role: 'exhibitor' });
   const breed = await makeBreed();
-  const show = await makeShow({ organisationId: org.id });
+  const show = await makeShow({ organisationId: org.id, showRuleset });
   const dog = await makeDog({ ownerId: exhibitor.id, breedId: breed.id });
   const entry = await makeEntry({
     showId: show.id,
@@ -94,5 +94,26 @@ describe('secretary.updateEntryRegistrationFlags', () => {
     expect(row?.naf).toBe(false);
     expect(row?.taf).toBe(false);
     expect(row?.cnaf).toBe(false);
+  });
+});
+
+describe('secretary.updateEntryRegistrationFlags — ATC by show type', () => {
+  it('stores an ATC number on an RKC show', async () => {
+    const { secretary, entry } = await seedEntry('rkc');
+    await createTestCaller(secretary).secretary.updateEntryRegistrationFlags({
+      entryId: entry!.id, naf: false, taf: false, cnaf: false, atcNumber: '01234swe',
+    });
+    const [row] = await testDb.select().from(entries).where(eq(entries.id, entry!.id));
+    expect(row?.atcNumber).toBe('ATC01234SWE');
+  });
+
+  it('does not store an ATC number on a regional show (Mandy 2026-12-10)', async () => {
+    const { secretary, entry } = await seedEntry('wusv');
+    await createTestCaller(secretary).secretary.updateEntryRegistrationFlags({
+      entryId: entry!.id, naf: true, taf: false, cnaf: false, atcNumber: 'ATC01234SWE',
+    });
+    const [row] = await testDb.select().from(entries).where(eq(entries.id, entry!.id));
+    expect(row?.naf).toBe(true);
+    expect(row?.atcNumber).toBeNull();
   });
 });

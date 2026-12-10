@@ -67,6 +67,7 @@ import {
 } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { RegistrationFlagsField } from '@/components/shows/registration-flags-field';
+import { atcAppliesToShow } from '@/lib/registration-flags';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
@@ -2159,6 +2160,7 @@ export default function EnterShowPage() {
                   {entry.entryType === 'standard' && (
                     <RegistrationFlagsField
                       idPrefix={`regflags-${entry.id}`}
+                      showAtc={atcAppliesToShow(show?.showRuleset)}
                       value={{
                         naf: entry.naf ?? false,
                         taf: entry.taf ?? false,

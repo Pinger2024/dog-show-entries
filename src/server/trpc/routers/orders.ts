@@ -59,7 +59,7 @@ import { hasJudgingConflict } from '@/lib/judge-exhibitor-conflict';
 import { entryAgeError } from '@/lib/date-utils';
 import { PARKING_KINDS } from '@/lib/sundry-kind';
 import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
-import { formatAtcNumber } from '@/lib/registration-flags';
+import { atcNumberForShow } from '@/lib/registration-flags';
 import { specialAwardClassFee } from '@/lib/class-labels';
 import { dogAccessCondition } from '@/server/dog-access';
 
@@ -823,7 +823,7 @@ async function placeOrder(
         naf: entryInput.naf,
         taf: entryInput.taf,
         cnaf: entryInput.cnaf,
-        atcNumber: formatAtcNumber(entryInput.atcNumber),
+        atcNumber: atcNumberForShow(entryInput.atcNumber, show.showRuleset),
       })
       .returning();
 

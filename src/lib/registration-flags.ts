@@ -21,6 +21,8 @@
  * exports can never disagree.
  */
 
+import { isRegionalShow } from '@/lib/show-types';
+
 export type RegistrationFlags = {
   naf?: boolean | null;
   taf?: boolean | null;
@@ -48,6 +50,29 @@ export function formatAtcNumber(raw: string | null | undefined): string | null {
   const trimmed = raw?.trim().replace(/\s+/g, '').toUpperCase();
   if (!trimmed) return null;
   return trimmed.startsWith('ATC') ? trimmed : `ATC${trimmed}`;
+}
+
+/**
+ * Does this show ask for an Authority to Compete number at all? ATC is an RKC
+ * requirement for a dog living outside the UK. Regional shows (GSDL British
+ * Regional Group, WUSV rules) don't need one: Mandy 2026-12-10, "it doesn't
+ * need an ATC number for the British Sieger or any regional". Offering the box
+ * there would make an overseas exhibitor think they had to fill it in.
+ *
+ * The ONE owner: the entry page, the secretary's paperwork dialog and every
+ * server path that saves an entry ask this, never `isRegionalShow` directly.
+ */
+export function atcAppliesToShow(showRuleset: string | null | undefined): boolean {
+  return !isRegionalShow(showRuleset);
+}
+
+/** The ATC number to store for an entry at this show: tidied by
+ *  `formatAtcNumber`, or null on a show that doesn't take ATC numbers. */
+export function atcNumberForShow(
+  raw: string | null | undefined,
+  showRuleset: string | null | undefined,
+): string | null {
+  return atcAppliesToShow(showRuleset) ? formatAtcNumber(raw) : null;
 }
 
 /**

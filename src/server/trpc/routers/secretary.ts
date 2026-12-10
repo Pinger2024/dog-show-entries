@@ -28,7 +28,7 @@ import { sendOrderPaidEmails } from '@/server/services/email';
 import { DEFAULT_MANUAL_PAYMENT_METHOD, MANUAL_PAYMENT_METHODS } from '@/lib/manual-payment-method';
 import { computeJudgeCoverage } from '@/server/services/judge-coverage';
 import { priceManualEntry } from '@/server/services/manual-entry-pricing';
-import { formatAtcNumber } from '@/lib/registration-flags';
+import { atcNumberForShow } from '@/lib/registration-flags';
 import { computePrizeCardCounts } from '@/lib/prize-card-counts';
 import { optionalTypedText, requiredTypedText } from '@/lib/typed-text';
 import { BRAND } from '@/lib/brand';
@@ -1757,6 +1757,10 @@ export const secretaryRouter = createTRPCRouter({
       await verifyShowAccess(ctx.db, ctx.session.user.id, entry.showId, {
         callerIsAdmin: ctx.callerIsAdmin,
       });
+      const entryShow = await ctx.db.query.shows.findFirst({
+        where: eq(shows.id, entry.showId),
+        columns: { showRuleset: true },
+      });
 
       const [updated] = await ctx.db
         .update(entries)
@@ -1764,7 +1768,7 @@ export const secretaryRouter = createTRPCRouter({
           naf: input.naf,
           taf: input.taf,
           cnaf: input.cnaf,
-          atcNumber: formatAtcNumber(input.atcNumber),
+          atcNumber: atcNumberForShow(input.atcNumber, entryShow?.showRuleset),
           updatedAt: new Date(),
         })
         .where(eq(entries.id, input.entryId))
@@ -3936,7 +3940,7 @@ export const secretaryRouter = createTRPCRouter({
           naf: input.naf,
           taf: input.taf,
           cnaf: input.cnaf,
-          atcNumber: formatAtcNumber(input.atcNumber),
+          atcNumber: atcNumberForShow(input.atcNumber, show.showRuleset),
           totalFee: classFee,
           orderId: order!.id,
           status: 'confirmed',
