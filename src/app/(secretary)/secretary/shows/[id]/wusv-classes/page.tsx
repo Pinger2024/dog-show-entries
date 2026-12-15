@@ -220,7 +220,7 @@ export default function WusvClassesPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           {ownJhNames.length > 0 && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <div className="rounded-lg border border-se-honey-line bg-se-honey-soft p-3 text-sm text-se-ink">
               This show already has its own Junior Handling: {ownJhNames.join(', ')}. Leave these boxes unticked,
               or remove those classes first and then tick these, so there is only one set.
             </div>
