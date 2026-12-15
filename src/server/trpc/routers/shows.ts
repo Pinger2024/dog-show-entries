@@ -36,7 +36,8 @@ import type { RegionalFeeConfig } from '@/server/db/schema/shows';
 import { PUBLIC_SHOW_STATUSES } from '@/lib/public-show-statuses';
 import { scheduleCatalogueRefresh } from '@/server/services/catalogue-jobs';
 import { listResultsShows, showIdsWithPublishedResults } from '@/server/services/results-shows';
-import { SV_CLASS_AUTO_CREATE_COMBOS, isUnnumberedClassDef } from '@/lib/class-labels';
+import { isUnnumberedClassDef } from '@/lib/class-labels';
+import { buildWusvClassRows, loadWusvClassDefs } from '@/server/services/wusv-class-setup';
 import { newShowClassBreed } from '@/lib/show-class-breed';
 import type { Database } from '@/server/db';
 
@@ -763,35 +764,17 @@ export const showsRouter = createTRPCRouter({
       // don't have to tick every class one at a time. They can then
       // customise on /secretary/shows/[id]/wusv-classes (Amanda 2026-05-19).
       if (showData.showRuleset === 'wusv') {
-        const svAgeDefs = await ctx.db.query.classDefinitions.findMany({
-          where: eq(classDefinitions.type, 'sv_age'),
-          orderBy: [asc(classDefinitions.sortOrder)],
+        // Every age class plus the two standard Junior Handling classes, from
+        // the one owner the SV Classes page also uses (Mandy 8581: a new
+        // regional show had no Junior Handling, so a secretary made her own).
+        const svValues = buildWusvClassRows({
+          showId: show!.id,
+          defs: await loadWusvClassDefs(ctx.db),
+          entryFee: firstEntryFee ?? entryFee ?? 0,
+          juniorHandlerFee,
+          includeJh6_11: true,
+          includeJh12_16: true,
         });
-        const fee = firstEntryFee ?? entryFee ?? 0;
-        const svValues: Array<{
-          showId: string;
-          classDefinitionId: string;
-          sex: 'dog' | 'bitch' | null;
-          svCoatType: 'stock' | 'long_stock' | null;
-          entryFee: number;
-          sortOrder: number;
-          classNumber: number;
-        }> = [];
-        let idx = 0;
-        for (const def of svAgeDefs) {
-          for (const { sex, coat } of SV_CLASS_AUTO_CREATE_COMBOS) {
-            svValues.push({
-              showId: show!.id,
-              classDefinitionId: def.id,
-              sex,
-              svCoatType: coat,
-              entryFee: fee,
-              sortOrder: idx,
-              classNumber: idx + 1,
-            });
-            idx++;
-          }
-        }
         if (svValues.length > 0) {
           await ctx.db.insert(showClasses).values(svValues);
         }

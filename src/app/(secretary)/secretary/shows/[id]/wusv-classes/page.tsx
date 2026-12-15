@@ -5,7 +5,7 @@ import { Loader2, Save, Shield } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { useShowId } from '../_lib/show-context';
-import { poundsToPence, penceToPoundsString } from '@/lib/date-utils';
+import { poundsToPence, penceToPoundsString, formatCurrency } from '@/lib/date-utils';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { looksLikeJuniorHandlingName } from '@/lib/class-labels';
 
 const AGE_CLASS_DISPLAY: Record<string, string> = {
   'Baby Puppy': 'Baby Puppy',
@@ -49,6 +50,11 @@ export default function WusvClassesPage() {
   const [initialised, setInitialised] = useState(false);
 
   const isWusv = show?.showRuleset === 'wusv';
+  // Junior Handling classes the secretary made herself (not Remi's standard ones).
+  const ownJhNames = (show?.showClasses ?? [])
+    .filter((sc) => sc.classDefinition?.type !== 'junior_handler' && looksLikeJuniorHandlingName(sc.classDefinition?.name))
+    .map((sc) => sc.classDefinition?.name ?? '');
+  const jhFeePence = show?.juniorHandlerFee ?? null;
 
   // Initialise state from existing show data once both queries resolve
   useEffect(() => {
@@ -73,11 +79,12 @@ export default function WusvClassesPage() {
       setSelectedAgeIds(new Set(classDefs.map((d) => d.id)));
     }
 
-    // JH state
+    // JH state: tick what the show already has. A show with its own
+    // home-made Junior Handling starts unticked, so saving can't add a second set.
     const jhNames = show.showClasses
       .filter((sc) => sc.classDefinition?.type === 'junior_handler')
       .map((sc) => sc.classDefinition?.name ?? '');
-    if (activeAgeIds.size > 0 || jhNames.length > 0) {
+    if (activeAgeIds.size > 0 || jhNames.length > 0 || ownJhNames.length > 0) {
       setIncludeJh6_11(jhNames.some((n) => n.includes('6-11')));
       setIncludeJh12_16(jhNames.some((n) => n.includes('12-16')));
     }
@@ -139,7 +146,7 @@ export default function WusvClassesPage() {
             Entry Fees
           </CardTitle>
           <CardDescription>
-            All SV age classes share the same entry fee. Junior Handling is free.
+            All SV age classes share the same entry fee.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -207,10 +214,17 @@ export default function WusvClassesPage() {
         <CardHeader>
           <CardTitle>Junior Handling</CardTitle>
           <CardDescription>
-            WUSV shows include Junior Handling classes. Both age groups are included by default.
+            Junior Handling for ages 6–11 and 12–16.{' '}
+            {jhFeePence ? `The fee is ${formatCurrency(jhFeePence)}` : 'It is free'}, as set in the show&apos;s fees.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
+          {ownJhNames.length > 0 && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              This show already has its own Junior Handling: {ownJhNames.join(', ')}. Leave these boxes unticked,
+              or remove those classes first and then tick these, so there is only one set.
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {[
               { label: 'Junior Handler (6–11)', value: includeJh6_11, set: setIncludeJh6_11 },
