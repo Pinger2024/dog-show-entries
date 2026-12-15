@@ -52,6 +52,24 @@ export function isJuniorHandler(cls: ClassKindInput): boolean {
 }
 
 /**
+ * Does a class NAME read as Junior Handling, whatever its type?
+ *
+ * {@link isJuniorHandler} goes by type, which is what every entry, fee and
+ * catalogue path uses. A secretary-made class called "Junior Handling 6-11yrs"
+ * is type 'special', so Remi would treat it as an ordinary dog class (National
+ * Longcoat, Mandy 8581, 15 Dec 2026). This catches such names so the secretary
+ * is sent to the standard Junior Handling classes instead.
+ */
+/** What a secretary is told when she tries to make her own Junior Handling class. */
+export const JUNIOR_HANDLING_USE_STANDARD_MESSAGE =
+  "Remi already has Junior Handling classes, so there's no need to make your own. On a regional show, tick them on the SV Classes page. On other shows, pick a Junior Handling class from the class list. Their price is the Junior Handling fee in the show's fees.";
+
+export function looksLikeJuniorHandlingName(name: string | null | undefined): boolean {
+  if (!name) return false;
+  return /\bjunior\s*handl|\b(jha|ykc)\s*handl|^\s*jh\b/i.test(name);
+}
+
+/**
  * Canonical SV/WUSV age order. Baby Puppy FIRST and INCLUDED in the numbered
  * set (Amanda 2026-05-28 — a club that runs Baby Puppy wants it as class 1/2;
  * a club that doesn't simply deletes it and Minor Puppy becomes class 1).

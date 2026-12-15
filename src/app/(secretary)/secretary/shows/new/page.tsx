@@ -1498,9 +1498,10 @@ export default function NewShowPage() {
                   <ul className="text-sm text-muted-foreground list-disc pl-5 space-y-1">
                     <li>All SV age classes (Baby Puppy → Working) split by sex × coat type (Long Coat / Short Coat)</li>
                     <li>Same entry fee on every SV age class</li>
+                    <li>Junior Handling for ages 6–11 and 12–16, at the Junior Handling fee you set (free if you leave it blank)</li>
                   </ul>
                   <p className="text-xs text-muted-foreground pt-1">
-                    You can fine-tune which age classes to include, change the fee, or add Junior Handling on the <strong>SV Classes</strong> page after the show is created.
+                    You can choose which classes to include or change the fee on the <strong>SV Classes</strong> page after the show is created.
                   </p>
                 </div>
               </CardContent>

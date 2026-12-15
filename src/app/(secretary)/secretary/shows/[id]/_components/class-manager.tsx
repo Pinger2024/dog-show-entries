@@ -1055,10 +1055,15 @@ export function AddIndividualClass({ showId }: { showId: string }) {
         toast.error('Enter a class name');
         return;
       }
-      const newDef = await createDefMutation.mutateAsync({
-        name: newClassName.trim(),
-      });
-      defId = newDef.id;
+      try {
+        const newDef = await createDefMutation.mutateAsync({
+          name: newClassName.trim(),
+        });
+        defId = newDef.id;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not create the class');
+        return;
+      }
     }
 
     if (!defId) {

@@ -45,10 +45,11 @@ import {
   missingSecretaryDetails,
 } from '@/lib/show-setup-requirements';
 import { wizardStepPath, wizardStepLabel, type WizardStepKey } from '@/lib/show-setup-steps';
-import { SV_CLASS_AUTO_CREATE_COMBOS } from '@/lib/class-labels';
+import { isUnnumberedClassDef, looksLikeJuniorHandlingName, JUNIOR_HANDLING_USE_STANDARD_MESSAGE } from '@/lib/class-labels';
 import { compareClassDefinitionDefault } from '@/lib/class-order';
 import { applyShowClassOrder, insertClassesInOrder } from '@/server/services/class-order';
 import { BABY_PUPPY_NOT_ALLOWED_MESSAGE, classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
+import { buildWusvClassRows, loadWusvClassDefs } from '@/server/services/wusv-class-setup';
 import { newShowClassBreed } from '@/lib/show-class-breed';
 import { VARIETY_GROUP_NEEDED_MESSAGE, parseVarietyClassName, varietyNeedsGroup } from '@/lib/variety-class';
 import { changeClassification, loadClassification, planChangeInput, removeShowClasses } from '@/server/services/classification';
@@ -1894,6 +1895,12 @@ export const secretaryRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // A home-made "Junior Handling" class is saved as an ordinary class, so
+      // entries would ask for a dog, not a handler (National Longcoat, Mandy
+      // 8581). Send the secretary to the standard ones instead.
+      if (looksLikeJuniorHandlingName(input.name)) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: JUNIOR_HANDLING_USE_STANDARD_MESSAGE });
+      }
       const [created] = await ctx.db
         .insert(classDefinitions)
         .values({
@@ -7223,7 +7230,7 @@ export const secretaryRouter = createTRPCRouter({
       const existing = await ctx.db.query.showClasses.findMany({
         where: eq(showClasses.showId, input.showId),
         with: {
-          classDefinition: { columns: { type: true } },
+          classDefinition: { columns: { type: true, name: true } },
           entryClasses: { columns: { id: true } },
         },
       });
@@ -7245,72 +7252,43 @@ export const secretaryRouter = createTRPCRouter({
       const hasClasses = input.selectedAgeDefIds.length > 0 || input.includeJh6_11 || input.includeJh12_16;
 
       // Load defs before opening transaction (reads don't need to be atomic with the writes)
-      const [ageDefs, jhDefs] = await Promise.all([
-        input.selectedAgeDefIds.length > 0
-          ? ctx.db.query.classDefinitions.findMany({
-              where: and(
-                eq(classDefinitions.type, 'sv_age'),
-                inArray(classDefinitions.id, input.selectedAgeDefIds)
-              ),
-              orderBy: [asc(classDefinitions.sortOrder)],
-            })
-          : Promise.resolve([]),
-        (input.includeJh6_11 || input.includeJh12_16)
-          ? ctx.db.query.classDefinitions.findMany({
-              where: eq(classDefinitions.type, 'junior_handler'),
-              orderBy: [asc(classDefinitions.sortOrder)],
-            })
-          : Promise.resolve([]),
+      const [defs, showRow] = await Promise.all([
+        loadWusvClassDefs(ctx.db, input.selectedAgeDefIds),
+        ctx.db.query.shows.findFirst({
+          where: eq(shows.id, input.showId),
+          columns: { juniorHandlerFee: true },
+        }),
       ]);
 
-      if (input.includeJh6_11 && !jhDefs.find((d) => d.name === 'Junior Handler (6-11)')) {
+      if (input.includeJh6_11 && !defs.jh6_11) {
         throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Junior Handler (6-11) class definition not found' });
       }
-      if (input.includeJh12_16 && !jhDefs.find((d) => d.name === 'Junior Handler (12-16)')) {
+      if (input.includeJh12_16 && !defs.jh12_16) {
         throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Junior Handler (12-16) class definition not found' });
       }
 
-      // Order and numbers come from the class order owner (the SV order via
-      // canonicalSvClassOrder; Junior Handling unnumbered, isUnnumberedClassDef).
-      const values: {
-        showId: string;
-        classDefinitionId: string;
-        sex: 'dog' | 'bitch' | null;
-        svCoatType: 'stock' | 'long_stock' | null;
-        entryFee: number;
-        sortOrder: number;
-      }[] = [];
-
-      // Placeholder running order — insertClassesInOrder writes the real one.
-      let sortOrder = 0;
-      for (const def of ageDefs) {
-        for (const { sex, coat } of SV_CLASS_AUTO_CREATE_COMBOS) {
-          values.push({
-            showId: input.showId,
-            classDefinitionId: def.id,
-            sex,
-            svCoatType: coat,
-            entryFee: input.entryFee,
-            sortOrder: sortOrder++,
-          });
-        }
-      }
-
-      for (const [include, name] of [
-        [input.includeJh6_11, 'Junior Handler (6-11)'],
-        [input.includeJh12_16, 'Junior Handler (12-16)'],
-      ] as const) {
-        if (!include) continue;
-        const def = jhDefs.find((d) => d.name === name)!;
-        values.push({
-          showId: input.showId,
-          classDefinitionId: def.id,
-          sex: null,
-          svCoatType: null,
-          entryFee: 0,
-          sortOrder: sortOrder++,
+      const nonManaged = existing.filter((sc) => !managedIds.includes(sc.id));
+      // A show that already has its own Junior Handling class must not get a
+      // second set (National Longcoat, 14 Dec 2026: both sets ended up live).
+      const ownJh = nonManaged.filter((sc) => looksLikeJuniorHandlingName(sc.classDefinition?.name));
+      if (ownJh.length > 0 && (input.includeJh6_11 || input.includeJh12_16)) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: `This show already has its own Junior Handling (${ownJh.map((sc) => sc.classDefinition?.name).join(', ')}). Untick Junior Handler here, or remove those classes first, so there is only one set.`,
         });
       }
+      // One owner for a regional show's class rows (also used by shows.create).
+      // Junior Handling rows carry the show's own Junior Handling fee, so saving
+      // this page never resets a £1 fee to free. Order and numbers come from the
+      // class order owner (insertClassesInOrder).
+      const values = buildWusvClassRows({
+        showId: input.showId,
+        defs,
+        entryFee: input.entryFee,
+        juniorHandlerFee: showRow?.juniorHandlerFee,
+        includeJh6_11: input.includeJh6_11,
+        includeJh12_16: input.includeJh12_16,
+      });
 
       await ctx.db.transaction(async (tx) => {
         if (managedIds.length > 0) {
