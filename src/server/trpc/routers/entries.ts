@@ -503,7 +503,7 @@ export const entriesRouter = createTRPCRouter({
           order: {
             with: {
               orderSundryItems: {
-                // Kennel / Progeny Groups are read via orders.myGroupBookings
+                // Kennel Groups are read via orders.myGroupBookings
                 // (names only) - never this relation, which holds the
                 // secretary's entry links.
                 with: { sundryItem: true },

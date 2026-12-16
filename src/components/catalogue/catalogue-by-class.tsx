@@ -1203,7 +1203,7 @@ export function CatalogueByClass({ show, entries, compact, judgeResults }: Props
           `isSvShow` here. Order: principal-awards write-in (results,
           straight after the last class) → Not For Competition list →
           exhibitor index. */}
-      {/* Kennel / Progeny Groups straight after the classes - prints only
+      {/* Kennel and Progeny Groups straight after the classes - print only
           when the show has booked groups (regional shows; see GroupsPages). */}
       <GroupsPages show={show} />
       {backMatter.awardsWriteIn && <BestsWriteInPage show={show} />}

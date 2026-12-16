@@ -6,7 +6,7 @@ import { ExtrasOnlyConfirmation } from '@/app/(shows)/shows/[id]/enter/extras-on
 import type { GroupBookingDetails } from '@/lib/group-bookings';
 
 /**
- * The Kennel / Progeny Group screens, rendered: the words an exhibitor sees,
+ * The Kennel Group screens, rendered: the words an exhibitor sees,
  * the starting number of dog boxes, the soft reminders (never a block), the
  * club's per-order limit, and the groups on the confirmation.
  */
@@ -14,7 +14,6 @@ const noop = () => {};
 const html = (el: React.ReactElement) => renderToStaticMarkup(el).replace(/&#x27;|&#39;/g, "'");
 const kennelItem = { id: 'k1', name: 'Kennel Group', priceInPence: 1000, kind: 'kennel_group' as const, maxPerOrder: null };
 const vomHaus: GroupBookingDetails = {
-  groupType: 'kennel',
   kennelName: 'vom Haus',
   coat: 'long_stock',
   dogs: [{ name: 'Arko vom Haus' }, { name: 'Bella vom Haus' }],
@@ -63,7 +62,7 @@ describe('group booking screens', () => {
 
   it('the Kennel Group form starts with 3 dog boxes, Long Coat / Short Coat, and the rules', () => {
     const out = html(
-      <GroupBookingForm groupType="kennel" value={emptyGroupForm('kennel')} onChange={noop} idPrefix="t" />,
+      <GroupBookingForm value={emptyGroupForm()} onChange={noop} idPrefix="t" />,
     );
     expect(out.match(/id="t-dog-\d+"/g)).toHaveLength(3);
     expect(out).toContain('Long Coat');
@@ -72,20 +71,10 @@ describe('group booking screens', () => {
     expect(out).toContain('Add another dog');
   });
 
-  it('the Progeny Group form starts with 5 dog boxes and asks sire or dam', () => {
-    const out = html(
-      <GroupBookingForm groupType="progeny" value={emptyGroupForm('progeny')} onChange={noop} idPrefix="t" />,
-    );
-    expect(out.match(/id="t-dog-\d+"/g)).toHaveLength(5);
-    expect(out).toContain('Sire (the father)');
-    expect(out).toContain('Dam (the mother)');
-  });
-
   it('too few dogs is a gentle reminder that says they can still book', () => {
     const out = html(
       <GroupBookingForm
-        groupType="kennel"
-        value={{ ...emptyGroupForm('kennel'), kennelName: 'vom Haus', coat: 'stock', dogs: ['Arko', '', ''] }}
+        value={{ ...emptyGroupForm(), kennelName: 'vom Haus', coat: 'stock', dogs: ['Arko', '', ''] }}
         onChange={noop}
         idPrefix="t"
       />,

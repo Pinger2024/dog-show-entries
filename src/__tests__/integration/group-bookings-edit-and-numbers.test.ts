@@ -1,5 +1,5 @@
 /**
- * Kennel / Progeny Groups, second round (Mandy, Dec 2026):
+ * Kennel Groups, second round (Mandy, Dec 2026):
  *
  *  A) The person who booked a group can change it themselves until entries
  *     close (entryWindowOpen); after that only the secretary. Same writer.
@@ -79,7 +79,6 @@ async function setup() {
     groupBookings: [
       {
         sundryItemId: kennel!.id,
-        groupType: 'kennel',
         kennelName: 'vom Haus',
         coat: 'long_stock',
         // Typed differently from the registered names; one nobody entered;
@@ -99,7 +98,6 @@ async function setup() {
 }
 
 const kennelDetails = (names: string[], coat: 'long_stock' | 'stock' = 'long_stock') => ({
-  groupType: 'kennel' as const,
   kennelName: 'vom Haus',
   coat,
   dogs: names.map((name) => ({ name })),
@@ -107,7 +105,7 @@ const kennelDetails = (names: string[], coat: 'long_stock' | 'stock' = 'long_sto
 
 async function catalogueDogs(showId: string) {
   const snap = await buildCatalogueSnapshot(testDb, showId);
-  return { dogs: snap.showInfoBase.groupBookings![0]!.dogs, hash: computeSnapshotHash(snap) };
+  return { dogs: snap.showInfoBase.kennelGroups![0]!.dogs, hash: computeSnapshotHash(snap) };
 }
 
 describe('A) the booker changes their own group until entries close', () => {

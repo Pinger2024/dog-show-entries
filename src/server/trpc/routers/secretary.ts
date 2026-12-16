@@ -221,7 +221,7 @@ async function assertSundryKindsAllowed(db: Database, showId: string, kinds: rea
   if (kinds.some((k) => !sundryKindAllowedOnShow(k, show?.showRuleset))) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      message: 'Kennel Groups and Progeny Groups can only be offered at regional shows.',
+      message: 'Kennel Groups can only be offered at regional shows.',
     });
   }
 }
@@ -1740,16 +1740,13 @@ export const secretaryRouter = createTRPCRouter({
         };
       });
 
-      // Kennel / Progeny Groups booked — the same "booked" the catalogue
+      // Kennel Groups booked — the same "booked" the catalogue
       // prints (services/group-bookings.ts).
       // Each dog resolved to its entry (catalogue number) - secretary only.
       const groupBookings = (await listBookedGroupsWithDogs(ctx.db, input.showId)).map((g) => ({
         id: g.id,
-        groupType: g.groupType,
         coat: g.coat,
         kennelName: g.kennelName,
-        parentRole: g.parentRole,
-        parentName: g.parentName,
         dogs: g.dogs,
         resolvedDogs: g.resolvedDogs,
         itemName: g.itemName,
@@ -1764,8 +1761,8 @@ export const secretaryRouter = createTRPCRouter({
       };
     }),
 
-  /** A secretary corrects a Kennel / Progeny Group's details (names, coat,
-   *  kennel or parent) - through the one writer, services/group-bookings.ts. */
+  /** A secretary corrects a Kennel Group's details (names, coat,
+   *  kennel) - through the one writer, services/group-bookings.ts. */
   updateGroupBooking: secretaryProcedure
     .input(
       z.object({
@@ -3973,14 +3970,14 @@ export const secretaryRouter = createTRPCRouter({
           priceInPence: item.unitPrice,
           quantity: item.quantity,
         }));
-        // A Kennel / Progeny Group needs its details (kennel or parent, coat,
+        // A Kennel Group needs its details (kennel, coat,
         // dogs) and this dialog has no form for them yet - refuse before
         // anything is written rather than book a group with no details.
         if (await linesIncludeGroups(ctx.db, sundryInputs)) {
           throw new TRPCError({
             code: 'BAD_REQUEST',
             message:
-              "Kennel Groups and Progeny Groups can't be added to a manual entry. The exhibitor can book them online from the show's entry page (no dog needed).",
+              "Kennel Groups can't be added to a manual entry. The exhibitor can book them online from the show's entry page (no dog needed).",
           });
         }
       }
@@ -5952,7 +5949,7 @@ export const secretaryRouter = createTRPCRouter({
     }),
 
   // ── Sundry Items CRUD ────────────────────────────────────
-  // Kennel / Progeny Groups are regional-show extras only — every write of a
+  // Kennel Groups are regional-show extras only — every write of a
   // kind below goes through assertSundryKindsAllowed (rule owner:
   // sundryKindAllowedOnShow in lib/sundry-kind.ts).
 
@@ -6041,7 +6038,7 @@ export const secretaryRouter = createTRPCRouter({
             throw new TRPCError({
               code: 'BAD_REQUEST',
               message:
-                "This item has already been bought, so it can't be changed to or from a Kennel Group or Progeny Group. Add a new item instead.",
+                "This item has already been bought, so it can't be changed to or from a Kennel Group. Add a new item instead.",
             });
           }
         }
@@ -6072,7 +6069,7 @@ export const secretaryRouter = createTRPCRouter({
 
       const refCount = Number(references[0]?.count ?? 0);
 
-      // A Kennel / Progeny Group waiting on an add-extras payment holds the
+      // A Kennel Group waiting on an add-extras payment holds the
       // item without a line yet - hide it too, never break that payment.
       if (refCount > 0 || (await groupBookingsReferenceItem(ctx.db, input.id))) {
         // Soft delete: disable instead

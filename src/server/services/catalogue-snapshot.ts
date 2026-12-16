@@ -65,7 +65,7 @@ import { CatalogueJudging } from '@/components/catalogue/catalogue-judging';
 import { CatalogueRingside } from '@/components/catalogue/catalogue-ringside';
 import type {
   CatalogueEntry,
-  CatalogueGroupBooking,
+  CatalogueKennelGroup,
   CatalogueShowInfo,
   ShowSponsorInfo,
   ShowClassInfo,
@@ -252,18 +252,15 @@ export function computeSnapshotHash(snapshot: CatalogueSnapshot): string {
 
 // ── Build ────────────────────────────────────────────────────────────────
 
-/** Booked groups as the catalogue prints them, in catalogue order, each dog
- *  resolved (resolveGroupDogs) against the entries THIS catalogue prints. */
+/** Booked Kennel Groups as the catalogue prints them, in catalogue order, each
+ *  dog resolved (resolveGroupDogs) against the entries THIS catalogue prints. */
 function orderGroupsForCatalogue(
   groups: readonly BookedGroup[],
   candidates: readonly GroupDogCandidate[],
-): CatalogueGroupBooking[] {
+): CatalogueKennelGroup[] {
   return sortGroupsForCatalogue(groups).map((g) => ({
-    groupType: g.groupType,
     coat: g.coat,
     kennelName: g.kennelName,
-    parentRole: g.parentRole,
-    parentName: g.parentName,
     bookerName: g.booker.name,
     // In the snapshot, so its hash changes when a number does.
     dogs: resolveGroupDogs(g.dogs, candidates).map((d) => ({ name: d.name, catalogueNumber: d.catalogueNumber })),
@@ -347,7 +344,7 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
       }),
     ]);
 
-  // Kennel / Progeny Groups - the same "booked" the secretary's report uses
+  // Kennel Groups - the same "booked" the secretary's report uses
   // (paid order, linked to its paid line). Regional shows only.
   const bookedGroups = show.showRuleset === 'wusv' ? await listBookedGroupsForShow(db, showId) : [];
   const catalogueGroups = orderGroupsForCatalogue(
@@ -615,7 +612,7 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
     donations: showDonationRows.length > 0 ? showDonationRows.map((d) => ({ name: d.donorName, affix: d.affix })) : undefined,
     // Spread, not `groupBookings: undefined`: canonicalStringify hashes an
     // undefined key, which would change every existing show's snapshot hash.
-    ...(catalogueGroups.length > 0 ? { groupBookings: catalogueGroups } : {}),
+    ...(catalogueGroups.length > 0 ? { kennelGroups: catalogueGroups } : {}),
     allShowClasses: allShowClasses.length > 0 ? allShowClasses : undefined,
     welcomeNote: scheduleData?.welcomeNote,
     outsideAttraction: scheduleData?.outsideAttraction === true ? true : undefined,

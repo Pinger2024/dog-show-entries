@@ -1,7 +1,7 @@
 /**
- * Kennel / Progeny Groups in the emails (British Sieger, Dec 2026): the
+ * Kennel Groups in the emails (British Sieger, Dec 2026): the
  * exhibitor's receipt, the secretary's notice and the add-extras receipt
- * list each group under its line - the kennel or parent, the coat and the
+ * list each group under its line - the kennel, the coat and the
  * dogs - so the exhibitor can check what they booked and the secretary
  * sees it without opening Remi. Names are typed by exhibitors, so they are
  * escaped.
@@ -40,32 +40,30 @@ async function groupOrder() {
     showRuleset: 'wusv',
   });
   const kennel = await makeSundryItem({ showId: show.id, name: 'Kennel Group', priceInPence: 1000, kind: 'kennel_group' });
-  const progeny = await makeSundryItem({ showId: show.id, name: 'Progeny Group', priceInPence: 0, kind: 'progeny_group' });
+  const kennelFree = await makeSundryItem({ showId: show.id, name: 'Kennel Group (members)', priceInPence: 0, kind: 'kennel_group' });
   const order = await makeOrder({ showId: show.id, exhibitorId: exhibitor.id, status: 'paid', totalAmount: 1000 });
   const { orderSundryItemIds } = await writeOrderSundryLines(testDb, {
     orderId: order.id,
     lines: [
       { sundryItemId: kennel.id, quantity: 1, unitPrice: 1000 },
-      { sundryItemId: progeny.id, quantity: 1, unitPrice: 0 },
+      { sundryItemId: kennelFree.id, quantity: 1, unitPrice: 0 },
     ],
     groupBookings: [
       {
         sundryItemId: kennel.id,
-        groupType: 'kennel',
         kennelName: 'vom <b>Haus</b>',
         coat: 'long_stock',
         dogs: [{ name: 'Arko vom Haus' }, { name: 'Bella vom Haus' }, { name: 'Cara vom Haus' }],
       },
       {
-        sundryItemId: progeny.id,
-        groupType: 'progeny',
-        parentRole: 'dam',
-        parentName: 'Zara vom Haus',
+        sundryItemId: kennelFree.id,
+        kennelName: 'Zara',
+        coat: 'stock',
         dogs: [{ name: 'Pup One' }, { name: 'Pup Two' }],
       },
     ],
   });
-  return { order, kennel, progeny, orderSundryItemIds };
+  return { order, kennel, kennelFree, orderSundryItemIds };
 }
 
 function expectGroups(html: string) {
@@ -73,11 +71,11 @@ function expectGroups(html: string) {
   expect(html).not.toContain('<b>Haus</b>');
   expect(html).toContain('Arko vom Haus');
   expect(html).toContain('Cara vom Haus');
-  expect(html).toContain('Progeny Group: Dam group - Zara vom Haus');
+  expect(html).toContain('Kennel Group: Zara (Short Coat)');
   expect(html).toContain('Pup Two');
 }
 
-describe('Kennel / Progeny Groups in the emails', () => {
+describe('Kennel Groups in the emails', () => {
   it("the exhibitor's receipt lists each group with its dogs (escaped)", async () => {
     const { order } = await groupOrder();
     await sendEntryConfirmationEmail(order.id);
@@ -93,13 +91,13 @@ describe('Kennel / Progeny Groups in the emails', () => {
   });
 
   it('the add-extras receipt lists the groups bought with those lines', async () => {
-    const { order, kennel, progeny, orderSundryItemIds } = await groupOrder();
+    const { order, kennel, kennelFree, orderSundryItemIds } = await groupOrder();
     await sendExtrasAddedEmail(
       order.id,
       undefined,
       [
         { sundryItemId: kennel.id, quantity: 1, unitPrice: 1000 },
-        { sundryItemId: progeny.id, quantity: 1, unitPrice: 0 },
+        { sundryItemId: kennelFree.id, quantity: 1, unitPrice: 0 },
       ],
       0,
       orderSundryItemIds,

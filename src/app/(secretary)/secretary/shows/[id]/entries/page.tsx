@@ -795,8 +795,8 @@ function AddEntryDialog({
     { enabled: step === 'classes' }
   );
 
-  // Get sundry items available for this show. Kennel / Progeny Groups need
-  // their details (kennel or parent, dogs), which this dialog can't take -
+  // Get sundry items available for this show. Kennel Groups need
+  // their details (kennel, coat, dogs), which this dialog can't take -
   // they're left out here and booked online (secretary.createManualEntry
   // refuses them too).
   const { data: allSundryItemsData } = trpc.shows.getSundryItems.useQuery(
@@ -1268,7 +1268,7 @@ function AddEntryDialog({
 
             {showHasGroupItems && (
               <p className="text-sm text-muted-foreground">
-                Kennel Groups and Progeny Groups can&apos;t be added here. The exhibitor can book them
+                Kennel Groups can&apos;t be added here. The exhibitor can book them
                 online from the show&apos;s entry page, using &quot;Just extras, no dog&quot;.
               </p>
             )}

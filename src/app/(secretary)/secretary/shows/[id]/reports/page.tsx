@@ -1091,7 +1091,7 @@ function ExtrasSummaryContent({ showId }: { showId: string }) {
         </Card>
       ))}
 
-      {/* Kennel / Progeny Groups — each with its booker and dogs */}
+      {/* Kennel Groups — each with its booker and dogs */}
       <GroupBookingsReport showId={showId} groups={data.groupBookings} />
 
       {/* Class sponsors */}

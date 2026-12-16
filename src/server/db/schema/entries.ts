@@ -139,7 +139,7 @@ export function catalogueNumberAsc(): SQL {
 }
 
 /** The entries a show's catalogue prints: confirmed and not deleted. ONE
- *  owner for the catalogue snapshot and for the Kennel / Progeny Group dogs
+ *  owner for the catalogue snapshot and for the Kennel Group dogs
  *  matched to them (services/group-bookings.ts), so a group dog's catalogue
  *  number is always one the catalogue itself prints. */
 export function catalogueEntriesWhere(showId: string): SQL {

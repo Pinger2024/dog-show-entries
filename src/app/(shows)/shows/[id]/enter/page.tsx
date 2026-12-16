@@ -674,7 +674,7 @@ export default function EnterShowPage() {
         });
       }
     }
-    // Same for each Kennel / Progeny Group in the basket.
+    // Same for each Kennel Group in the basket.
     for (const group of cart.groupBookings) {
       const serverItem = sundryItemsData.find((s) => s.id === group.sundryItemId);
       if (!serverItem) continue;
@@ -996,7 +996,7 @@ export default function EnterShowPage() {
       // `showId` is the show's uuid (not the URL slug).
       const guest = signedOut && isExtrasOnly;
       if (guest && !buyerDetailsValid(cart.buyer)) return;
-      // The extras and each Kennel / Progeny Group's details - one owner.
+      // The extras and each Kennel Group's details - one owner.
       const extras = checkoutExtras(cart);
       const result = guest
         ? await guestCheckoutMutation.mutateAsync({
@@ -2203,7 +2203,7 @@ export default function EnterShowPage() {
                   : "Optional extras for this show — don't forget to pre-order your catalogue. You won't be able to add these after you've paid."}
               </p>
               {sundryItemsData.map((item) => {
-                // Kennel / Progeny Groups: each group is its own basket line
+                // Kennel Groups: each group is its own basket line
                 // with its dogs, added through the group form.
                 if (isGroupKind(item.kind)) {
                   return (
@@ -3086,7 +3086,7 @@ export default function EnterShowPage() {
                     )}
                   </div>
                 ))}
-                {/* Kennel / Progeny Groups booked with the entry, with their dogs. */}
+                {/* Kennel Groups booked with the entry, with their dogs. */}
                 {cart.groupBookings.length > 0 && (
                   <div className="space-y-2 border-t border-se-line pt-3">
                     {cart.groupBookings.map((g) => (

@@ -1,6 +1,6 @@
 /**
- * The ONE writer of an order's sundry lines and of the Kennel Group /
- * Progeny Group details that belong to them (British Sieger, Dec 2026).
+ * The ONE writer of an order's sundry lines and of the Kennel Group
+ * details that belong to them (British Sieger, Dec 2026).
  * What a group IS lives in src/lib/group-bookings.ts; this file stores it.
  *
  * Every path that sells extras comes here: checkout and guest checkout
@@ -32,13 +32,11 @@ import { getPaidOrderIdsForShow, isPaidOrder } from '@/server/services/show-metr
 import { isGroupKind, type SundryKind } from '@/lib/sundry-kind';
 import {
   carryDogLinks,
-  groupTypeForKind,
   normaliseGroupBooking,
   publicGroupDogs,
   resolveGroupDogs,
   type GroupDogCandidate,
   type ResolvedGroupDog,
-  GROUP_TYPE_LABELS,
   type GroupBookingDetails,
   type GroupBookingInput,
   type GroupBookingRecord,
@@ -64,9 +62,8 @@ function bad(message: string): TRPCError {
 /**
  * Check the group details against the lines being bought and tidy them.
  * Refuses (BAD_REQUEST, plain words) when:
- *  - a group names an item that isn't a group line in this purchase, or is
- *    the wrong kind of group for it;
- *  - a group has no kennel / parent name;
+ *  - a group names an item that isn't a Kennel Group line in this purchase;
+ *  - a group has no kennel name;
  *  - a group line's quantity is not the number of groups described.
  * Never refuses on the schedule's counts (3-5 dogs etc.) - those are soft
  * warnings only (Mandy). Returns the tidy records per sundry item.
@@ -84,9 +81,9 @@ export async function prepareGroupBookings(
   const byItem = new Map<string, GroupBookingRecord[]>();
   for (const g of groupBookings) {
     const item = items.get(g.sundryItemId);
-    if (!item || !qtyByItem.has(g.sundryItemId) || groupTypeForKind(item.kind) !== g.groupType) {
+    if (!item || !qtyByItem.has(g.sundryItemId) || !isGroupKind(item.kind)) {
       throw bad(
-        "These group details don't match a Kennel Group or Progeny Group in your basket. Please remove the group and add it again.",
+        "These group details don't match a Kennel Group in your basket. Please remove the group and add it again.",
       );
     }
     const tidy = normaliseGroupBooking(g);
@@ -101,9 +98,8 @@ export async function prepareGroupBookings(
     if (!item || !isGroupKind(item.kind)) continue;
     const described = byItem.get(sundryItemId)?.length ?? 0;
     if (described !== quantity) {
-      const label = GROUP_TYPE_LABELS[groupTypeForKind(item.kind)!];
       throw bad(
-        `Each ${label} needs its details (the ${label === 'Kennel Group' ? 'kennel name' : 'sire or dam'} and the dogs). ` +
+        `Each Kennel Group needs its details (the kennel name and the dogs). ` +
           `${quantity} booked, details given for ${described}.`,
       );
     }
@@ -125,11 +121,8 @@ function rowValues(orderId: string, showId: string, sundryItemId: string, r: Gro
     orderId,
     showId,
     sundryItemId,
-    groupType: r.groupType,
     coat: r.coat,
     kennelName: r.kennelName,
-    parentRole: r.parentRole,
-    parentName: r.parentName,
     dogs: r.dogs,
   };
 }
@@ -164,7 +157,7 @@ export async function writeOrderSundryLines(
   const { orderId, lines, stagedFromPaymentId } = params;
   if (lines.length === 0) {
     if ((params.groupBookings ?? []).length > 0) {
-      throw bad("These group details don't match a Kennel Group or Progeny Group in your basket.");
+      throw bad("These group details don't match a Kennel Group in your basket.");
     }
     return { orderSundryItemIds: [] };
   }
@@ -250,19 +243,16 @@ export async function stageGroupBookings(
   );
 }
 
-/** A secretary correcting a group's details. The group's type is fixed by what was bought. */
+/** A secretary correcting a group's details (kennel name, coat, dogs). */
 export async function updateGroupBooking(
   db: Database,
   params: { id: string; showId: string; details: GroupBookingDetails },
 ): Promise<GroupBookingRecord & { id: string }> {
   const row = await db.query.orderGroupBookings.findFirst({
     where: and(eq(orderGroupBookings.id, params.id), eq(orderGroupBookings.showId, params.showId)),
-    columns: { id: true, groupType: true, dogs: true },
+    columns: { id: true, dogs: true },
   });
   if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Group not found' });
-  if (row.groupType !== params.details.groupType) {
-    throw bad(`This is a ${GROUP_TYPE_LABELS[row.groupType]} and can't be changed to another kind of group.`);
-  }
   const tidy = normaliseGroupBooking(params.details);
   if (!tidy.ok) throw bad(tidy.message);
   // The secretary's "which entry is this dog" picks stay with every dog
@@ -270,7 +260,7 @@ export async function updateGroupBooking(
   const r = { ...tidy.record, dogs: carryDogLinks(row.dogs ?? [], tidy.record.dogs) };
   await db
     .update(orderGroupBookings)
-    .set({ coat: r.coat, kennelName: r.kennelName, parentRole: r.parentRole, parentName: r.parentName, dogs: r.dogs, updatedAt: new Date() })
+    .set({ coat: r.coat, kennelName: r.kennelName, dogs: r.dogs, updatedAt: new Date() })
     .where(eq(orderGroupBookings.id, row.id));
   return { id: row.id, ...r };
 }
@@ -325,11 +315,8 @@ export async function listMyGroupBookings(db: Database, userId: string) {
       orderId: orderGroupBookings.orderId,
       showId: orderGroupBookings.showId,
       itemName: sundryItems.name,
-      groupType: orderGroupBookings.groupType,
       coat: orderGroupBookings.coat,
       kennelName: orderGroupBookings.kennelName,
-      parentRole: orderGroupBookings.parentRole,
-      parentName: orderGroupBookings.parentName,
       dogs: orderGroupBookings.dogs,
       showStatus: shows.status,
       entryCloseDate: shows.entryCloseDate,
@@ -429,11 +416,8 @@ const bookedColumns = {
   orderId: orderGroupBookings.orderId,
   sundryItemId: orderGroupBookings.sundryItemId,
   itemName: sundryItems.name,
-  groupType: orderGroupBookings.groupType,
   coat: orderGroupBookings.coat,
   kennelName: orderGroupBookings.kennelName,
-  parentRole: orderGroupBookings.parentRole,
-  parentName: orderGroupBookings.parentName,
   dogs: orderGroupBookings.dogs,
   createdAt: orderGroupBookings.createdAt,
   bookerName: users.name,
@@ -443,8 +427,7 @@ const bookedColumns = {
 
 function toBooked(r: {
   id: string; orderId: string; sundryItemId: string; itemName: string;
-  groupType: GroupBookingRecord['groupType']; coat: GroupBookingRecord['coat'];
-  kennelName: string | null; parentRole: GroupBookingRecord['parentRole']; parentName: string | null;
+  coat: GroupBookingRecord['coat']; kennelName: string;
   dogs: GroupBookingRecord['dogs']; createdAt: Date;
   bookerName: string | null; bookerEmail: string | null; bookerPhone: string | null;
 }): BookedGroup {
@@ -453,11 +436,8 @@ function toBooked(r: {
     orderId: r.orderId,
     sundryItemId: r.sundryItemId,
     itemName: r.itemName,
-    groupType: r.groupType,
     coat: r.coat,
     kennelName: r.kennelName,
-    parentRole: r.parentRole,
-    parentName: r.parentName,
     dogs: r.dogs ?? [],
     createdAt: r.createdAt,
     booker: { name: r.bookerName, email: r.bookerEmail, phone: r.bookerPhone },

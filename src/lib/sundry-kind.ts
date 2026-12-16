@@ -27,9 +27,12 @@ export const SUNDRY_KINDS = [
   // Regional (WUSV) shows only - see GROUP_KINDS below and
   // src/lib/group-bookings.ts (Mandy, Dec 2026: British Sieger). Appended
   // LAST so this order matches the Postgres enum on existing databases,
-  // where they were added with ALTER TYPE ... ADD VALUE.
+  // where it is added with ALTER TYPE ... ADD VALUE. There is deliberately
+  // no Progeny Group kind: progeny groups are found by the organisers from
+  // the entries, never booked (src/lib/progeny-groups.ts). A database from
+  // an earlier build may still hold a 'progeny_group' enum value (Postgres
+  // can't drop one); nothing offers, sells or writes it.
   'kennel_group',
-  'progeny_group',
 ] as const;
 
 export type SundryKind = (typeof SUNDRY_KINDS)[number];
@@ -46,7 +49,6 @@ export const SUNDRY_KIND_LABELS: Record<SundryKind, string> = {
   advert: 'Advert',
   sponsorship: 'Sponsorship',
   kennel_group: 'Kennel Group',
-  progeny_group: 'Progeny Group',
   other: 'Something else',
 };
 
@@ -83,16 +85,16 @@ export function announcesOnlineCatalogue(kind: SundryKind): boolean {
 export const PARKING_KINDS: readonly SundryKind[] = ['parking'];
 
 /**
- * Kennel Groups and Progeny Groups (British Sieger, Dec 2026). Booked like any
- * other extra - the price is the sundry item's own `priceInPence` and nothing
- * else - but each one booked carries its group's details (kennel or parent,
- * coat, the dogs' names) in `order_group_bookings`; see
- * src/lib/group-bookings.ts and src/server/services/group-bookings.ts.
+ * Kennel Groups (British Sieger, Dec 2026). Booked like any other extra - the
+ * price is the sundry item's own `priceInPence` and nothing else - but each
+ * one booked carries its group's details (kennel, coat, the dogs' names) in
+ * `order_group_bookings`; see src/lib/group-bookings.ts and
+ * src/server/services/group-bookings.ts.
  */
-export const GROUP_KINDS: readonly SundryKind[] = ['kennel_group', 'progeny_group'];
+export const GROUP_KINDS: readonly SundryKind[] = ['kennel_group'];
 
-export function isGroupKind(kind: SundryKind | null | undefined): kind is 'kennel_group' | 'progeny_group' {
-  return kind === 'kennel_group' || kind === 'progeny_group';
+export function isGroupKind(kind: SundryKind | null | undefined): kind is 'kennel_group' {
+  return kind === 'kennel_group';
 }
 
 /**

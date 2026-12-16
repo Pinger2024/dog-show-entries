@@ -4,7 +4,7 @@ import { View, Text, Image } from '@react-pdf/renderer';
 import { PageFrame, Folio, KeepTogether, FitText, BalancedColumns, Flow } from '@/components/pdf-kit';
 import { estimateTextHeight } from '@/components/pdf-kit/measure';
 import { styles, C } from './catalogue-styles';
-import type { CatalogueEntry, CatalogueGroupBooking, CatalogueShowInfo, ClassSponsorshipInfo } from './catalogue-types';
+import type { CatalogueEntry, CatalogueShowInfo, ClassSponsorshipInfo } from './catalogue-types';
 import { ownerHeading, uppercaseName, formatOwnerKC } from './catalogue-utils';
 import { buildBestAwards } from '@/lib/best-awards';
 import { MastheadBand, TonalWash, ClubCrestSlot } from '@/components/sv-pdf/cover-atoms';
@@ -2181,8 +2181,8 @@ export function NotForCompetitionPage({
 // WUSV show, and these pages print nothing when there are none - so the
 // decision is the data's, not a second ruleset check. Each group is one
 // KeepTogether block (a direct child of the page, never inside another
-// wrapper View - minPresenceAhead/wrap rules). Names only for now; the
-// order is sortGroupsForCatalogue's (lib/group-bookings.ts).
+// wrapper View - minPresenceAhead/wrap rules). Kennel Groups print in
+// sortGroupsForCatalogue's order (lib/group-bookings.ts).
 
 const groupStyles = {
   subheading: {
@@ -2215,15 +2215,19 @@ const groupStyles = {
   dogName: { flex: 1 },
 };
 
+/** One group's dogs: number column (blank when unmatched), then the name. */
+type GroupBlockDog = { name: string; catalogueNumber: string | null };
+
 function GroupBlock({
   title,
-  bookerLabel,
-  group,
+  byline,
+  dogs,
   heading,
 }: {
   title: string;
-  bookerLabel: string;
-  group: CatalogueGroupBooking;
+  /** e.g. "Breeder: Bea Breeder" - omitted when null. */
+  byline: { label: string; value: string } | null;
+  dogs: readonly GroupBlockDog[];
   /** A coat heading, kept in the same unbreakable block as its first group
    *  so it can never be stranded at the foot of a page. */
   heading?: string;
@@ -2232,13 +2236,13 @@ function GroupBlock({
     <KeepTogether style={groupStyles.block}>
       {heading ? <Text style={groupStyles.subheading}>{heading}</Text> : null}
       <Text style={styles.dogName}>{title}</Text>
-      {group.bookerName ? (
+      {byline ? (
         <Text style={styles.entryDetail}>
-          <Text style={styles.entryDetailLabel}>{bookerLabel}: </Text>
-          {group.bookerName}
+          <Text style={styles.entryDetailLabel}>{byline.label}: </Text>
+          {byline.value}
         </Text>
       ) : null}
-      {group.dogs.map((dog, i) => (
+      {dogs.map((dog, i) => (
         <View key={i} style={groupStyles.dogRow}>
           <Text style={{ ...groupStyles.dogLine, ...groupStyles.dogIndex }}>{`${i + 1}.`}</Text>
           {/* The dog's catalogue number when it is matched to its entry; blank if not. */}
@@ -2251,14 +2255,11 @@ function GroupBlock({
 }
 
 export function GroupsPages({ show }: FrontMatterProps) {
-  const groups = show.groupBookings ?? [];
-  const kennel = groups.filter((g) => g.groupType === 'kennel');
-  const progeny = groups.filter((g) => g.groupType === 'progeny');
-  if (kennel.length === 0 && progeny.length === 0) return null;
-  const coats: Array<{ coat: CatalogueGroupBooking['coat']; label: string }> = [
+  const kennel = show.kennelGroups ?? [];
+  if (kennel.length === 0) return null;
+  const coats: Array<{ coat: 'long_stock' | 'stock'; label: string }> = [
     { coat: 'long_stock', label: 'Long Coat' },
     { coat: 'stock', label: 'Short Coat' },
-    { coat: null, label: 'Coat not given' },
   ];
 
   return (
@@ -2273,29 +2274,12 @@ export function GroupsPages({ show }: FrontMatterProps) {
               <GroupBlock
                 key={`${label}-${i}`}
                 heading={i === 0 ? label : undefined}
-                title={g.kennelName ?? ''}
-                bookerLabel="Breeder"
-                group={g}
+                title={g.kennelName}
+                byline={g.bookerName ? { label: 'Breeder', value: g.bookerName } : null}
+                dogs={g.dogs}
               />
             ));
           })}
-          <CatalogueFolio />
-        </PageFrame>
-      )}
-      {progeny.length > 0 && (
-        <PageFrame size="A5" style={styles.frontMatterPage} wrap>
-          <SectionBand title="Progeny Groups" />
-          <Text style={{ fontFamily: 'Times', fontStyle: 'italic', fontSize: 8, color: C.textMedium, marginBottom: 8 }}>
-            Progeny Groups are not placed by the judge.
-          </Text>
-          {progeny.map((g, i) => (
-            <GroupBlock
-              key={i}
-              title={`${g.parentRole === 'dam' ? 'Dam group' : 'Sire group'}: ${uppercaseName(g.parentName ?? '')}`}
-              bookerLabel="Entered by"
-              group={g}
-            />
-          ))}
           <CatalogueFolio />
         </PageFrame>
       )}

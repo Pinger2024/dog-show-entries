@@ -72,7 +72,7 @@ export function ExtrasOnlyOrderCard({
         ))}
       </div>
 
-      {/* Kennel / Progeny Groups on this order - changeable while entries are open */}
+      {/* Kennel Groups on this order - changeable while entries are open */}
       <MyGroupBookings orderId={order.id} className="border-t px-3 py-3 sm:px-4" />
 
       {catalogue && (

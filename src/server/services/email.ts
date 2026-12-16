@@ -90,11 +90,11 @@ export type OrderPaidSource =
   | { recordedBy: 'secretary'; paymentMethod: ManualPaymentMethod };
 
 /**
- * The details of each Kennel / Progeny Group under its line on a receipt -
+ * The details of each Kennel Group under its line on a receipt -
  * ONE renderer for every email that lists extras. Names are typed by the
  * exhibitor, so always escaped.
  */
-type EmailGroup = Pick<GroupBookingRecord, 'groupType' | 'coat' | 'kennelName' | 'parentRole' | 'parentName' | 'dogs'>;
+type EmailGroup = Pick<GroupBookingRecord, 'coat' | 'kennelName' | 'dogs'>;
 function groupDetailsHtml(groups: readonly EmailGroup[] | null | undefined): string {
   if (!groups || groups.length === 0) return '';
   return groups
@@ -423,7 +423,7 @@ export async function sendExtrasAddedEmail(
   /** Booking fee charged on this top-up (0 for free-only extras) — the
    *  receipt must show what the card was actually charged, fee included. */
   platformFeePence: number,
-  /** The sundry lines just written - any Kennel / Progeny Groups bought with
+  /** The sundry lines just written - any Kennel Groups bought with
    *  them are listed under their item. */
   orderSundryItemIds: readonly string[] = [],
 ) {

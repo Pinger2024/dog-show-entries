@@ -41,7 +41,7 @@ export interface CartSundryItem {
 }
 
 /**
- * One Kennel Group / Progeny Group in the basket (British Sieger, Dec 2026).
+ * One Kennel Group in the basket (British Sieger, Dec 2026).
  * Each group is its own line - not a quantity on a sundry line - so the
  * exhibitor sees, edits and removes each group with its dogs. Checkout turns
  * them into sundry lines with checkoutExtras() below.
@@ -157,7 +157,7 @@ export interface CartState {
    * confirmation and reset. Optional, as `buyer`.
    */
   lastCheckout?: LastCheckout | null;
-  /** Kennel / Progeny Groups in the basket. Optional: carts saved before
+  /** Kennel Groups in the basket. Optional: carts saved before
    *  Dec 2026 don't have it — read it via the hook's normalised value. */
   groupBookings?: CartGroupBooking[];
 }
