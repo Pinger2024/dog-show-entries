@@ -125,6 +125,11 @@ export {
   orderGroupBookings,
   orderGroupBookingsRelations,
 } from './order-group-bookings';
+export {
+  showProgenyGroups,
+  showProgenyGroupsRelations,
+  progenyParentRoleEnum,
+} from './show-progeny-groups';
 export { invitations, invitationsRelations } from './invitations';
 export { shareEvents, shareEventsRelations } from './share-events';
 export {

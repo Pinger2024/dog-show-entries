@@ -155,6 +155,15 @@ export interface CatalogueKennelGroup {
   dogs: Array<{ name: string; catalogueNumber: string | null }>;
 }
 
+/** A Progeny Group the secretary confirmed (show_progeny_groups), with the
+ *  offspring whose owners ticked the box, worked out from the entries when
+ *  the snapshot is built (progenyGroupsForCatalogue, lib/progeny-groups.ts). */
+export interface CatalogueProgenyGroup {
+  role: 'sire' | 'dam';
+  parentName: string;
+  dogs: Array<{ name: string; catalogueNumber: string | null }>;
+}
+
 export interface CatalogueShowInfo {
   name: string;
   showType: string | undefined;
@@ -215,6 +224,8 @@ export interface CatalogueShowInfo {
    *  paid bookings only, from listBookedGroupsForShow. ABSENT (not empty)
    *  when there are none, so a show without groups keeps its snapshot hash. */
   kennelGroups?: CatalogueKennelGroup[];
+  /** Confirmed Progeny Groups (regional shows). Absent when there are none. */
+  progenyGroups?: CatalogueProgenyGroup[];
   /** All show classes (for rendering empty classes) */
   allShowClasses?: ShowClassInfo[];
   /** Secretary's welcome note to exhibitors — shown in catalogue front matter */

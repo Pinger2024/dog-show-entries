@@ -12,7 +12,12 @@ import {
 } from '@/server/services/group-bookings';
 import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
 import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
-import { setProgenyGroupConsent } from '@/server/services/progeny-groups';
+import {
+  confirmProgenyGroup,
+  listProgenyGroupCandidates,
+  removeProgenyGroup,
+  setProgenyGroupConsent,
+} from '@/server/services/progeny-groups';
 import { findPersonByEmail } from '@/server/services/people';
 import { loadSvResultsData } from '@/server/services/sv-results-data';
 import { loadSvMeasurementSheet } from '@/server/services/sv-measurement';
@@ -1877,6 +1882,45 @@ export const secretaryRouter = createTRPCRouter({
       });
       scheduleCatalogueRefresh(ctx.db, input.showId, 'progeny-consent');
       return updated;
+    }),
+
+  /**
+   * The show's Progeny Groups for the secretary's card (Reports -> Extras):
+   * confirmed, ready to confirm, and could-be groups, each with its
+   * offspring worked out live from the entries and - when the sire or dam is
+   * itself entered - its owner's name and email. SECRETARY ONLY: owners'
+   * contact details and other people's dogs. Never expose this to exhibitors.
+   */
+  getProgenyGroups: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      return listProgenyGroupCandidates(ctx.db, input.showId);
+    }),
+
+  /** Confirm a Progeny Group that is ready (worked out again server-side;
+   *  confirming twice changes nothing). It then prints in the catalogue. */
+  confirmProgenyGroup: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid(), candidateKey: z.string().min(1).max(300) }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const res = await confirmProgenyGroup(ctx.db, {
+        showId: input.showId,
+        candidateKey: input.candidateKey,
+        userId: ctx.session.user.id,
+      });
+      if (!res.alreadyConfirmed) scheduleCatalogueRefresh(ctx.db, input.showId, 'progeny-group-confirm');
+      return res;
+    }),
+
+  /** Take a confirmed Progeny Group off (and out of the catalogue). */
+  removeProgenyGroup: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid(), groupId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const res = await removeProgenyGroup(ctx.db, { showId: input.showId, groupId: input.groupId });
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'progeny-group-remove');
+      return res;
     }),
 
   // ── Class transfer ─────────────────────────────────────────

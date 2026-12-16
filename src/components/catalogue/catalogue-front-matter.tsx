@@ -16,6 +16,7 @@ import { formatLondonLongDate } from '@/lib/date-utils';
 import { pickSvCoverJudges } from '@/lib/schedule-judges';
 import { what3wordsAddress } from '@/lib/what3words';
 import { displayShowTypeTitle } from '@/lib/show-types';
+import { PARENT_ROLE_LABELS } from '@/lib/progeny-groups';
 
 // A5 portrait is 148mm x 210mm = ~419.53pt x ~595.28pt. These widths are the
 // usable content width inside CoverPage's coverTopBand (paddingHorizontal:
@@ -2182,7 +2183,9 @@ export function NotForCompetitionPage({
 // decision is the data's, not a second ruleset check. Each group is one
 // KeepTogether block (a direct child of the page, never inside another
 // wrapper View - minPresenceAhead/wrap rules). Kennel Groups print in
-// sortGroupsForCatalogue's order (lib/group-bookings.ts).
+// sortGroupsForCatalogue's order (lib/group-bookings.ts); Progeny Groups
+// are the CONFIRMED ones with their ticked offspring, in
+// progenyGroupsForCatalogue's order (lib/progeny-groups.ts).
 
 const groupStyles = {
   subheading: {
@@ -2256,7 +2259,8 @@ function GroupBlock({
 
 export function GroupsPages({ show }: FrontMatterProps) {
   const kennel = show.kennelGroups ?? [];
-  if (kennel.length === 0) return null;
+  const progeny = show.progenyGroups ?? [];
+  if (kennel.length === 0 && progeny.length === 0) return null;
   const coats: Array<{ coat: 'long_stock' | 'stock'; label: string }> = [
     { coat: 'long_stock', label: 'Long Coat' },
     { coat: 'stock', label: 'Short Coat' },
@@ -2280,6 +2284,23 @@ export function GroupsPages({ show }: FrontMatterProps) {
               />
             ));
           })}
+          <CatalogueFolio />
+        </PageFrame>
+      )}
+      {progeny.length > 0 && (
+        <PageFrame size="A5" style={styles.frontMatterPage} wrap>
+          <SectionBand title="Progeny Groups" />
+          <Text style={{ fontFamily: 'Times', fontStyle: 'italic', fontSize: 8, color: C.textMedium, marginBottom: 8 }}>
+            Progeny Groups are not placed by the judge.
+          </Text>
+          {progeny.map((g, i) => (
+            <GroupBlock
+              key={`progeny-${i}`}
+              title={`${PARENT_ROLE_LABELS[g.role]}: ${uppercaseName(g.parentName)}`}
+              byline={null}
+              dogs={g.dogs}
+            />
+          ))}
           <CatalogueFolio />
         </PageFrame>
       )}

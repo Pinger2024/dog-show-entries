@@ -154,6 +154,32 @@ export async function migrateProgenyGroups(database: NonNullable<Database>): Pro
   await database.execute(sql`
     ALTER TABLE entries ADD COLUMN IF NOT EXISTS progeny_group_consent BOOLEAN NOT NULL DEFAULT false;
   `);
+  await database.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE progeny_parent_role AS ENUM ('sire', 'dam');
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$;
+  `);
+  await database.execute(sql`
+    CREATE TABLE IF NOT EXISTS show_progeny_groups (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      show_id UUID NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+      parent_role progeny_parent_role NOT NULL,
+      parent_name TEXT NOT NULL,
+      parent_registration_number TEXT,
+      parent_key TEXT NOT NULL,
+      confirmed_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await database.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS show_progeny_groups_show_role_key_idx
+      ON show_progeny_groups (show_id, parent_role, parent_key);
+  `);
+  await database.execute(sql`
+    CREATE INDEX IF NOT EXISTS show_progeny_groups_show_id_idx ON show_progeny_groups (show_id);
+  `);
 }
 
 /**
