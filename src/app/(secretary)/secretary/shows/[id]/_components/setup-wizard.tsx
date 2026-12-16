@@ -1202,7 +1202,7 @@ function StepDetails({
             tip: 'This is a great place to add a donation to a charity close to your club. Exhibitors are often happy to add £5 to their order if it goes to a good cause.',
           }}
         />
-        <SundryItemManager showId={showId} />
+        <SundryItemManager showId={showId} showRuleset={show.showRuleset} />
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import { users } from './users';
 import { entries } from './entries';
 import { payments } from './payments';
 import { orderSundryItems } from './order-sundry-items';
+import { orderGroupBookings } from './order-group-bookings';
 import { showDiscountGroups } from './show-discount-groups';
 
 export const orders = pgTable(
@@ -121,4 +122,5 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
   entries: many(entries, { relationName: 'orderEntries' }),
   payments: many(payments),
   orderSundryItems: many(orderSundryItems),
+  groupBookings: many(orderGroupBookings),
 }));

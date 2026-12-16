@@ -29,8 +29,14 @@ export async function getPaidOrderIdsForShow(
   const rows = await db
     .select({ id: orders.id })
     .from(orders)
-    .where(and(eq(orders.showId, showId), eq(orders.status, 'paid')));
+    .where(and(eq(orders.showId, showId), isPaidOrder()));
   return rows.map((o) => o.id);
+}
+
+/** The "paid" rule itself, for a query that isn't about one show (an
+ *  exhibitor's own orders across shows). Same rule as above. */
+export function isPaidOrder() {
+  return eq(orders.status, 'paid');
 }
 
 /**

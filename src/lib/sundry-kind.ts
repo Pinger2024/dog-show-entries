@@ -24,6 +24,12 @@ export const SUNDRY_KINDS = [
   'advert',
   'sponsorship',
   'other',
+  // Regional (WUSV) shows only - see GROUP_KINDS below and
+  // src/lib/group-bookings.ts (Mandy, Dec 2026: British Sieger). Appended
+  // LAST so this order matches the Postgres enum on existing databases,
+  // where they were added with ALTER TYPE ... ADD VALUE.
+  'kennel_group',
+  'progeny_group',
 ] as const;
 
 export type SundryKind = (typeof SUNDRY_KINDS)[number];
@@ -39,6 +45,8 @@ export const SUNDRY_KIND_LABELS: Record<SundryKind, string> = {
   membership: 'Club membership',
   advert: 'Advert',
   sponsorship: 'Sponsorship',
+  kennel_group: 'Kennel Group',
+  progeny_group: 'Progeny Group',
   other: 'Something else',
 };
 
@@ -73,6 +81,34 @@ export function announcesOnlineCatalogue(kind: SundryKind): boolean {
 }
 
 export const PARKING_KINDS: readonly SundryKind[] = ['parking'];
+
+/**
+ * Kennel Groups and Progeny Groups (British Sieger, Dec 2026). Booked like any
+ * other extra - the price is the sundry item's own `priceInPence` and nothing
+ * else - but each one booked carries its group's details (kennel or parent,
+ * coat, the dogs' names) in `order_group_bookings`; see
+ * src/lib/group-bookings.ts and src/server/services/group-bookings.ts.
+ */
+export const GROUP_KINDS: readonly SundryKind[] = ['kennel_group', 'progeny_group'];
+
+export function isGroupKind(kind: SundryKind | null | undefined): kind is 'kennel_group' | 'progeny_group' {
+  return kind === 'kennel_group' || kind === 'progeny_group';
+}
+
+/**
+ * Which kinds a secretary may choose for a show. Groups exist only at
+ * regional (WUSV) shows; the server refuses them anywhere else and the
+ * secretary's "What is this?" list only offers what this returns.
+ */
+export function sundryKindsForShow(showRuleset: string | null | undefined): readonly SundryKind[] {
+  const allowed = SUNDRY_KINDS.filter((k) => showRuleset === 'wusv' || !isGroupKind(k));
+  // "Something else" reads best at the foot of the list.
+  return [...allowed.filter((k) => k !== 'other'), 'other'];
+}
+
+export function sundryKindAllowedOnShow(kind: SundryKind, showRuleset: string | null | undefined): boolean {
+  return sundryKindsForShow(showRuleset).includes(kind);
+}
 
 export function isCatalogueKind(kind: SundryKind): boolean {
   return CATALOGUE_KINDS.includes(kind);

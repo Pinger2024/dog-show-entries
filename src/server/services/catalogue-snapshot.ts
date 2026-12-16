@@ -66,12 +66,16 @@ import { CatalogueJudging } from '@/components/catalogue/catalogue-judging';
 import { CatalogueRingside } from '@/components/catalogue/catalogue-ringside';
 import type {
   CatalogueEntry,
+  CatalogueGroupBooking,
   CatalogueShowInfo,
   ShowSponsorInfo,
   ShowClassInfo,
 } from '@/components/catalogue/catalogue-types';
 import type { MarkedResult, MarkedAchievement } from '@/components/catalogue/catalogue-marked';
 import { catalogueNumberRule } from '@/lib/catalogue-number-rule';
+import { sortGroupsForCatalogue } from '@/lib/group-bookings';
+import { listBookedGroupsForShow, type BookedGroup } from '@/server/services/group-bookings';
+import { resolveGroupDogs, type GroupDogCandidate } from '@/lib/group-bookings';
 
 // 'judge-copy' — the SV/WUSV regional catalogue re-rendered post-results
 // with the write-in placings/grading grid filled in with the real result,
@@ -249,6 +253,24 @@ export function computeSnapshotHash(snapshot: CatalogueSnapshot): string {
 
 // ── Build ────────────────────────────────────────────────────────────────
 
+/** Booked groups as the catalogue prints them, in catalogue order, each dog
+ *  resolved (resolveGroupDogs) against the entries THIS catalogue prints. */
+function orderGroupsForCatalogue(
+  groups: readonly BookedGroup[],
+  candidates: readonly GroupDogCandidate[],
+): CatalogueGroupBooking[] {
+  return sortGroupsForCatalogue(groups).map((g) => ({
+    groupType: g.groupType,
+    coat: g.coat,
+    kennelName: g.kennelName,
+    parentRole: g.parentRole,
+    parentName: g.parentName,
+    bookerName: g.booker.name,
+    // In the snapshot, so its hash changes when a number does.
+    dogs: resolveGroupDogs(g.dogs, candidates).map((d) => ({ name: d.name, catalogueNumber: d.catalogueNumber })),
+  }));
+}
+
 export async function buildCatalogueSnapshot(db: Database, showId: string): Promise<CatalogueSnapshot> {
   const show = await db.query.shows.findFirst({
     where: eq(schema.shows.id, showId),
@@ -285,7 +307,7 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
       // format's needs. `absentees` is derived at render time by filtering
       // this set the same way paidConfirmedAbsentNonJhWhere would.
       db.query.entries.findMany({
-        where: and(eq(schema.entries.showId, showId), eq(schema.entries.status, 'confirmed'), isNull(schema.entries.deletedAt)),
+        where: schema.catalogueEntriesWhere(showId),
         with: {
           dog: {
             with: {
@@ -325,6 +347,16 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
         orderBy: [asc(schema.catalogueAdverts.sortOrder)],
       }),
     ]);
+
+  // Kennel / Progeny Groups - the same "booked" the secretary's report uses
+  // (paid order, linked to its paid line). Regional shows only.
+  const bookedGroups = show.showRuleset === 'wusv' ? await listBookedGroupsForShow(db, showId) : [];
+  const catalogueGroups = orderGroupsForCatalogue(
+    bookedGroups,
+    entries.flatMap((e) =>
+      e.dog ? [{ entryId: e.id, dogId: e.dog.id, registeredName: e.dog.registeredName, catalogueNumber: e.catalogueNumber }] : [],
+    ),
+  );
 
   const showDonationRows = await db.query.showDonations.findMany({
     where: eq(schema.showDonations.showId, showId),
@@ -573,6 +605,9 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
     skipTrophiesPage: classSponsorships.length > 0,
     customStatements: scheduleData?.customStatements,
     donations: showDonationRows.length > 0 ? showDonationRows.map((d) => ({ name: d.donorName, affix: d.affix })) : undefined,
+    // Spread, not `groupBookings: undefined`: canonicalStringify hashes an
+    // undefined key, which would change every existing show's snapshot hash.
+    ...(catalogueGroups.length > 0 ? { groupBookings: catalogueGroups } : {}),
     allShowClasses: allShowClasses.length > 0 ? allShowClasses : undefined,
     welcomeNote: scheduleData?.welcomeNote,
     outsideAttraction: scheduleData?.outsideAttraction === true ? true : undefined,

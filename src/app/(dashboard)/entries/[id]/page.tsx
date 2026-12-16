@@ -40,6 +40,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { canChangeEntryClasses, canWithdrawEntry, entryWithdrawBlock, ENTRY_WITHDRAW_MESSAGES } from '@/lib/entry-edit-rules';
+import { MyGroupBookings } from '@/components/group-bookings/my-group-bookings';
 
 const statusConfig: Record<
   string,
@@ -258,6 +259,7 @@ export default function EntryDetailPage() {
                 <span className="font-medium">{formatCurrency(osi.unitPrice * osi.quantity)}</span>
               </div>
             ))}
+            <MyGroupBookings orderId={entry.order.id} />
           </CardContent>
         </Card>
       )}

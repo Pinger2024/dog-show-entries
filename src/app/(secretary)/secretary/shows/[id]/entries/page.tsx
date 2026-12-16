@@ -69,6 +69,7 @@ import { SE_H } from '@/components/show-experience/tokens';
 import { EntryItem, entryStatusConfig, formatDate, formatDogsEnteredParts, classEntriesLabel } from '../_lib/show-utils';
 import { useShowId } from '../_lib/show-context';
 import { ownerNameIssue, ownerNameProblem, splitJointOwnerName } from '@/lib/owner-name';
+import { isGroupKind } from '@/lib/sundry-kind';
 
 /* Entry status pill — same fresh/honey/light pill language as the rest of
  * the Show Experience surfaces (dashboard's getStatusPill, section nav's
@@ -795,11 +796,16 @@ function AddEntryDialog({
     { enabled: step === 'classes' }
   );
 
-  // Get sundry items available for this show
-  const { data: sundryItemsData } = trpc.shows.getSundryItems.useQuery(
+  // Get sundry items available for this show. Kennel / Progeny Groups need
+  // their details (kennel or parent, dogs), which this dialog can't take -
+  // they're left out here and booked online (secretary.createManualEntry
+  // refuses them too).
+  const { data: allSundryItemsData } = trpc.shows.getSundryItems.useQuery(
     { showId },
     { enabled: step === 'classes' }
   );
+  const sundryItemsData = allSundryItemsData?.filter((i) => !isGroupKind(i.kind));
+  const showHasGroupItems = (allSundryItemsData ?? []).some((i) => isGroupKind(i.kind));
 
   // What this entry will cost — priced on the server by the SAME function the
   // entry is recorded with (priceManualEntry): the subsequent-class rate, the
@@ -1260,6 +1266,13 @@ function AddEntryDialog({
                 </div>
               )}
             </div>
+
+            {showHasGroupItems && (
+              <p className="text-sm text-muted-foreground">
+                Kennel Groups and Progeny Groups can&apos;t be added here. The exhibitor can book them
+                online from the show&apos;s entry page, using &quot;Just extras, no dog&quot;.
+              </p>
+            )}
 
             {/* Sundry items */}
             {sundryItemsData && sundryItemsData.length > 0 && (

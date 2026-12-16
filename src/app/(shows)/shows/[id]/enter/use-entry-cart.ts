@@ -1,6 +1,7 @@
 import { useReducer, useCallback, useEffect } from 'react';
 import type { SundryKind } from '@/lib/sundry-kind';
 import { computeOrderFees, classSelectionFeeContext, type ClassPricing, type ShowFeeColumns } from '@/lib/fee-calc';
+import { groupCheckoutPayload, type GroupBookingDetails, type GroupBookingInput } from '@/lib/group-bookings';
 
 export type EntryType = 'standard' | 'junior_handler';
 
@@ -37,6 +38,22 @@ export interface CartSundryItem {
    *  confirmation still knows after a reload or a Stripe 3DS return, when the
    *  item list isn't loaded. Optional: baskets saved before 15 Oct 2026. */
   kind?: SundryKind;
+}
+
+/**
+ * One Kennel Group / Progeny Group in the basket (British Sieger, Dec 2026).
+ * Each group is its own line - not a quantity on a sundry line - so the
+ * exhibitor sees, edits and removes each group with its dogs. Checkout turns
+ * them into sundry lines with checkoutExtras() below.
+ */
+export interface CartGroupBooking {
+  /** Local id for edit/remove. */
+  id: string;
+  sundryItemId: string;
+  /** Item name and price as shown when added (synced if the secretary changes them). */
+  name: string;
+  unitPrice: number; // pence
+  details: GroupBookingDetails;
 }
 
 /**
@@ -129,6 +146,9 @@ export interface CartState {
    * confirmation and reset. Optional, as `buyer`.
    */
   lastCheckout?: LastCheckout | null;
+  /** Kennel / Progeny Groups in the basket. Optional: carts saved before
+   *  Dec 2026 don't have it — read it via the hook's normalised value. */
+  groupBookings?: CartGroupBooking[];
 }
 
 export interface BuyerDetails {
@@ -170,6 +190,9 @@ export type CartAction =
   | { type: 'SET_STEP'; step: WizardStep }
   | { type: 'SET_BUYER'; buyer: BuyerDetails | null }
   | { type: 'SET_LAST_CHECKOUT'; lastCheckout: LastCheckout | null }
+  | { type: 'ADD_GROUP_BOOKING'; group: Omit<CartGroupBooking, 'id'> }
+  | { type: 'UPDATE_GROUP_BOOKING'; id: string; patch: Partial<Omit<CartGroupBooking, 'id'>> }
+  | { type: 'REMOVE_GROUP_BOOKING'; id: string }
   | { type: 'CHECKOUT_SUCCESS' }
   | { type: 'RESET' };
 
@@ -373,6 +396,26 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       };
     }
 
+    case 'ADD_GROUP_BOOKING': {
+      const existing = state.groupBookings ?? [];
+      // Derived from the basket (like nextCartEntryId) so a restored cart
+      // can never hand out an id twice.
+      let n = existing.length + 1;
+      while (existing.some((g) => g.id === `group-${n}`)) n++;
+      return { ...state, groupBookings: [...existing, { ...action.group, id: `group-${n}` }] };
+    }
+
+    case 'UPDATE_GROUP_BOOKING': {
+      return {
+        ...state,
+        groupBookings: (state.groupBookings ?? []).map((g) => (g.id === action.id ? { ...g, ...action.patch } : g)),
+      };
+    }
+
+    case 'REMOVE_GROUP_BOOKING': {
+      return { ...state, groupBookings: (state.groupBookings ?? []).filter((g) => g.id !== action.id) };
+    }
+
     case 'SET_STEP': {
       return { ...state, step: action.step };
     }
@@ -412,7 +455,17 @@ export const initialState: CartState = {
   discountGroupId: null,
   buyer: null,
   lastCheckout: null,
+  groupBookings: [],
 };
+
+/** What a checkout sends for the basket's extras - via groupCheckoutPayload,
+ *  the one owner (lib/group-bookings.ts). Used by checkout and guest checkout. */
+export function checkoutExtras(state: Pick<CartState, 'sundryItems' | 'groupBookings'>): {
+  sundryItems: Array<{ sundryItemId: string; quantity: number }>;
+  groupBookings: GroupBookingInput[];
+} {
+  return groupCheckoutPayload(state.sundryItems, state.groupBookings ?? []);
+}
 
 /**
  * A discount-group id restored from localStorage (or carried across a
@@ -570,7 +623,10 @@ export function loadSavedState(showId: string): CartState {
     // A cart of extras with NO dog is a real order (Mandy, 15 Oct 2026), so
     // "has something to restore" means entries OR extras — otherwise a reload
     // or a 3-D Secure return would throw an extras-only cart away.
-    const hasContent = completeEntries.length > 0 || (parsed?.sundryItems ?? []).length > 0;
+    const hasContent =
+      completeEntries.length > 0 ||
+      (parsed?.sundryItems ?? []).length > 0 ||
+      (parsed?.groupBookings ?? []).length > 0;
 
     if (returningFromStripe) {
       if (!parsed || !hasContent) return initialState;
@@ -636,7 +692,7 @@ export function useEntryCart(showId?: string) {
     if (!showId) return;
     if (state.step === 'confirmation') {
       localStorage.removeItem(getStorageKey(showId));
-    } else if (state.entries.length > 0 || state.sundryItems.length > 0) {
+    } else if (state.entries.length > 0 || state.sundryItems.length > 0 || (state.groupBookings ?? []).length > 0) {
       localStorage.setItem(getStorageKey(showId), JSON.stringify(state));
     }
   }, [showId, state]);
@@ -650,10 +706,12 @@ export function useEntryCart(showId?: string) {
     0
   );
 
-  const sundryTotal = state.sundryItems.reduce(
-    (sum, s) => sum + s.unitPrice * s.quantity,
-    0
-  );
+  const groupBookings = state.groupBookings ?? [];
+  const sundryTotal =
+    state.sundryItems.reduce((sum, s) => sum + s.unitPrice * s.quantity, 0) +
+    groupBookings.reduce((sum, g) => sum + g.unitPrice, 0);
+  /** Every extra in the basket, groups included — "is there anything to buy?" */
+  const extrasCount = state.sundryItems.length + groupBookings.length;
 
   const grandTotal = entriesTotal + sundryTotal;
 
@@ -718,6 +776,18 @@ export function useEntryCart(showId?: string) {
     (sundryItemId: string) => dispatch({ type: 'REMOVE_SUNDRY_ITEM', sundryItemId }),
     []
   );
+  const addGroupBooking = useCallback(
+    (group: Omit<CartGroupBooking, 'id'>) => dispatch({ type: 'ADD_GROUP_BOOKING', group }),
+    []
+  );
+  const updateGroupBooking = useCallback(
+    (id: string, patch: Partial<Omit<CartGroupBooking, 'id'>>) => dispatch({ type: 'UPDATE_GROUP_BOOKING', id, patch }),
+    []
+  );
+  const removeGroupBooking = useCallback(
+    (id: string) => dispatch({ type: 'REMOVE_GROUP_BOOKING', id }),
+    []
+  );
   const setBuyer = useCallback(
     (buyer: BuyerDetails | null) => dispatch({ type: 'SET_BUYER', buyer }),
     []
@@ -739,6 +809,8 @@ export function useEntryCart(showId?: string) {
     discountGroupId: state.discountGroupId ?? null,
     buyer: state.buyer ?? null,
     lastCheckout: state.lastCheckout ?? null,
+    groupBookings,
+    extrasCount,
     activeEntry,
     entriesTotal,
     grandTotal,
@@ -756,6 +828,9 @@ export function useEntryCart(showId?: string) {
     removeEntry,
     setSundryItem,
     removeSundryItem,
+    addGroupBooking,
+    updateGroupBooking,
+    removeGroupBooking,
     setStep,
     setBuyer,
     setLastCheckout,
