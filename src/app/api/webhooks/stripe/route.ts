@@ -3,9 +3,10 @@ import { and, eq, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import { getStripe } from '@/server/services/stripe';
 import { captureFeeForPaymentIntent } from '@/server/services/stripe-fee-heal';
 import { db } from '@/server/db';
-import { entries, entryClasses, entryAuditLog, orders, orderSundryItems, payments, organisations, plans, users, printOrders, printOrderItems } from '@/server/db/schema';
+import { entries, entryClasses, entryAuditLog, orders, payments, organisations, plans, users, printOrders, printOrderItems } from '@/server/db/schema';
 import { sendOrderPaidEmails, sendPrintOrderConfirmationEmail, sendPrintOrderAdminNotificationEmail, sendRefundFailedAlertEmail, sendExtrasAddedEmail } from '@/server/services/email';
 import { syncCatalogueNumbers } from '@/server/services/catalogue-numbering';
+import { writeOrderSundryLines } from '@/server/services/group-bookings';
 import { formatOrderRef, isPrintOrderPaid } from '@/lib/print-products';
 import type Stripe from 'stripe';
 
@@ -219,7 +220,7 @@ export async function POST(request: NextRequest) {
         const extrasEntryId = paymentIntent.metadata.entryId as string | undefined;
         const extrasPayment = await db.query.payments.findFirst({
           where: eq(payments.stripePaymentId, paymentIntent.id),
-          columns: { status: true },
+          columns: { id: true, status: true },
         });
         // Same idempotency shape as the entries-edit adjustment branch below:
         // apply only while the payment hasn't already succeeded, so a Stripe
@@ -238,14 +239,13 @@ export async function POST(request: NextRequest) {
             });
 
           if (lines.length > 0) {
-            await db.insert(orderSundryItems).values(
-              lines.map((line) => ({
-                orderId: extrasOrderId,
-                sundryItemId: line.sundryItemId,
-                quantity: line.quantity,
-                unitPrice: line.unitPrice,
-              }))
-            );
+            // The one writer: the lines, and any Kennel / Progeny Group
+            // details staged against this payment by orders.addExtras.
+            const { orderSundryItemIds } = await writeOrderSundryLines(db, {
+              orderId: extrasOrderId,
+              lines,
+              stagedFromPaymentId: extrasPayment.id,
+            });
 
             const subtotalPence = Number(paymentIntent.metadata.subtotalPence ?? '0');
             const platformFeePence = Number(paymentIntent.metadata.platformFeePence ?? '0');
@@ -266,7 +266,7 @@ export async function POST(request: NextRequest) {
               });
             }
 
-            sendExtrasAddedEmail(extrasOrderId, extrasEntryId, lines, platformFeePence).catch((err) =>
+            sendExtrasAddedEmail(extrasOrderId, extrasEntryId, lines, platformFeePence, orderSundryItemIds).catch((err) =>
               console.error('[webhook] Extras receipt email failed:', err)
             );
           }

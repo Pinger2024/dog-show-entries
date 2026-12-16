@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { SUNDRY_KINDS } from '@/lib/sundry-kind';
+import { SUNDRY_KINDS, isGroupKind, sundryKindAllowedOnShow, type SundryKind } from '@/lib/sundry-kind';
+import { groupBookingDetailsSchema } from '@/lib/group-bookings';
+import {
+  linesIncludeGroups,
+  listBookedGroupsForShow,
+  updateGroupBooking,
+  writeOrderSundryLines,
+} from '@/server/services/group-bookings';
 import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
 import { findPersonByEmail } from '@/server/services/people';
 import { loadSvResultsData } from '@/server/services/sv-results-data';
@@ -203,6 +210,17 @@ function statusFromEntries(orderEntries: ReadonlyArray<{ status: string }>): str
   if (orderEntries.some((e) => e.status === 'confirmed')) return 'confirmed';
   if (orderEntries.every((e) => e.status === 'withdrawn')) return 'withdrawn';
   return orderEntries[0]?.status ?? 'pending';
+}
+
+/** Refuse a sundry kind the show can't have (groups on a non-regional show). */
+async function assertSundryKindsAllowed(db: Database, showId: string, kinds: readonly SundryKind[]) {
+  const show = await db.query.shows.findFirst({ where: eq(shows.id, showId), columns: { showRuleset: true } });
+  if (kinds.some((k) => !sundryKindAllowedOnShow(k, show?.showRuleset))) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Kennel Groups and Progeny Groups can only be offered at regional shows.',
+    });
+  }
 }
 
 export const secretaryRouter = createTRPCRouter({
@@ -1719,11 +1737,43 @@ export const secretaryRouter = createTRPCRouter({
         };
       });
 
+      // Kennel / Progeny Groups booked — the same "booked" the catalogue
+      // prints (services/group-bookings.ts).
+      const groupBookings = (await listBookedGroupsForShow(ctx.db, input.showId)).map((g) => ({
+        id: g.id,
+        groupType: g.groupType,
+        coat: g.coat,
+        kennelName: g.kennelName,
+        parentRole: g.parentRole,
+        parentName: g.parentName,
+        dogs: g.dogs,
+        itemName: g.itemName,
+        booker: g.booker,
+      }));
+
       return {
         sundrySections: sections,
         classSponsors: classSponsorEntries,
         showSponsors: showSponsorEntries,
+        groupBookings,
       };
+    }),
+
+  /** A secretary corrects a Kennel / Progeny Group's details (names, coat,
+   *  kennel or parent) - through the one writer, services/group-bookings.ts. */
+  updateGroupBooking: secretaryProcedure
+    .input(
+      z.object({
+        showId: z.string().uuid(),
+        id: z.string().uuid(),
+        details: groupBookingDetailsSchema,
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const updated = await updateGroupBooking(ctx.db, { id: input.id, showId: input.showId, details: input.details });
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'group-booking-update'); // groups print in a closed show's catalogue
+      return updated;
     }),
 
   // ── RKC registration flags (NAF/TAF/CNAF) ──────────────────
@@ -3890,6 +3940,16 @@ export const secretaryRouter = createTRPCRouter({
           priceInPence: item.unitPrice,
           quantity: item.quantity,
         }));
+        // A Kennel / Progeny Group needs its details (kennel or parent, coat,
+        // dogs) and this dialog has no form for them yet - refuse before
+        // anything is written rather than book a group with no details.
+        if (await linesIncludeGroups(ctx.db, sundryInputs)) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message:
+              "Kennel Groups and Progeny Groups can't be added to a manual entry. The exhibitor can book them online from the show's entry page (no dog needed).",
+          });
+        }
       }
 
       // ONE owner for what a manual entry costs — the same function the "Add
@@ -3962,17 +4022,15 @@ export const secretaryRouter = createTRPCRouter({
       // (register §6: this path used to compute highest+1 itself, dog-blind).
       await syncCatalogueNumbers(ctx.db, input.showId);
 
-      // Create sundry item records
-      if (selectedSundryItems.length > 0) {
-        await ctx.db.insert(orderSundryItems).values(
-          selectedSundryItems.map((s) => ({
-            orderId: order!.id,
-            sundryItemId: s.id,
-            quantity: s.quantity,
-            unitPrice: s.priceInPence,
-          }))
-        );
-      }
+      // Create sundry item records - the one writer (services/group-bookings.ts).
+      await writeOrderSundryLines(ctx.db, {
+        orderId: order!.id,
+        lines: selectedSundryItems.map((s) => ({
+          sundryItemId: s.id,
+          quantity: s.quantity,
+          unitPrice: s.priceInPence,
+        })),
+      });
 
       // Create a payment record (manual — no Stripe), linked to the order
       await ctx.db.insert(payments).values({
@@ -5861,6 +5919,9 @@ export const secretaryRouter = createTRPCRouter({
     }),
 
   // ── Sundry Items CRUD ────────────────────────────────────
+  // Kennel / Progeny Groups are regional-show extras only — every write of a
+  // kind below goes through assertSundryKindsAllowed (rule owner:
+  // sundryKindAllowedOnShow in lib/sundry-kind.ts).
 
   getSundryItems: secretaryProcedure
     .input(z.object({ showId: z.string().uuid() }))
@@ -5887,6 +5948,7 @@ export const secretaryRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      await assertSundryKindsAllowed(ctx.db, input.showId, [input.kind]);
 
       // Get next sort order
       const existing = await ctx.db.query.sundryItems.findMany({
@@ -5929,6 +5991,28 @@ export const secretaryRouter = createTRPCRouter({
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
       const { id, showId, ...updates } = input;
+      if (updates.kind) {
+        await assertSundryKindsAllowed(ctx.db, showId, [updates.kind]);
+        // A group's details live beside its order lines, so an item that has
+        // been bought can't switch into or out of being a group.
+        const current = await ctx.db.query.sundryItems.findFirst({
+          where: and(eq(sundryItems.id, id), eq(sundryItems.showId, showId)),
+          columns: { kind: true },
+        });
+        if (current && isGroupKind(current.kind) !== isGroupKind(updates.kind)) {
+          const [bought] = await ctx.db
+            .select({ count: sql<number>`count(*)` })
+            .from(orderSundryItems)
+            .where(eq(orderSundryItems.sundryItemId, id));
+          if (Number(bought?.count ?? 0) > 0) {
+            throw new TRPCError({
+              code: 'BAD_REQUEST',
+              message:
+                "This item has already been bought, so it can't be changed to or from a Kennel Group or Progeny Group. Add a new item instead.",
+            });
+          }
+        }
+      }
       const [updated] = await ctx.db
         .update(sundryItems)
         .set(updates)
@@ -5988,6 +6072,7 @@ export const secretaryRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      await assertSundryKindsAllowed(ctx.db, input.showId, input.items.map((i) => i.kind));
 
       // Get next sort order
       const existing = await ctx.db.query.sundryItems.findMany({
