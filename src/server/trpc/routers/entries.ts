@@ -503,7 +503,8 @@ export const entriesRouter = createTRPCRouter({
           order: {
             with: {
               orderSundryItems: {
-                with: { sundryItem: true },
+                // Kennel / Progeny Group details under their line.
+                with: { sundryItem: true, groupBookings: true },
               },
             },
           },

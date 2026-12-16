@@ -18,12 +18,15 @@ import {
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import {
-  SUNDRY_KINDS,
   SUNDRY_KIND_LABELS,
   inferSundryKindFromName,
+  isGroupKind,
   isSundryKind,
+  sundryKindsForShow,
   type SundryKind,
 } from '@/lib/sundry-kind';
+import { defaultSundryForGroupKind } from '@/lib/group-bookings';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Table,
   TableBody,
@@ -74,10 +77,13 @@ function KindSelect({
   id,
   value,
   onChange,
+  kinds,
 }: {
   id: string;
   value: SundryKind | '';
   onChange: (kind: SundryKind) => void;
+  /** What this show may offer (sundryKindsForShow) - groups only on regionals. */
+  kinds: readonly SundryKind[];
 }) {
   return (
     <div className="space-y-2">
@@ -93,14 +99,18 @@ function KindSelect({
         <option value="" disabled>
           Choose one...
         </option>
-        {SUNDRY_KINDS.map((k) => (
+        {/* An item's current kind stays listed even if the show can't
+            offer it now, so editing never silently changes it. */}
+        {(value && !kinds.includes(value) ? [...kinds, value] : kinds).map((k) => (
           <option key={k} value={k}>
             {SUNDRY_KIND_LABELS[k]}
           </option>
         ))}
       </select>
       <p className="text-xs text-muted-foreground">
-        This tells Remi what to do with it, for example send parking passes or unlock the catalogue.
+        {isGroupKind(value || null)
+          ? 'Exhibitors name the kennel or parent and the dogs when they book. You will see every group on the Reports page, and they print in the catalogue.'
+          : 'This tells Remi what to do with it, for example send parking passes or unlock the catalogue.'}
       </p>
     </div>
   );
@@ -210,7 +220,8 @@ function PresetPicker({
   );
 }
 
-export function SundryItemManager({ showId }: { showId: string }) {
+export function SundryItemManager({ showId, showRuleset }: { showId: string; showRuleset?: string | null }) {
+  const kindsForShow = sundryKindsForShow(showRuleset);
   const { data: items, isLoading } = trpc.secretary.getSundryItems.useQuery({ showId });
   const utils = trpc.useUtils();
 
@@ -443,7 +454,7 @@ export function SundryItemManager({ showId }: { showId: string }) {
               {/* Mobile view */}
               <div className="space-y-2 sm:hidden">
                 {enabledItems.map((item) => {
-                  const needsPrice = item.priceInPence === 0;
+                  const needsPrice = item.priceInPence === 0 && !isGroupKind(item.kind);
                   return (
                     <div key={item.id} className={cn(
                       'flex items-center justify-between gap-3 rounded-lg border p-3',
@@ -523,7 +534,7 @@ export function SundryItemManager({ showId }: { showId: string }) {
                   </TableHeader>
                   <TableBody>
                     {enabledItems.map((item) => {
-                      const needsPrice = item.priceInPence === 0;
+                      const needsPrice = item.priceInPence === 0 && !isGroupKind(item.kind);
                       return (
                         <TableRow key={item.id} className={needsPrice ? 'bg-se-honey-soft' : undefined}>
                           <TableCell>
@@ -666,17 +677,28 @@ export function SundryItemManager({ showId }: { showId: string }) {
             </div>
             <KindSelect
               id="sundry-kind"
+              kinds={kindsForShow}
               value={formKind}
               onChange={(k) => {
                 setFormKind(k);
                 setKindTouched(true);
+                // A Kennel / Progeny Group starts with its name and the
+                // schedule's rules as the description (she can change both).
+                const preset = defaultSundryForGroupKind(k);
+                if (preset) {
+                  if (!formName.trim()) setFormName(preset.name);
+                  if (!formDescription.trim()) setFormDescription(preset.description);
+                }
               }}
             />
             <div className="space-y-2">
               <Label htmlFor="sundry-desc">Description (optional)</Label>
-              <Input
+              <Textarea
                 id="sundry-desc"
                 placeholder="Shown to exhibitors at checkout"
+                rows={isGroupKind(formKind || null) ? 5 : 2}
+                maxLength={500}
+                className="text-base"
                 value={formDescription}
                 onChange={(e) => setFormDescription(e.target.value)}
               />
@@ -740,6 +762,7 @@ export function SundryItemManager({ showId }: { showId: string }) {
             </div>
             <KindSelect
               id="edit-sundry-kind"
+              kinds={kindsForShow}
               value={formKind}
               onChange={(k) => {
                 setFormKind(k);
@@ -748,8 +771,11 @@ export function SundryItemManager({ showId }: { showId: string }) {
             />
             <div className="space-y-2">
               <Label htmlFor="edit-sundry-desc">Description</Label>
-              <Input
+              <Textarea
                 id="edit-sundry-desc"
+                rows={isGroupKind(formKind || null) ? 5 : 2}
+                maxLength={500}
+                className="text-base"
                 value={formDescription}
                 onChange={(e) => setFormDescription(e.target.value)}
               />

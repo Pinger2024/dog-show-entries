@@ -297,7 +297,7 @@ export default function OverviewPage() {
       {/* Sundry items management */}
       <div id="sundry-items">
         <SecLabel>Sundry Items</SecLabel>
-        <SundryItemManager showId={showId} />
+        <SundryItemManager showId={showId} showRuleset={show.showRuleset} />
       </div>
 
       {/* Delete show (draft only) */}
