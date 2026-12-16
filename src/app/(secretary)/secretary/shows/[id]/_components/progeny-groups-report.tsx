@@ -62,13 +62,15 @@ export function ProgenyGroupBlock({
         <Badge variant={confirmed ? 'default' : 'secondary'}>{PARENT_ROLE_LABELS[group.role]}</Badge>
       </div>
 
-      <p className="text-sm">
-        <span className="font-medium">{group.consentedCount}</span> of {group.totalCount} offspring ticked the box, from{' '}
-        <span className="font-medium">{group.consentedOtherParents}</span> different{' '}
-        {otherParentWord(group, group.consentedOtherParents)}
-        {group.totalOtherParents !== group.consentedOtherParents && <> ({group.totalOtherParents} counting all)</>}.{' '}
-        <span className="text-muted-foreground">({ruleText}.)</span>
-      </p>
+      <div className="space-y-0.5 text-sm">
+        <p>
+          Ticked: <span className="font-medium">{group.consentedCount}</span> of {group.totalCount} offspring, from{' '}
+          <span className="font-medium">{group.consentedOtherParents}</span> different{' '}
+          {otherParentWord(group, group.consentedOtherParents)}
+          {group.totalOtherParents !== group.consentedOtherParents && <> ({group.totalOtherParents} counting all)</>}.
+        </p>
+        <p className="text-muted-foreground">{ruleText.charAt(0).toUpperCase() + ruleText.slice(1)}.</p>
+      </div>
 
       {confirmed && group.status !== 'ready' && (
         <p className="flex gap-2 rounded-md bg-se-honey-soft p-2 text-sm text-se-honey-ink">
