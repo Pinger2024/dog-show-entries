@@ -22,6 +22,7 @@ import {
   inferSundryKindFromName,
   isGroupKind,
   isSundryKind,
+  sundryKindAllowedOnShow,
   sundryKindsForShow,
   type SundryKind,
 } from '@/lib/sundry-kind';
@@ -69,6 +70,29 @@ const COMMON_SUNDRY_PRESETS: Array<{
   { name: 'Club Membership — Family', kind: 'membership', description: 'Annual family membership', maxPerOrder: 1 },
   { name: 'Club Membership — Junior', kind: 'membership', description: 'Annual membership for under-16s', maxPerOrder: 1 },
 ];
+
+type SundryPreset = (typeof COMMON_SUNDRY_PRESETS)[number];
+
+/** Kennel Group and Progeny Group as quick picks - regional shows only, so the
+ *  secretary finds them in the same list as the catalogue and parking. Name and
+ *  rules text come from their one owner (lib/group-bookings.ts). */
+const GROUP_SUNDRY_PRESETS: SundryPreset[] = (['kennel_group', 'progeny_group'] as const).map((kind) => {
+  const d = defaultSundryForGroupKind(kind)!;
+  return { name: d.name, kind, description: d.description };
+});
+
+/** The quick picks this show can offer (groups only where the kind is allowed). */
+export function presetsForShow(showRuleset: string | null | undefined): SundryPreset[] {
+  return [...COMMON_SUNDRY_PRESETS, ...GROUP_SUNDRY_PRESETS].filter((p) => sundryKindAllowedOnShow(p.kind, showRuleset));
+}
+
+/** A group's price may be £0 (prices not yet agreed, Mandy 8603) but must be
+ *  typed in; every other quick pick needs a price above £0, as before. */
+export function presetPriceMissing(preset: SundryPreset, raw: string | undefined): boolean {
+  const price = parseFloat(raw ?? '');
+  if (isGroupKind(preset.kind)) return Number.isNaN(price) || price < 0;
+  return !price || price <= 0;
+}
 
 /** "What is this?" - the secretary says what an extra is; Remi never guesses
  *  it from the name afterwards (src/lib/sundry-kind.ts). Native select: it
@@ -222,6 +246,7 @@ function PresetPicker({
 
 export function SundryItemManager({ showId, showRuleset }: { showId: string; showRuleset?: string | null }) {
   const kindsForShow = sundryKindsForShow(showRuleset);
+  const showPresets = presetsForShow(showRuleset);
   const { data: items, isLoading } = trpc.secretary.getSundryItems.useQuery({ showId });
   const utils = trpc.useUtils();
 
@@ -240,7 +265,7 @@ export function SundryItemManager({ showId, showRuleset }: { showId: string; sho
   // Preset picker state — tracks which presets are selected and their prices
   const [presetSelections, setPresetSelections] = useState<Record<string, { selected: boolean; price: string }>>(() => {
     const initial: Record<string, { selected: boolean; price: string }> = {};
-    for (const p of COMMON_SUNDRY_PRESETS) {
+    for (const p of [...COMMON_SUNDRY_PRESETS, ...GROUP_SUNDRY_PRESETS]) {
       initial[p.name] = { selected: false, price: '' };
     }
     return initial;
@@ -376,16 +401,13 @@ export function SundryItemManager({ showId, showRuleset }: { showId: string; sho
   }
 
   function handleAddSelectedPresets() {
-    const selected = COMMON_SUNDRY_PRESETS.filter((p) => presetSelections[p.name]?.selected);
+    const selected = showPresets.filter((p) => presetSelections[p.name]?.selected);
     if (selected.length === 0) {
       toast.error('Select at least one item');
       return;
     }
     // Validate all selected items have a price
-    const missing = selected.filter((p) => {
-      const price = parseFloat(presetSelections[p.name]?.price ?? '');
-      return !price || price <= 0;
-    });
+    const missing = selected.filter((p) => presetPriceMissing(p, presetSelections[p.name]?.price));
     if (missing.length > 0) {
       toast.error(`Set a price for: ${missing.map((m) => m.name).join(', ')}`);
       return;
@@ -438,7 +460,7 @@ export function SundryItemManager({ showId, showRuleset }: { showId: string; sho
             </div>
           ) : (items ?? []).length === 0 ? (
             <PresetPicker
-              presets={COMMON_SUNDRY_PRESETS}
+              presets={showPresets}
               selections={presetSelections}
               onToggle={togglePreset}
               onPriceChange={setPresetPrice}
@@ -633,7 +655,7 @@ export function SundryItemManager({ showId, showRuleset }: { showId: string; sho
             {/* Quick-select presets that aren't already on the show */}
             {(() => {
               const existingNames = new Set((items ?? []).map((i) => i.name));
-              const available = COMMON_SUNDRY_PRESETS.filter((p) => !existingNames.has(p.name));
+              const available = showPresets.filter((p) => !existingNames.has(p.name));
               if (available.length === 0) return null;
               return (
                 <div className="space-y-2">
