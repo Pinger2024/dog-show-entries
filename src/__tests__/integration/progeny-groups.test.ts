@@ -229,7 +229,8 @@ describe('confirming, and the catalogue', () => {
     await caller.secretary.confirmProgenyGroup({ showId: show.id, candidateKey: arkoGroup!.key });
     const confirmed = await snapshotOf(show.id);
 
-    await enter({ name: 'Kid Late', sire: 'Arko v. Haus', sireReg: 'AT-00843504', dam: 'Dora', consent: true, catalogueNumber: '17' });
+    // Typed so only the registration number says it is Arko.
+    await enter({ name: 'Kid Late', sire: 'Arco v.d. Hauser', sireReg: 'AT-00843504', dam: 'Dora', consent: true, catalogueNumber: '17' });
     const late = await snapshotOf(show.id);
     expect(late.groups![0]!.dogs.map((d) => d.name)).toContain('Kid Late');
     expect(late.groups![0]!.dogs.at(-1)).toEqual({ name: 'Kid Late', catalogueNumber: '17' });
