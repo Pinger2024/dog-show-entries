@@ -556,7 +556,7 @@ describe('Progeny Groups stay with the show secretary (16 Dec 2026)', () => {
       dogId: sire.id, ownerName: 'Private Sire Owner', ownerAddress: '1 Lane', ownerEmail: 'private.sire.owner@test.local', sortOrder: 0, isPrimary: true,
     });
     await makeEntry({ showId: show.id, dogId: sire.id, exhibitorId: sireOwner.id });
-    const breeders: Array<{ id: string }> = [];
+    const breeders: Array<Awaited<ReturnType<typeof makeUser>>> = [];
     let firstEntryId = '';
     for (const [i, dam] of ['Ada', 'Bea', 'Cia', 'Ada', 'Bea'].entries()) {
       const owner = await makeUser({ role: 'exhibitor', name: `Offspring Owner ${i}` });
@@ -574,7 +574,7 @@ describe('Progeny Groups stay with the show secretary (16 Dec 2026)', () => {
     const sec = await createTestCaller(secretary).secretary.getProgenyGroups({ showId: show.id });
     expect(JSON.stringify(sec)).toContain('private.sire.owner@test.local');
 
-    const exhibitor = createTestCaller(breeders[0] as Parameters<typeof createTestCaller>[0]);
+    const exhibitor = createTestCaller(breeders[0]!);
     await expect(exhibitor.secretary.getProgenyGroups({ showId: show.id })).rejects.toThrow();
     const payloads = await Promise.all([
       exhibitor.entries.getById({ id: firstEntryId }),

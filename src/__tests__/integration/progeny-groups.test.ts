@@ -59,7 +59,7 @@ async function setup(opts: { ruleset?: 'wusv' | 'rkc' } = {}) {
     sireReg?: string | null;
     dam?: string | null;
     consent?: boolean;
-    exhibitor?: { id: string };
+    exhibitor?: Awaited<ReturnType<typeof makeUser>>;
     catalogueNumber?: string;
   }) => {
     const exhibitor = p.exhibitor ?? (await makeUser({ role: 'exhibitor', name: `Owner of ${p.name}` }));

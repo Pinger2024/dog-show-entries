@@ -41,6 +41,7 @@ import { entryStatusConfig, formatDate } from '../_lib/show-utils';
 import { useShowId } from '../_lib/show-context';
 import type { RouterOutputs } from '@/server/trpc/router';
 import { GroupBookingsReport } from '../_components/group-bookings-report';
+import { ProgenyGroupsReport } from '../_components/progeny-groups-report';
 
 /** Printing and downloads moved to Documents & Reports (reports-merge) —
  * these tabs keep their on-screen tables, but every export now lives on
@@ -1093,6 +1094,9 @@ function ExtrasSummaryContent({ showId }: { showId: string }) {
 
       {/* Kennel Groups — each with its booker and dogs */}
       <GroupBookingsReport showId={showId} groups={data.groupBookings} />
+
+      {/* Progeny Groups - found from the entries, confirmed here (regional shows) */}
+      <ProgenyGroupsReport showId={showId} />
 
       {/* Class sponsors */}
       {data.classSponsors.length > 0 && (
