@@ -106,6 +106,19 @@ async function groupRows(orderId: string) {
   return testDb.query.orderGroupBookings.findMany({ where: eq(orderGroupBookings.orderId, orderId) });
 }
 
+async function paidEntryOnRegional(opts: { kennelPence?: number } = {}) {
+  const ctx = await regionalShow(opts);
+  const exhibitor = await makeUser({ role: 'exhibitor' });
+  const showClass = await makeShowClass({ showId: ctx.show.id, breedId: ctx.breed.id, entryFee: 1000 });
+  const dog = await makeDog({ ownerId: exhibitor.id, breedId: ctx.breed.id });
+  const order = await makeOrder({ showId: ctx.show.id, exhibitorId: exhibitor.id, status: 'paid', totalAmount: 1000 });
+  const entry = await makeEntry({
+    showId: ctx.show.id, dogId: dog.id, exhibitorId: exhibitor.id, status: 'confirmed', totalFee: 1000, orderId: order.id,
+  });
+  void showClass;
+  return { ...ctx, exhibitor, order, entry };
+}
+
 describe('Kennel / Progeny Groups - booking journey', () => {
   it('extras-only checkout: two Kennel Groups (Long + Short) and a Progeny Group; the total is the items\' prices; details stored on their lines', async () => {
     const { show, kennel, progeny } = await regionalShow();
@@ -255,18 +268,6 @@ describe('Kennel / Progeny Groups - booking journey', () => {
     expect((await groupRows(result.orderId))[0]!.dogs).toEqual(dogs('Only One'));
   });
 
-  async function paidEntryOnRegional(opts: { kennelPence?: number } = {}) {
-    const ctx = await regionalShow(opts);
-    const exhibitor = await makeUser({ role: 'exhibitor' });
-    const showClass = await makeShowClass({ showId: ctx.show.id, breedId: ctx.breed.id, entryFee: 1000 });
-    const dog = await makeDog({ ownerId: exhibitor.id, breedId: ctx.breed.id });
-    const order = await makeOrder({ showId: ctx.show.id, exhibitorId: exhibitor.id, status: 'paid', totalAmount: 1000 });
-    const entry = await makeEntry({
-      showId: ctx.show.id, dogId: dog.id, exhibitorId: exhibitor.id, status: 'confirmed', totalFee: 1000, orderId: order.id,
-    });
-    void showClass;
-    return { ...ctx, exhibitor, order, entry };
-  }
 
   it('add extras after entry, free: the group is written at once on its line', async () => {
     const { show, kennel, exhibitor, order, entry } = await paidEntryOnRegional({ kennelPence: 0 });
@@ -426,6 +427,52 @@ describe('Kennel / Progeny Groups - secretary', () => {
         showId: show.id, id: k.id, details: { groupType: 'kennel', kennelName: 'Hijack', coat: 'stock', dogs: [] },
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe('Kennel / Progeny Groups - abandoned checkouts and deletes', () => {
+  it('an abandoned checkout\'s groups never show; the next checkout cancels it and only its own groups are booked', async () => {
+    const { show, kennel } = await regionalShow();
+    const breeder = await makeUser({ role: 'exhibitor', name: 'Bea Breeder' });
+    const first = await createTestCaller(breeder).orders.checkout({
+      showId: show.id, entries: [], sundryItems: [{ sundryItemId: kennel.id, quantity: 1 }],
+      groupBookings: [kennelGroup(kennel.id, 'long_stock', 'Abandoned Kennel')],
+    });
+    const second = await createTestCaller(breeder).orders.checkout({
+      showId: show.id, entries: [], sundryItems: [{ sundryItemId: kennel.id, quantity: 1 }],
+      groupBookings: [kennelGroup(kennel.id, 'long_stock', 'Kept Kennel')],
+    });
+    expect((await testDb.query.orders.findFirst({ where: eq(orders.id, first.orderId) }))!.status).toBe('cancelled');
+    await settleByWebhook(second.orderId);
+    expect((await listBookedGroupsForShow(testDb, show.id)).map((g) => g.kennelName)).toEqual(['Kept Kennel']);
+  });
+
+  it('deleting a group item that only an unpaid add-extras holds hides it instead (no database error), and a later payment still links', async () => {
+    const { secretary, show, kennel, exhibitor, order, entry } = await paidEntryOnRegional();
+    vi.mocked(stripeService.createPaymentIntent).mockClear();
+    await createTestCaller(exhibitor).orders.addExtras({
+      orderId: order.id, entryId: entry.id, items: [{ sundryItemId: kennel.id, quantity: 1 }],
+      groupBookings: [kennelGroup(kennel.id, 'stock', 'Haus Pending')],
+    });
+    expect(await testDb.query.orderSundryItems.findMany({ where: eq(orderSundryItems.orderId, order.id) })).toHaveLength(0);
+
+    const res = await createTestCaller(secretary).secretary.deleteSundryItem({ id: kennel.id, showId: show.id });
+    expect(res.softDeleted).toBe(true);
+    const item = await testDb.query.sundryItems.findFirst({ where: eq(sundryItemsTable.id, kennel.id) });
+    expect(item!.enabled).toBe(false);
+
+    const pay = await testDb.query.payments.findFirst({ where: and(eq(payments.orderId, order.id), eq(payments.type, 'adjustment')) });
+    const metadata = vi.mocked(stripeService.createPaymentIntent).mock.calls.at(-1)![1];
+    injectStripeEvent({ type: 'payment_intent.succeeded', data: { object: { id: pay!.stripePaymentId, metadata } } });
+    expect((await stripeWebhook(buildStripeWebhookRequest() as never)).status).toBe(200);
+    expect((await listBookedGroupsForShow(testDb, show.id)).map((g) => g.kennelName)).toEqual(['Haus Pending']);
+  });
+
+  it('a group item nobody has booked deletes outright', async () => {
+    const { secretary, show, progeny } = await regionalShow();
+    const res = await createTestCaller(secretary).secretary.deleteSundryItem({ id: progeny.id, showId: show.id });
+    expect(res.softDeleted).toBe(false);
+    expect(await testDb.query.sundryItems.findFirst({ where: eq(sundryItemsTable.id, progeny.id) })).toBeUndefined();
   });
 });
 

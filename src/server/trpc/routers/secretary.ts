@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { SUNDRY_KINDS, isGroupKind, sundryKindAllowedOnShow, type SundryKind } from '@/lib/sundry-kind';
 import { groupBookingDetailsSchema } from '@/lib/group-bookings';
 import {
+  groupBookingsReferenceItem,
   linesIncludeGroups,
   listBookedGroupsForShow,
   updateGroupBooking,
@@ -6039,7 +6040,9 @@ export const secretaryRouter = createTRPCRouter({
 
       const refCount = Number(references[0]?.count ?? 0);
 
-      if (refCount > 0) {
+      // A Kennel / Progeny Group waiting on an add-extras payment holds the
+      // item without a line yet - hide it too, never break that payment.
+      if (refCount > 0 || (await groupBookingsReferenceItem(ctx.db, input.id))) {
         // Soft delete: disable instead
         await ctx.db
           .update(sundryItems)

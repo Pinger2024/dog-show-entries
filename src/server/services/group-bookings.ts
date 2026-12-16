@@ -318,6 +318,19 @@ function toBooked(r: {
  * (getPaidOrderIdsForShow), so refunded and cancelled orders are out.
  * The catalogue and the secretary's reports both read this.
  */
+/**
+ * Does any group booking - booked, or waiting on an add-extras payment -
+ * point at this item? Then the item can't be deleted outright (the waiting
+ * payment may still go through and must find it), only hidden.
+ */
+export async function groupBookingsReferenceItem(db: Database, sundryItemId: string): Promise<boolean> {
+  const row = await db.query.orderGroupBookings.findFirst({
+    where: eq(orderGroupBookings.sundryItemId, sundryItemId),
+    columns: { id: true },
+  });
+  return !!row;
+}
+
 export async function listBookedGroupsForShow(db: Database, showId: string): Promise<BookedGroup[]> {
   const paid = await getPaidOrderIdsForShow(db, showId);
   if (paid.length === 0) return [];
