@@ -66,6 +66,67 @@ export async function migrateSundryKinds(database: NonNullable<Database>): Promi
 }
 
 /**
+ * 2026-12-16: Kennel Groups and Progeny Groups at regional shows (British
+ * Sieger; src/lib/group-bookings.ts). Runs AFTER migrateSundryKinds, which
+ * creates `sundry_kind` with every value on a fresh database; on one where
+ * the type already exists, the two new values are added here. ADD VALUE IF
+ * NOT EXISTS is idempotent and, run outside a transaction block, allowed on
+ * PG >= 12. Then the two small enum types (DO block, as sundry_kind) and the
+ * table, all guarded so a re-run is a no-op. FKs: the order and the show
+ * cascade (a group is part of its order); the sundry line cascades (a group's
+ * money is that line); a staged payment going away just unstages.
+ * Exported (taking the database) so a test database can be brought up to date.
+ */
+export async function migrateGroupBookings(database: NonNullable<Database>): Promise<void> {
+  for (const kind of SUNDRY_KINDS) {
+    await database.execute(sql.raw(`ALTER TYPE sundry_kind ADD VALUE IF NOT EXISTS '${kind}';`));
+  }
+  await database.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE group_booking_type AS ENUM ('kennel', 'progeny');
+    EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+    END $$;
+  `);
+  await database.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE group_parent_role AS ENUM ('sire', 'dam');
+    EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+    END $$;
+  `);
+  await database.execute(sql`
+    CREATE TABLE IF NOT EXISTS order_group_bookings (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      order_id UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      show_id UUID NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+      sundry_item_id UUID NOT NULL REFERENCES sundry_items(id),
+      order_sundry_item_id UUID REFERENCES order_sundry_items(id) ON DELETE CASCADE,
+      pending_payment_id UUID REFERENCES payments(id) ON DELETE SET NULL,
+      group_type group_booking_type NOT NULL,
+      coat coat_type,
+      kennel_name TEXT,
+      parent_role group_parent_role,
+      parent_name TEXT,
+      dogs JSONB NOT NULL DEFAULT '[]'::jsonb,
+      placement INTEGER,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await database.execute(sql`
+    CREATE INDEX IF NOT EXISTS order_group_bookings_order_id_idx ON order_group_bookings(order_id);
+  `);
+  await database.execute(sql`
+    CREATE INDEX IF NOT EXISTS order_group_bookings_show_id_idx ON order_group_bookings(show_id);
+  `);
+  await database.execute(sql`
+    CREATE INDEX IF NOT EXISTS order_group_bookings_order_sundry_item_id_idx ON order_group_bookings(order_sundry_item_id);
+  `);
+  await database.execute(sql`
+    CREATE INDEX IF NOT EXISTS order_group_bookings_pending_payment_id_idx ON order_group_bookings(pending_payment_id);
+  `);
+}
+
+/**
  * 2026-11-14: the standard terms on a judge's offer (RKC F(1).21.b wording; the
  * Society's own terms on an open show) stored exactly as sent, and the judge's
  * answer at acceptance about appointments already agreed. All nullable: NULL =
@@ -404,6 +465,10 @@ export async function runStartupMigrations() {
   // -- 2026-10-15: sundry kind (see migrateSundryKinds above) --
   const sundryFilled = await migrateSundryKinds(db);
   if (sundryFilled > 0) console.log(`[startup-migrations] sundry kind backfilled on ${sundryFilled} row(s)`);
+
+  // -- 2026-12-16: Kennel / Progeny Groups (see migrateGroupBookings above).
+  // After migrateSundryKinds: it creates the sundry_kind type this extends. --
+  await migrateGroupBookings(db);
 
   console.log(`[startup-migrations] done in ${Date.now() - started}ms`);
 }

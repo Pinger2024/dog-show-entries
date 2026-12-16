@@ -121,6 +121,12 @@ export {
   orderSundryItems,
   orderSundryItemsRelations,
 } from './order-sundry-items';
+export {
+  orderGroupBookings,
+  orderGroupBookingsRelations,
+  groupBookingTypeEnum,
+  groupParentRoleEnum,
+} from './order-group-bookings';
 export { invitations, invitationsRelations } from './invitations';
 export { shareEvents, shareEventsRelations } from './share-events';
 export {
