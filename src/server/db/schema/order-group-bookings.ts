@@ -2,7 +2,6 @@ import {
   index,
   integer,
   jsonb,
-  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -15,16 +14,13 @@ import { sundryItems } from './sundry-items';
 import { payments } from './payments';
 import { shows } from './shows';
 import { coatTypeEnum } from './enums';
-import { GROUP_TYPES, PARENT_ROLES, type GroupDog } from '@/lib/group-bookings';
-
-/** Kennel Group or Progeny Group. Meaning lives in src/lib/group-bookings.ts. */
-export const groupBookingTypeEnum = pgEnum('group_booking_type', GROUP_TYPES);
-export const groupParentRoleEnum = pgEnum('group_parent_role', PARENT_ROLES);
+import type { GroupDog } from '@/lib/group-bookings';
 
 /**
- * The details of each Kennel Group / Progeny Group booked at a regional show
+ * The details of each Kennel Group booked at a regional show
  * (British Sieger, Dec 2026). The money is the sundry line it belongs to
- * (`order_sundry_items`); this row is what the group IS. Written ONLY by
+ * (`order_sundry_items`); this row is what the group IS. (Progeny Groups
+ * are not booked - see show_progeny_groups.) Written ONLY by
  * src/server/services/group-bookings.ts (guarded).
  *
  * A row counts as booked once `order_sundry_item_id` is set AND its order is
@@ -51,11 +47,8 @@ export const orderGroupBookings = pgTable(
     pendingPaymentId: uuid('pending_payment_id').references(() => payments.id, {
       onDelete: 'set null',
     }),
-    groupType: groupBookingTypeEnum('group_type').notNull(),
-    coat: coatTypeEnum('coat'),
-    kennelName: text('kennel_name'),
-    parentRole: groupParentRoleEnum('parent_role'),
-    parentName: text('parent_name'),
+    coat: coatTypeEnum('coat').notNull(),
+    kennelName: text('kennel_name').notNull(),
     dogs: jsonb('dogs').$type<GroupDog[]>().notNull().default([]),
     /** Reserved for the judging slice - not written yet. */
     placement: integer('placement'),

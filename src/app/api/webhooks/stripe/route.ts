@@ -239,7 +239,7 @@ export async function POST(request: NextRequest) {
             });
 
           if (lines.length > 0) {
-            // The one writer: the lines, and any Kennel / Progeny Group
+            // The one writer: the lines, and any Kennel Group
             // details staged against this payment by orders.addExtras.
             const { orderSundryItemIds } = await writeOrderSundryLines(db, {
               orderId: extrasOrderId,

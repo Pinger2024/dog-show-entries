@@ -179,33 +179,26 @@ export async function migrateProspectClubs(database: NonNullable<Database>): Pro
 }
 
 /**
- * 2026-12-16: Kennel Groups and Progeny Groups at regional shows (British
- * Sieger; src/lib/group-bookings.ts). Runs AFTER migrateSundryKinds, which
- * creates `sundry_kind` with every value on a fresh database; on one where
- * the type already exists, the two new values are added here. ADD VALUE IF
- * NOT EXISTS is idempotent and, run outside a transaction block, allowed on
- * PG >= 12. Then the two small enum types (DO block, as sundry_kind) and the
- * table, all guarded so a re-run is a no-op. FKs: the order and the show
+ * 2026-12-16: Kennel Groups at regional shows (British Sieger;
+ * src/lib/group-bookings.ts). Runs AFTER migrateSundryKinds, which creates
+ * `sundry_kind` with every value on a fresh database; on one where the type
+ * already exists, the new value is added here. ADD VALUE IF NOT EXISTS is
+ * idempotent and, run outside a transaction block, allowed on PG >= 12. Then
+ * the table, guarded so a re-run is a no-op. FKs: the order and the show
  * cascade (a group is part of its order); the sundry line cascades (a group's
  * money is that line); a staged payment going away just unstages.
+ *
+ * Progeny Groups were briefly bookable on an earlier build of this branch
+ * (never on production). A database from it (the local demo) is brought to
+ * the final shape: its progeny bookings and columns go, and any
+ * 'progeny_group' extra is switched off - Postgres can't drop the enum value,
+ * so it stays in the type but nothing offers, sells or writes it.
  * Exported (taking the database) so a test database can be brought up to date.
  */
 export async function migrateGroupBookings(database: NonNullable<Database>): Promise<void> {
   for (const kind of SUNDRY_KINDS) {
     await database.execute(sql.raw(`ALTER TYPE sundry_kind ADD VALUE IF NOT EXISTS '${kind}';`));
   }
-  await database.execute(sql`
-    DO $$ BEGIN
-      CREATE TYPE group_booking_type AS ENUM ('kennel', 'progeny');
-    EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
-    END $$;
-  `);
-  await database.execute(sql`
-    DO $$ BEGIN
-      CREATE TYPE group_parent_role AS ENUM ('sire', 'dam');
-    EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
-    END $$;
-  `);
   await database.execute(sql`
     CREATE TABLE IF NOT EXISTS order_group_bookings (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -214,16 +207,39 @@ export async function migrateGroupBookings(database: NonNullable<Database>): Pro
       sundry_item_id UUID NOT NULL REFERENCES sundry_items(id),
       order_sundry_item_id UUID REFERENCES order_sundry_items(id) ON DELETE CASCADE,
       pending_payment_id UUID REFERENCES payments(id) ON DELETE SET NULL,
-      group_type group_booking_type NOT NULL,
-      coat coat_type,
-      kennel_name TEXT,
-      parent_role group_parent_role,
-      parent_name TEXT,
+      coat coat_type NOT NULL,
+      kennel_name TEXT NOT NULL,
       dogs JSONB NOT NULL DEFAULT '[]'::jsonb,
       placement INTEGER,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `);
+  // The earlier build's shape (demo only): drop its progeny bookings, then
+  // the progeny columns and their two enum types. Every step is guarded.
+  await database.execute(sql`
+    DO $$ BEGIN
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'order_group_bookings' AND column_name = 'group_type'
+      ) THEN
+        DELETE FROM order_group_bookings WHERE group_type::text = 'progeny';
+      END IF;
+    END $$;
+  `);
+  await database.execute(sql`
+    ALTER TABLE order_group_bookings
+      DROP COLUMN IF EXISTS group_type,
+      DROP COLUMN IF EXISTS parent_role,
+      DROP COLUMN IF EXISTS parent_name;
+  `);
+  await database.execute(sql`DROP TYPE IF EXISTS group_booking_type;`);
+  await database.execute(sql`DROP TYPE IF EXISTS group_parent_role;`);
+  await database.execute(sql`
+    ALTER TABLE order_group_bookings ALTER COLUMN coat SET NOT NULL, ALTER COLUMN kennel_name SET NOT NULL;
+  `);
+  await database.execute(sql`
+    UPDATE sundry_items SET enabled = false WHERE kind::text = 'progeny_group' AND enabled = true;
   `);
   await database.execute(sql`
     CREATE INDEX IF NOT EXISTS order_group_bookings_order_id_idx ON order_group_bookings(order_id);
@@ -236,6 +252,46 @@ export async function migrateGroupBookings(database: NonNullable<Database>): Pro
   `);
   await database.execute(sql`
     CREATE INDEX IF NOT EXISTS order_group_bookings_pending_payment_id_idx ON order_group_bookings(pending_payment_id);
+  `);
+}
+
+/**
+ * 2026-12-16: Progeny Groups at regional shows (British Sieger; Shirley and
+ * Mandy; src/lib/progeny-groups.ts). They are found by the organisers, never
+ * booked: each entry carries the owner's "happy for my dog to be in a
+ * Progeny Group" tickbox (unticked by default). Guarded so a re-run is a
+ * no-op. Exported (taking the database) so a test database can be brought up
+ * to date.
+ */
+export async function migrateProgenyGroups(database: NonNullable<Database>): Promise<void> {
+  await database.execute(sql`
+    ALTER TABLE entries ADD COLUMN IF NOT EXISTS progeny_group_consent BOOLEAN NOT NULL DEFAULT false;
+  `);
+  await database.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE progeny_parent_role AS ENUM ('sire', 'dam');
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$;
+  `);
+  await database.execute(sql`
+    CREATE TABLE IF NOT EXISTS show_progeny_groups (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      show_id UUID NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+      parent_role progeny_parent_role NOT NULL,
+      parent_name TEXT NOT NULL,
+      parent_registration_number TEXT,
+      parent_key TEXT NOT NULL,
+      confirmed_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await database.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS show_progeny_groups_show_role_key_idx
+      ON show_progeny_groups (show_id, parent_role, parent_key);
+  `);
+  await database.execute(sql`
+    CREATE INDEX IF NOT EXISTS show_progeny_groups_show_id_idx ON show_progeny_groups (show_id);
   `);
 }
 
@@ -846,9 +902,12 @@ export async function runStartupMigrations() {
   // -- 2026-11-11: Clubs to contact (see migrateProspectClubs above) --
   await migrateProspectClubs(db);
 
-  // -- 2026-12-16: Kennel / Progeny Groups (see migrateGroupBookings above).
+  // -- 2026-12-16: Kennel Groups (see migrateGroupBookings above).
   // After migrateSundryKinds: it creates the sundry_kind type this extends. --
   await migrateGroupBookings(db);
+
+  // -- 2026-12-16: Progeny Groups (see migrateProgenyGroups above). --
+  await migrateProgenyGroups(db);
 
   console.log(`[startup-migrations] done in ${Date.now() - started}ms`);
 }

@@ -67,6 +67,13 @@ export const entries = pgTable(
      *  show at Mandy's request (2026-08-10). */
     atcNumber: text('atc_number'),
     absent: boolean('absent').notNull().default(false),
+    /** Regional shows only (British Sieger, Mandy 16 Dec 2026): "If my dog's
+     *  sire or dam has a Progeny Group at this show, I'm happy for my dog to
+     *  be in it." Unticked by default; an unticked dog stays out of every
+     *  group. Per entry, like naf/taf. Its meaning, and the value every
+     *  creation path stores, live in lib/progeny-groups.ts; a change after
+     *  entry goes through services/progeny-groups.ts (guarded). */
+    progenyGroupConsent: boolean('progeny_group_consent').notNull().default(false),
     svMembershipNumber: text('sv_membership_number'),
     totalFee: integer('total_fee').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true })
@@ -139,7 +146,7 @@ export function catalogueNumberAsc(): SQL {
 }
 
 /** The entries a show's catalogue prints: confirmed and not deleted. ONE
- *  owner for the catalogue snapshot and for the Kennel / Progeny Group dogs
+ *  owner for the catalogue snapshot and for the Kennel Group dogs
  *  matched to them (services/group-bookings.ts), so a group dog's catalogue
  *  number is always one the catalogue itself prints. */
 export function catalogueEntriesWhere(showId: string): SQL {

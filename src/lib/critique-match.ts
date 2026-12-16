@@ -102,14 +102,20 @@ export function normalizeName(name: string): string {
   return tokens.join(' ');
 }
 
+/**
+ * The matcher's key for a name: two names are the same dog's name exactly
+ * when their keys are equal and not blank (namesMatch). The words of
+ * normalizeName in sorted order, so word order doesn't matter either. For
+ * grouping many names at once (Progeny Groups, lib/progeny-groups.ts) - the
+ * same rule as namesMatch, never a second one.
+ */
+export function nameMatchKey(name: string): string {
+  return normalizeName(name).split(' ').filter(Boolean).sort().join(' ');
+}
+
 export function namesMatch(a: string, b: string): boolean {
-  const na = normalizeName(a);
-  const nb = normalizeName(b);
-  if (!na || !nb) return false;
-  if (na === nb) return true;
-  const ta = na.split(' ').filter(Boolean).sort().join(' ');
-  const tb = nb.split(' ').filter(Boolean).sort().join(' ');
-  return ta === tb;
+  const ka = nameMatchKey(a);
+  return ka !== '' && ka === nameMatchKey(b);
 }
 
 type NumberMatch = {

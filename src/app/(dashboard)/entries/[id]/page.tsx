@@ -41,6 +41,7 @@ import {
 } from '@/components/ui/dialog';
 import { canChangeEntryClasses, canWithdrawEntry, entryWithdrawBlock, ENTRY_WITHDRAW_MESSAGES } from '@/lib/entry-edit-rules';
 import { MyGroupBookings } from '@/components/group-bookings/my-group-bookings';
+import { MyEntryProgenyConsent } from '@/components/progeny-groups/my-entry-progeny-consent';
 
 const statusConfig: Record<
   string,
@@ -241,6 +242,9 @@ export default function EntryDetailPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Regional shows: may this dog be in its sire's or dam's Progeny Group? */}
+      <MyEntryProgenyConsent entry={entry} />
 
       {/* Extras — items purchased on this entry's order, either at checkout
           or added after entry (add-extras-to-entry, 2026-09-21). */}

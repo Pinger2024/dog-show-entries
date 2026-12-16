@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { achievements, dogOwners, judgeAssignments, results } from '@/server/db/schema';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { achievements, dogOwners, entries, judgeAssignments, results } from '@/server/db/schema';
+import { findFiles } from '../helpers/static-scan';
 import { testDb } from '../helpers/db';
 import { getPublicDogSummary, listDogsWithPublicHistory } from '@/server/services/public-dog-summary';
 import { todayInLondon } from '@/lib/date-utils';
@@ -552,5 +555,71 @@ describe('dogs.getShowResults respects publication', () => {
 
     await testDb.update(results).set({ publishedAt: new Date() }).where(eq(results.id, result.id));
     expect(await createTestCaller(rival).dogs.getShowResults({ dogId: dog.id })).toHaveLength(1);
+  });
+});
+
+describe('Progeny Groups stay with the show secretary (16 Dec 2026)', () => {
+  // The candidate list names other people's dogs and the sire's or dam's
+  // owner with their email - for the secretary to make contact. None of it
+  // may reach an exhibitor.
+  async function progenyShow() {
+    const { user: secretary, org } = await makeSecretaryWithOrg();
+    const breed = await makeBreed({ name: 'German Shepherd Dog' });
+    const show = await makeShow({ organisationId: org.id, breedId: breed.id, showRuleset: 'wusv', status: 'entries_open' });
+    const sireOwner = await makeUser({ role: 'exhibitor', name: 'Private Sire Owner' });
+    const sire = await makeDog({ ownerId: sireOwner.id, breedId: breed.id, registeredName: 'Privacy vom Haus', sex: 'dog' });
+    await testDb.insert(dogOwners).values({
+      dogId: sire.id, ownerName: 'Private Sire Owner', ownerAddress: '1 Lane', ownerEmail: 'private.sire.owner@test.local', sortOrder: 0, isPrimary: true,
+    });
+    await makeEntry({ showId: show.id, dogId: sire.id, exhibitorId: sireOwner.id });
+    const breeders: Array<Awaited<ReturnType<typeof makeUser>>> = [];
+    let firstEntryId = '';
+    for (const [i, dam] of ['Ada', 'Bea', 'Cia', 'Ada', 'Bea'].entries()) {
+      const owner = await makeUser({ role: 'exhibitor', name: `Offspring Owner ${i}` });
+      const dog = await makeDog({ ownerId: owner.id, breedId: breed.id, registeredName: `Privacy Kid ${i}`, sireName: 'Privacy vom Haus', damName: dam });
+      const entry = await makeEntry({ showId: show.id, dogId: dog.id, exhibitorId: owner.id });
+      await testDb.update(entries).set({ progenyGroupConsent: true }).where(eq(entries.id, entry!.id));
+      breeders.push(owner);
+      if (i === 0) firstEntryId = entry!.id;
+    }
+    return { secretary, show, breeders, firstEntryId };
+  }
+
+  it("an offspring's owner gets none of it from the procedures they can call; the secretary does", async () => {
+    const { secretary, show, breeders, firstEntryId } = await progenyShow();
+    const sec = await createTestCaller(secretary).secretary.getProgenyGroups({ showId: show.id });
+    expect(JSON.stringify(sec)).toContain('private.sire.owner@test.local');
+
+    const exhibitor = createTestCaller(breeders[0]!);
+    await expect(exhibitor.secretary.getProgenyGroups({ showId: show.id })).rejects.toThrow();
+    const payloads = await Promise.all([
+      exhibitor.entries.getById({ id: firstEntryId }),
+      exhibitor.entries.list({ limit: 20, cursor: 0 }),
+      exhibitor.shows.getById({ id: show.id }),
+      anon().shows.getById({ id: show.id }),
+      exhibitor.entries.setProgenyGroupConsent({ entryId: firstEntryId, consent: true }),
+    ]);
+    for (const p of payloads) {
+      const text = JSON.stringify(p);
+      expect(text).not.toContain('private.sire.owner@test.local');
+      expect(text).not.toContain('Private Sire Owner');
+      expect(text).not.toContain('Offspring Owner 1');
+      expect(text).not.toMatch(/consentedCount|parentEntered|offspring/);
+    }
+  });
+
+  it('only the secretary router and the catalogue build read the candidate list', () => {
+    const SRC = join(process.cwd(), 'src');
+    const readers = findFiles('src', ['.ts', '.tsx'])
+      .filter((f) => !f.includes('__tests__'))
+      .filter((f) => /\b(listProgenyGroupCandidates|findProgenyGroupCandidates|toProgenyEntryInputs)\b/.test(readFileSync(f, 'utf8')))
+      .map((f) => f.slice(SRC.length + 1))
+      .sort();
+    expect(readers).toEqual([
+      'lib/progeny-groups.ts',
+      'server/services/catalogue-snapshot.ts',
+      'server/services/progeny-groups.ts',
+      'server/trpc/routers/secretary.ts',
+    ]);
   });
 });

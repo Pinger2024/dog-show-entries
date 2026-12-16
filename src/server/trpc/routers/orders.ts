@@ -74,8 +74,9 @@ import {
   writeOrderSundryLines,
 } from '@/server/services/group-bookings';
 import { scheduleCatalogueRefresh } from '@/server/services/catalogue-jobs';
+import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
 
-/** Kennel / Progeny Group details, one per group booked (British Sieger).
+/** Kennel Group details, one per group booked (British Sieger).
  *  Checked against the group lines by the one writer, services/group-bookings. */
 const groupBookingsInput = z.array(groupBookingInputSchema).max(20).default([]);
 
@@ -90,6 +91,9 @@ const cartEntrySchema = z.object({
   taf: z.boolean().default(false),
   cnaf: z.boolean().default(false),
   atcNumber: z.string().max(32).optional(),
+  /** Regional shows: the Progeny Group tickbox (lib/progeny-groups.ts).
+   *  Stored only where it applies - progenyGroupConsentToStore. */
+  progenyGroupConsent: z.boolean().default(false),
   // Junior handler fields
   handlerName: z.string().optional(),
   handlerDob: z.string().optional(),
@@ -112,7 +116,7 @@ const checkoutInputSchema = z.object({
     sundryItemId: z.string().uuid(),
     quantity: z.number().int().min(1),
   })).default([]),
-  /** The details of each Kennel / Progeny Group among sundryItems. */
+  /** The details of each Kennel Group among sundryItems. */
   groupBookings: groupBookingsInput,
   /** Channel the exhibitor arrived from (from the show page's ?src= param). */
   referralSource: z
@@ -788,7 +792,7 @@ async function placeOrder(
 
   totalAmount += sundryTotal;
 
-  // Kennel / Progeny Group details must match the group lines - checked now,
+  // Kennel Group details must match the group lines - checked now,
   // before the order or any payment exists, by the same function the writer
   // runs (services/group-bookings.ts).
   await prepareGroupBookings(db, { lines: validatedSundryItems, groupBookings: input.groupBookings });
@@ -857,6 +861,10 @@ async function placeOrder(
         taf: entryInput.taf,
         cnaf: entryInput.cnaf,
         atcNumber: atcNumberForShow(entryInput.atcNumber, show.showRuleset),
+        progenyGroupConsent: progenyGroupConsentToStore(
+          { showRuleset: show.showRuleset, entryType: entryInput.entryType, hasDog: !!entryInput.dogId },
+          entryInput.progenyGroupConsent,
+        ),
       })
       .returning();
 
@@ -1201,7 +1209,7 @@ export const ordersRouter = createTRPCRouter({
             quantity: z.number().int().min(1),
           })
         ).min(1),
-        /** The details of each Kennel / Progeny Group among items. */
+        /** The details of each Kennel Group among items. */
         groupBookings: groupBookingsInput,
       })
     )
@@ -1355,7 +1363,7 @@ export const ordersRouter = createTRPCRouter({
       };
     }),
 
-  /** The signed-in person's own Kennel / Progeny Groups (names only), each
+  /** The signed-in person's own Kennel Groups (names only), each
    *  saying whether they can still change it (entries open). */
   myGroupBookings: protectedProcedure.query(({ ctx }) => listMyGroupBookings(ctx.db, ctx.session.user.id)),
 

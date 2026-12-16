@@ -9,25 +9,24 @@ import {
 import { groupBookingInputSchema, type GroupBookingDetails } from '@/lib/group-bookings';
 
 /**
- * Kennel / Progeny Groups in the entry basket (British Sieger, Dec 2026).
+ * Kennel Groups in the entry basket (British Sieger, Dec 2026).
  * Each group is its own basket line with its dogs; checkout sends one sundry
  * line per group ITEM (quantity = how many groups) plus each group's details,
  * which the server matches up (services/group-bookings.ts).
  */
 const KG = '11111111-1111-4111-8111-111111111111';
-const PG = '22222222-2222-4222-8222-222222222222';
+const KG2 = '22222222-2222-4222-8222-222222222222';
 const CAT = '33333333-3333-4333-8333-333333333333';
 
 const kennel = (name: string): GroupBookingDetails => ({
-  groupType: 'kennel',
   kennelName: name,
   coat: 'long_stock',
   dogs: [{ name: 'Arko' }, { name: 'Bella' }, { name: 'Cara' }],
 });
-const progeny: GroupBookingDetails = {
-  groupType: 'progeny',
-  parentRole: 'sire',
-  parentName: 'Zorro vom Haus',
+// A second Kennel Group item (say a club with a cheaper "members' group").
+const shortCoat: GroupBookingDetails = {
+  kennelName: 'Zorro',
+  coat: 'stock',
   dogs: [{ name: 'One' }],
 };
 
@@ -42,12 +41,12 @@ function withGroups(): CartState {
   });
   s = cartReducer(s, {
     type: 'ADD_GROUP_BOOKING',
-    group: { sundryItemId: PG, name: 'Progeny Group', unitPrice: 0, details: progeny },
+    group: { sundryItemId: KG2, name: 'Kennel Group (members)', unitPrice: 0, details: shortCoat },
   });
   return s;
 }
 
-describe('entry cart — Kennel / Progeny Groups', () => {
+describe('entry cart — Kennel Groups', () => {
   it('adds each group as its own line with its own id', () => {
     const s = withGroups();
     expect(s.groupBookings).toHaveLength(3);
@@ -95,7 +94,7 @@ describe('entry cart — Kennel / Progeny Groups', () => {
     expect(out.sundryItems).toEqual([
       { sundryItemId: CAT, quantity: 2 },
       { sundryItemId: KG, quantity: 2 },
-      { sundryItemId: PG, quantity: 1 },
+      { sundryItemId: KG2, quantity: 1 },
     ]);
     expect(out.groupBookings).toHaveLength(3);
     for (const g of out.groupBookings) expect(groupBookingInputSchema.safeParse(g).success).toBe(true);

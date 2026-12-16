@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The Kennel Group / Progeny Group form - the exhibitor's booking form (entry
+ * The Kennel Group form - the exhibitor's booking form (entry
  * page, add-extras page) and the secretary's "correct the details" dialog use
  * this one component, so both ask the same questions in the same words.
  * Rules, warnings and words come from src/lib/group-bookings.ts.
@@ -26,10 +26,8 @@ import {
 import { cn } from '@/lib/utils';
 import {
   GROUP_COATS,
-  GROUP_RULES_TEXT,
-  GROUP_TYPE_LABELS,
+  KENNEL_GROUP_RULES_TEXT,
   MAX_GROUP_DOGS,
-  PARENT_ROLES,
   STARTING_DOG_FIELDS,
   groupBookingTitle,
   groupBookingWarnings,
@@ -37,67 +35,38 @@ import {
   normaliseGroupBooking,
   type GroupBookingDetails,
   type GroupCoat,
-  type GroupType,
-  type ParentRole,
 } from '@/lib/group-bookings';
 
 export type GroupFormValue = {
   kennelName: string;
   coat: GroupCoat | null;
-  parentRole: ParentRole | null;
-  parentName: string;
   dogs: string[];
 };
 
-export function emptyGroupForm(groupType: GroupType): GroupFormValue {
+export function emptyGroupForm(): GroupFormValue {
   return {
     kennelName: '',
     coat: null,
-    parentRole: null,
-    parentName: '',
-    dogs: Array.from({ length: STARTING_DOG_FIELDS[groupType] }, () => ''),
+    dogs: Array.from({ length: STARTING_DOG_FIELDS }, () => ''),
   };
 }
 
 export function groupFormFromDetails(details: GroupBookingDetails): GroupFormValue {
   const dogs = details.dogs.map((d) => d.name);
-  return details.groupType === 'kennel'
-    ? { kennelName: details.kennelName, coat: details.coat, parentRole: null, parentName: '', dogs: dogs.length ? dogs : [''] }
-    : { kennelName: '', coat: null, parentRole: details.parentRole, parentName: details.parentName, dogs: dogs.length ? dogs : [''] };
+  return { kennelName: details.kennelName, coat: details.coat, dogs: dogs.length ? dogs : [''] };
 }
 
 /** The form as group details, or what is still to choose. The name rule is
- *  the server's own (normaliseGroupBooking); the form adds only the two
- *  choices a box can't leave blank. The number of dogs never stops anyone. */
-function readGroupForm(
-  groupType: GroupType,
-  v: GroupFormValue,
-): { ok: true; details: GroupBookingDetails } | { ok: false; message: string } {
-  if (groupType === 'kennel' && !v.coat) return { ok: false, message: 'Please choose Long Coat or Short Coat.' };
-  if (groupType === 'progeny' && !v.parentRole) {
-    return { ok: false, message: 'Please choose whether this is a sire group or a dam group.' };
-  }
-  const dogs = v.dogs.map((name) => ({ name }));
-  const details: GroupBookingDetails =
-    groupType === 'kennel'
-      ? { groupType: 'kennel', kennelName: v.kennelName, coat: v.coat!, dogs }
-      : { groupType: 'progeny', parentRole: v.parentRole!, parentName: v.parentName, dogs };
-  const normal = normaliseGroupBooking(details);
+ *  the server's own (normaliseGroupBooking); the form adds only the one
+ *  choice a box can't leave blank (the coat). The number of dogs never stops
+ *  anyone. */
+function readGroupForm(v: GroupFormValue): { ok: true; details: GroupBookingDetails } | { ok: false; message: string } {
+  if (!v.coat) return { ok: false, message: 'Please choose Long Coat or Short Coat.' };
+  const normal = normaliseGroupBooking({ kennelName: v.kennelName, coat: v.coat, dogs: v.dogs.map((name) => ({ name })) });
   if (!normal.ok) return normal;
   const r = normal.record;
-  return {
-    ok: true,
-    details:
-      r.groupType === 'kennel'
-        ? { groupType: 'kennel', kennelName: r.kennelName!, coat: r.coat!, dogs: r.dogs }
-        : { groupType: 'progeny', parentRole: r.parentRole!, parentName: r.parentName!, dogs: r.dogs },
-  };
+  return { ok: true, details: { kennelName: r.kennelName, coat: r.coat, dogs: r.dogs } };
 }
-
-const PARENT_ROLE_CHOICE: Record<ParentRole, string> = {
-  sire: 'Sire (the father)',
-  dam: 'Dam (the mother)',
-};
 
 function ChoiceButtons<T extends string>({
   name,
@@ -134,78 +103,46 @@ function ChoiceButtons<T extends string>({
 }
 
 export function GroupBookingForm({
-  groupType,
   value,
   onChange,
   idPrefix,
 }: {
-  groupType: GroupType;
   value: GroupFormValue;
   onChange: (v: GroupFormValue) => void;
   idPrefix: string;
 }) {
   const set = (patch: Partial<GroupFormValue>) => onChange({ ...value, ...patch });
-  const warnings = groupBookingWarnings({ groupType, dogs: value.dogs.map((name) => ({ name })) });
+  const warnings = groupBookingWarnings({ dogs: value.dogs.map((name) => ({ name })) });
   const named = value.dogs.filter((d) => d.trim()).length;
 
   return (
     <div className="space-y-4">
       <div className="rounded-[12px] border border-se-line bg-se-paper2 p-3 text-sm leading-relaxed text-se-ink2">
-        {GROUP_RULES_TEXT[groupType]}
+        {KENNEL_GROUP_RULES_TEXT}
       </div>
 
-      {groupType === 'kennel' ? (
-        <>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${idPrefix}-kennel`} className="text-base">Kennel name</Label>
-            <Input
-              id={`${idPrefix}-kennel`}
-              className="h-11 text-base"
-              autoComplete="off"
-              value={value.kennelName}
-              onChange={(e) => set({ kennelName: e.target.value })}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <p className="text-base font-medium text-se-ink">Coat</p>
-            <ChoiceButtons
-              name="Coat"
-              options={GROUP_COATS.map((c) => ({ value: c, label: groupCoatLabel(c) ?? c }))}
-              value={value.coat}
-              onChange={(coat) => set({ coat })}
-            />
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="space-y-1.5">
-            <p className="text-base font-medium text-se-ink">Is this group for a sire or a dam?</p>
-            <ChoiceButtons
-              name="Sire or dam"
-              options={PARENT_ROLES.map((r) => ({ value: r, label: PARENT_ROLE_CHOICE[r] }))}
-              value={value.parentRole}
-              onChange={(parentRole) => set({ parentRole })}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${idPrefix}-parent`} className="text-base">
-              {value.parentRole === 'dam' ? "Dam's registered name" : value.parentRole === 'sire' ? "Sire's registered name" : 'Registered name of the sire or dam'}
-            </Label>
-            <Input
-              id={`${idPrefix}-parent`}
-              className="h-11 text-base"
-              autoComplete="off"
-              value={value.parentName}
-              onChange={(e) => set({ parentName: e.target.value })}
-            />
-          </div>
-        </>
-      )}
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-kennel`} className="text-base">Kennel name</Label>
+        <Input
+          id={`${idPrefix}-kennel`}
+          className="h-11 text-base"
+          autoComplete="off"
+          value={value.kennelName}
+          onChange={(e) => set({ kennelName: e.target.value })}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <p className="text-base font-medium text-se-ink">Coat</p>
+        <ChoiceButtons
+          name="Coat"
+          options={GROUP_COATS.map((c) => ({ value: c, label: groupCoatLabel(c) ?? c }))}
+          value={value.coat}
+          onChange={(coat) => set({ coat })}
+        />
+      </div>
 
       <div className="space-y-2">
-        <p className="text-base font-medium text-se-ink">
-          {groupType === 'kennel' ? "The dogs' registered names" : "The offspring's registered names"}
-        </p>
+        <p className="text-base font-medium text-se-ink">The dogs&apos; registered names</p>
         {value.dogs.map((name, i) => (
           <div key={i} className="flex items-center gap-2">
             <Label htmlFor={`${idPrefix}-dog-${i}`} className="w-6 shrink-0 text-right text-sm text-se-ink3">
@@ -265,7 +202,6 @@ export function GroupBookingForm({
 export function GroupBookingDialog({
   open,
   onOpenChange,
-  groupType,
   initial,
   title,
   description,
@@ -275,7 +211,6 @@ export function GroupBookingDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  groupType: GroupType;
   initial: GroupFormValue;
   title: string;
   description?: string;
@@ -295,13 +230,12 @@ export function GroupBookingDialog({
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <GroupBookingForm
-          groupType={groupType}
           value={value}
           onChange={(v) => {
             setValue(v);
             setProblem(null);
           }}
-          idPrefix={`group-${groupType}`}
+          idPrefix="group-kennel"
         />
         {problem && (
           <p role="alert" className="text-base font-medium text-destructive">
@@ -316,7 +250,7 @@ export function GroupBookingDialog({
             className="min-h-[2.75rem] text-base"
             disabled={pending}
             onClick={() => {
-              const read = readGroupForm(groupType, value);
+              const read = readGroupForm(value);
               if (!read.ok) {
                 setProblem(read.message);
                 return;
@@ -338,21 +272,10 @@ export function GroupBookingSummary({
   details,
   className,
 }: {
-  details: Pick<GroupBookingDetails, 'groupType' | 'dogs'> & {
-    coat?: GroupCoat | null;
-    kennelName?: string | null;
-    parentRole?: ParentRole | null;
-    parentName?: string | null;
-  };
+  details: Pick<GroupBookingDetails, 'coat' | 'kennelName'> & { dogs: ReadonlyArray<{ name: string }> };
   className?: string;
 }) {
-  const title = groupBookingTitle({
-    groupType: details.groupType,
-    coat: details.coat ?? null,
-    kennelName: details.kennelName ?? null,
-    parentRole: details.parentRole ?? null,
-    parentName: details.parentName ?? null,
-  });
+  const title = groupBookingTitle(details);
   return (
     <div className={cn('min-w-0', className)}>
       <p className="text-sm font-medium text-se-ink">{title}</p>
@@ -369,4 +292,3 @@ export function GroupBookingSummary({
   );
 }
 
-export { GROUP_TYPE_LABELS };

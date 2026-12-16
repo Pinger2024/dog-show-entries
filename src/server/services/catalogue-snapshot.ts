@@ -66,7 +66,7 @@ import { CatalogueJudging } from '@/components/catalogue/catalogue-judging';
 import { CatalogueRingside } from '@/components/catalogue/catalogue-ringside';
 import type {
   CatalogueEntry,
-  CatalogueGroupBooking,
+  CatalogueKennelGroup,
   CatalogueShowInfo,
   ShowSponsorInfo,
   ShowClassInfo,
@@ -76,6 +76,8 @@ import { catalogueNumberRule } from '@/lib/catalogue-number-rule';
 import { sortGroupsForCatalogue } from '@/lib/group-bookings';
 import { listBookedGroupsForShow, type BookedGroup } from '@/server/services/group-bookings';
 import { resolveGroupDogs, type GroupDogCandidate } from '@/lib/group-bookings';
+import { findProgenyGroupCandidates, progenyGroupsForCatalogue } from '@/lib/progeny-groups';
+import { listConfirmedProgenyGroups, toProgenyEntryInputs } from '@/server/services/progeny-groups';
 
 // 'judge-copy' — the SV/WUSV regional catalogue re-rendered post-results
 // with the write-in placings/grading grid filled in with the real result,
@@ -253,18 +255,15 @@ export function computeSnapshotHash(snapshot: CatalogueSnapshot): string {
 
 // ── Build ────────────────────────────────────────────────────────────────
 
-/** Booked groups as the catalogue prints them, in catalogue order, each dog
- *  resolved (resolveGroupDogs) against the entries THIS catalogue prints. */
+/** Booked Kennel Groups as the catalogue prints them, in catalogue order, each
+ *  dog resolved (resolveGroupDogs) against the entries THIS catalogue prints. */
 function orderGroupsForCatalogue(
   groups: readonly BookedGroup[],
   candidates: readonly GroupDogCandidate[],
-): CatalogueGroupBooking[] {
+): CatalogueKennelGroup[] {
   return sortGroupsForCatalogue(groups).map((g) => ({
-    groupType: g.groupType,
     coat: g.coat,
     kennelName: g.kennelName,
-    parentRole: g.parentRole,
-    parentName: g.parentName,
     bookerName: g.booker.name,
     // In the snapshot, so its hash changes when a number does.
     dogs: resolveGroupDogs(g.dogs, candidates).map((d) => ({ name: d.name, catalogueNumber: d.catalogueNumber })),
@@ -348,7 +347,7 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
       }),
     ]);
 
-  // Kennel / Progeny Groups - the same "booked" the secretary's report uses
+  // Kennel Groups - the same "booked" the secretary's report uses
   // (paid order, linked to its paid line). Regional shows only.
   const bookedGroups = show.showRuleset === 'wusv' ? await listBookedGroupsForShow(db, showId) : [];
   const catalogueGroups = orderGroupsForCatalogue(
@@ -357,6 +356,21 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
       e.dog ? [{ entryId: e.id, dogId: e.dog.id, registeredName: e.dog.registeredName, catalogueNumber: e.catalogueNumber }] : [],
     ),
   );
+
+  // Progeny Groups - the ones the secretary confirmed, each with the
+  // offspring whose owners ticked the box, worked out from THESE entries
+  // (the same owner as her card: services/progeny-groups.ts). In the
+  // snapshot, so the hash changes when a group, an offspring or a number does.
+  const catalogueProgenyGroups =
+    show.showRuleset === 'wusv'
+      ? progenyGroupsForCatalogue(
+          findProgenyGroupCandidates(toProgenyEntryInputs(entries), await listConfirmedProgenyGroups(db, showId)),
+        ).map((g) => ({
+          role: g.role,
+          parentName: g.parentName,
+          dogs: g.offspring.map((o) => ({ name: o.registeredName, catalogueNumber: o.catalogueNumber })),
+        }))
+      : [];
 
   const showDonationRows = await db.query.showDonations.findMany({
     where: eq(schema.showDonations.showId, showId),
@@ -607,7 +621,8 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
     donations: showDonationRows.length > 0 ? showDonationRows.map((d) => ({ name: d.donorName, affix: d.affix })) : undefined,
     // Spread, not `groupBookings: undefined`: canonicalStringify hashes an
     // undefined key, which would change every existing show's snapshot hash.
-    ...(catalogueGroups.length > 0 ? { groupBookings: catalogueGroups } : {}),
+    ...(catalogueGroups.length > 0 ? { kennelGroups: catalogueGroups } : {}),
+    ...(catalogueProgenyGroups.length > 0 ? { progenyGroups: catalogueProgenyGroups } : {}),
     allShowClasses: allShowClasses.length > 0 ? allShowClasses : undefined,
     welcomeNote: scheduleData?.welcomeNote,
     outsideAttraction: scheduleData?.outsideAttraction === true ? true : undefined,

@@ -27,7 +27,7 @@ export interface ExtrasOnlyConfirmationProps {
   orderId: string | null;
   paymentAmount: number;
   items: { sundryItemId: string; name: string; quantity: number; unitPrice: number }[];
-  /** Kennel / Progeny Groups booked, each with its dogs. */
+  /** Kennel Groups booked, each with its dogs. */
   groups?: { id: string; name: string; unitPrice: number; details: GroupBookingDetails }[];
   /** What to tell them about a catalogue - from `catalogueNoteFor`
    *  (lib/sundry-kind.ts), the same answer the receipt email gives. */

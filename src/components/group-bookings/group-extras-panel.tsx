@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * A Kennel Group / Progeny Group item among a show's extras: its price, the
+ * A Kennel Group item among a show's extras: its price, the
  * groups already in the basket for it (each with its dogs, changeable and
  * removable before paying), and an "Add a Kennel Group" button that opens the
  * form. Used by the entry page (with or without a dog) and the add-extras
@@ -10,12 +10,8 @@
 import { useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { formatCurrency } from '@/lib/date-utils';
-import {
-  groupTypeForKind,
-  GROUP_TYPE_LABELS,
-  type GroupBookingDetails,
-} from '@/lib/group-bookings';
-import type { SundryKind } from '@/lib/sundry-kind';
+import { KENNEL_GROUP_LABEL, type GroupBookingDetails } from '@/lib/group-bookings';
+import { isGroupKind, type SundryKind } from '@/lib/sundry-kind';
 import {
   GroupBookingDialog,
   GroupBookingSummary,
@@ -50,13 +46,12 @@ export function GroupExtrasPanel({
   onUpdate: (id: string, details: GroupBookingDetails) => void;
   onRemove: (id: string) => void;
 }) {
-  const groupType = groupTypeForKind(item.kind);
   // `editing`: null = closed, 'new' = adding, else the line being changed.
   const [editing, setEditing] = useState<'new' | GroupPanelLine | null>(null);
   // Bumped each time the dialog opens so it starts from a fresh form.
   const [dialogKey, setDialogKey] = useState(0);
-  if (!groupType) return null;
-  const label = GROUP_TYPE_LABELS[groupType];
+  if (!isGroupKind(item.kind)) return null;
+  const label = KENNEL_GROUP_LABEL;
   // The same cap the server applies (orders router): bought + in the basket.
   const atLimit =
     item.maxPerOrder != null &&
@@ -143,10 +138,9 @@ export function GroupExtrasPanel({
           onOpenChange={(o) => {
             if (!o) setEditing(null);
           }}
-          groupType={groupType}
           initial={
             editing === 'new'
-              ? emptyGroupForm(groupType)
+              ? emptyGroupForm()
               : groupFormFromDetails(editing.details)
           }
           title={editing === 'new' ? `Add a ${label}` : `Change this ${label}`}

@@ -69,6 +69,8 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { RegistrationFlagsField } from '@/components/shows/registration-flags-field';
 import { atcAppliesToShow } from '@/lib/registration-flags';
+import { ProgenyConsentCheckbox } from '@/components/progeny-groups/progeny-consent-checkbox';
+import { progenyGroupConsentAsked } from '@/lib/progeny-groups';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
@@ -695,7 +697,7 @@ export default function EnterShowPage() {
         });
       }
     }
-    // Same for each Kennel / Progeny Group in the basket.
+    // Same for each Kennel Group in the basket.
     for (const group of cart.groupBookings) {
       const serverItem = sundryItemsData.find((s) => s.id === group.sundryItemId);
       if (!serverItem) continue;
@@ -1003,7 +1005,7 @@ export default function EnterShowPage() {
       // `showId` is the show's uuid (not the URL slug).
       const guest = signedOut && isExtrasOnly;
       if (guest && !buyerDetailsValid(cart.buyer)) return;
-      // The extras and each Kennel / Progeny Group's details - one owner.
+      // The extras and each Kennel Group's details - one owner.
       const extras = checkoutExtras(cart);
       const result = guest
         ? await guestCheckoutMutation.mutateAsync({
@@ -1032,6 +1034,7 @@ export default function EnterShowPage() {
             taf: e.taf ?? false,
             cnaf: e.cnaf ?? false,
             atcNumber: e.atcNumber || undefined,
+            progenyGroupConsent: e.progenyGroupConsent ?? false,
             handlerName: e.handlerName,
             handlerDob: e.handlerDob,
             handlerKcNumber: e.handlerKcNumber,
@@ -2200,6 +2203,19 @@ export default function EnterShowPage() {
                       onChange={(next) => cart.setRegistrationFlags(entry.id, next)}
                     />
                   )}
+                  {/* Regional shows: may this dog be in its sire's or dam's
+                      Progeny Group? Unticked unless they tick it. */}
+                  {progenyGroupConsentAsked({
+                    showRuleset: show?.showRuleset,
+                    entryType: entry.entryType,
+                    hasDog: !!entry.dogId,
+                  }) && (
+                    <ProgenyConsentCheckbox
+                      id={`progeny-${entry.id}`}
+                      checked={entry.progenyGroupConsent ?? false}
+                      onChange={(consent) => cart.setProgenyConsent(entry.id, consent)}
+                    />
+                  )}
                   <p className="font-bold text-se-ink">{formatCurrency(reviewFeeByEntryId.get(entry.id) ?? entry.totalFee)}</p>
                 </div>
               </SECard>
@@ -2225,7 +2241,7 @@ export default function EnterShowPage() {
                   : "Optional extras for this show — don't forget to pre-order your catalogue. You won't be able to add these after you've paid."}
               </p>
               {sundryItemsData.map((item) => {
-                // Kennel / Progeny Groups: each group is its own basket line
+                // Kennel Groups: each group is its own basket line
                 // with its dogs, added through the group form.
                 if (isGroupKind(item.kind)) {
                   return (
@@ -3123,7 +3139,7 @@ export default function EnterShowPage() {
                     )}
                   </div>
                 ))}
-                {/* Kennel / Progeny Groups booked with the entry, with their dogs. */}
+                {/* Kennel Groups booked with the entry, with their dogs. */}
                 {cart.groupBookings.length > 0 && (
                   <div className="space-y-2 border-t border-se-line pt-3">
                     {cart.groupBookings.map((g) => (

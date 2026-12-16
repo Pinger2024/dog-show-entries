@@ -42,7 +42,7 @@ export default function AddExtrasPage({
 
   // sundryItemId -> quantity. null quantity (0) means "not selected".
   const [selection, setSelection] = useState<Record<string, number>>({});
-  // Kennel / Progeny Groups being added, each with its details.
+  // Kennel Groups being added, each with its details.
   const [groups, setGroups] = useState<Array<GroupPanelLine & { sundryItemId: string }>>([]);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [payAmount, setPayAmount] = useState<number | null>(null);

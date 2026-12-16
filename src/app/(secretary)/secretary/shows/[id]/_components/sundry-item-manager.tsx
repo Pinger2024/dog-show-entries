@@ -73,10 +73,10 @@ const COMMON_SUNDRY_PRESETS: Array<{
 
 type SundryPreset = (typeof COMMON_SUNDRY_PRESETS)[number];
 
-/** Kennel Group and Progeny Group as quick picks - regional shows only, so the
+/** Kennel Group as a quick pick - regional shows only, so the
  *  secretary finds them in the same list as the catalogue and parking. Name and
  *  rules text come from their one owner (lib/group-bookings.ts). */
-const GROUP_SUNDRY_PRESETS: SundryPreset[] = (['kennel_group', 'progeny_group'] as const).map((kind) => {
+const GROUP_SUNDRY_PRESETS: SundryPreset[] = (['kennel_group'] as const).map((kind) => {
   const d = defaultSundryForGroupKind(kind)!;
   return { name: d.name, kind, description: d.description };
 });
@@ -133,7 +133,7 @@ function KindSelect({
       </select>
       <p className="text-xs text-muted-foreground">
         {isGroupKind(value || null)
-          ? 'Exhibitors name the kennel or parent and the dogs when they book. You will see every group on the Reports page, and they print in the catalogue.'
+          ? 'Breeders name the kennel, the coat and the dogs when they book. You will see every group on the Reports page, and they print in the catalogue.'
           : 'This tells Remi what to do with it, for example send parking passes or unlock the catalogue.'}
       </p>
     </div>
@@ -704,7 +704,7 @@ export function SundryItemManager({ showId, showRuleset }: { showId: string; sho
               onChange={(k) => {
                 setFormKind(k);
                 setKindTouched(true);
-                // A Kennel / Progeny Group starts with its name and the
+                // A Kennel Group starts with its name and the
                 // schedule's rules as the description (she can change both).
                 const preset = defaultSundryForGroupKind(k);
                 if (preset) {

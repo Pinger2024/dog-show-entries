@@ -11,6 +11,13 @@ import {
   writeOrderSundryLines,
 } from '@/server/services/group-bookings';
 import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
+import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
+import {
+  confirmProgenyGroup,
+  listProgenyGroupCandidates,
+  removeProgenyGroup,
+  setProgenyGroupConsent,
+} from '@/server/services/progeny-groups';
 import { findPersonByEmail } from '@/server/services/people';
 import { loadSvResultsData } from '@/server/services/sv-results-data';
 import { loadSvMeasurementSheet } from '@/server/services/sv-measurement';
@@ -230,7 +237,7 @@ async function assertSundryKindsAllowed(db: Database, showId: string, kinds: rea
   if (kinds.some((k) => !sundryKindAllowedOnShow(k, show?.showRuleset))) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      message: 'Kennel Groups and Progeny Groups can only be offered at regional shows.',
+      message: 'Kennel Groups can only be offered at regional shows.',
     });
   }
 }
@@ -1752,16 +1759,13 @@ export const secretaryRouter = createTRPCRouter({
         };
       });
 
-      // Kennel / Progeny Groups booked — the same "booked" the catalogue
+      // Kennel Groups booked — the same "booked" the catalogue
       // prints (services/group-bookings.ts).
       // Each dog resolved to its entry (catalogue number) - secretary only.
       const groupBookings = (await listBookedGroupsWithDogs(ctx.db, input.showId)).map((g) => ({
         id: g.id,
-        groupType: g.groupType,
         coat: g.coat,
         kennelName: g.kennelName,
-        parentRole: g.parentRole,
-        parentName: g.parentName,
         dogs: g.dogs,
         resolvedDogs: g.resolvedDogs,
         itemName: g.itemName,
@@ -1776,8 +1780,8 @@ export const secretaryRouter = createTRPCRouter({
       };
     }),
 
-  /** A secretary corrects a Kennel / Progeny Group's details (names, coat,
-   *  kennel or parent) - through the one writer, services/group-bookings.ts. */
+  /** A secretary corrects a Kennel Group's details (names, coat,
+   *  kennel) - through the one writer, services/group-bookings.ts. */
   updateGroupBooking: secretaryProcedure
     .input(
       z.object({
@@ -1876,6 +1880,63 @@ export const secretaryRouter = createTRPCRouter({
         });
 
       return updated;
+    }),
+
+  /**
+   * The secretary ticks or unticks an entry's Progeny Group box (regional
+   * shows) - an owner rings to say yes or no. Any time, unlike the exhibitor.
+   * The one writer: services/progeny-groups.ts.
+   */
+  setEntryProgenyGroupConsent: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid(), entryId: z.string().uuid(), consent: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const updated = await setProgenyGroupConsent(ctx.db, {
+        entryId: input.entryId,
+        consent: input.consent,
+        changer: { by: 'secretary', showId: input.showId },
+      });
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'progeny-consent');
+      return updated;
+    }),
+
+  /**
+   * The show's Progeny Groups for the secretary's card (Reports -> Extras):
+   * confirmed, ready to confirm, and could-be groups, each with its
+   * offspring worked out live from the entries and - when the sire or dam is
+   * itself entered - its owner's name and email. SECRETARY ONLY: owners'
+   * contact details and other people's dogs. Never expose this to exhibitors.
+   */
+  getProgenyGroups: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      return listProgenyGroupCandidates(ctx.db, input.showId);
+    }),
+
+  /** Confirm a Progeny Group that is ready (worked out again server-side;
+   *  confirming twice changes nothing). It then prints in the catalogue. */
+  confirmProgenyGroup: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid(), candidateKey: z.string().min(1).max(300) }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const res = await confirmProgenyGroup(ctx.db, {
+        showId: input.showId,
+        candidateKey: input.candidateKey,
+        userId: ctx.session.user.id,
+      });
+      if (!res.alreadyConfirmed) scheduleCatalogueRefresh(ctx.db, input.showId, 'progeny-group-confirm');
+      return res;
+    }),
+
+  /** Take a confirmed Progeny Group off (and out of the catalogue). */
+  removeProgenyGroup: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid(), groupId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const res = await removeProgenyGroup(ctx.db, { showId: input.showId, groupId: input.groupId });
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'progeny-group-remove');
+      return res;
     }),
 
   // ── Class transfer ─────────────────────────────────────────
@@ -3702,6 +3763,9 @@ export const secretaryRouter = createTRPCRouter({
         taf: z.boolean().default(false),
         cnaf: z.boolean().default(false),
         atcNumber: z.string().max(32).optional(),
+        /** Regional shows: the Progeny Group tickbox, as the exhibitor's
+         *  checkout asks it (lib/progeny-groups.ts). */
+        progenyGroupConsent: z.boolean().default(false),
         paymentMethod: z.enum(MANUAL_PAYMENT_METHODS).default(DEFAULT_MANUAL_PAYMENT_METHOD),
         /** The Add Entry dialog's member choice (Mandy, 30 Sept 2026) — an RKC
          *  discount group or a regional membership, priced by
@@ -3862,14 +3926,14 @@ export const secretaryRouter = createTRPCRouter({
           priceInPence: item.unitPrice,
           quantity: item.quantity,
         }));
-        // A Kennel / Progeny Group needs its details (kennel or parent, coat,
+        // A Kennel Group needs its details (kennel, coat,
         // dogs) and this dialog has no form for them yet - refuse before
         // anything is written rather than book a group with no details.
         if (await linesIncludeGroups(ctx.db, sundryInputs)) {
           throw new TRPCError({
             code: 'BAD_REQUEST',
             message:
-              "Kennel Groups and Progeny Groups can't be added to a manual entry. The exhibitor can book them online from the show's entry page (no dog needed).",
+              "Kennel Groups can't be added to a manual entry. The exhibitor can book them online from the show's entry page (no dog needed).",
           });
         }
       }
@@ -3919,6 +3983,10 @@ export const secretaryRouter = createTRPCRouter({
           taf: input.taf,
           cnaf: input.cnaf,
           atcNumber: atcNumberForShow(input.atcNumber, show.showRuleset),
+          progenyGroupConsent: progenyGroupConsentToStore(
+            { showRuleset: show.showRuleset, entryType: 'standard', hasDog: true },
+            input.progenyGroupConsent,
+          ),
           totalFee: classFee,
           orderId: order!.id,
           status: 'confirmed',
@@ -5858,7 +5926,7 @@ export const secretaryRouter = createTRPCRouter({
     }),
 
   // ── Sundry Items CRUD ────────────────────────────────────
-  // Kennel / Progeny Groups are regional-show extras only — every write of a
+  // Kennel Groups are regional-show extras only — every write of a
   // kind below goes through assertSundryKindsAllowed (rule owner:
   // sundryKindAllowedOnShow in lib/sundry-kind.ts).
 
@@ -5947,7 +6015,7 @@ export const secretaryRouter = createTRPCRouter({
             throw new TRPCError({
               code: 'BAD_REQUEST',
               message:
-                "This item has already been bought, so it can't be changed to or from a Kennel Group or Progeny Group. Add a new item instead.",
+                "This item has already been bought, so it can't be changed to or from a Kennel Group. Add a new item instead.",
             });
           }
         }
@@ -5978,7 +6046,7 @@ export const secretaryRouter = createTRPCRouter({
 
       const refCount = Number(references[0]?.count ?? 0);
 
-      // A Kennel / Progeny Group waiting on an add-extras payment holds the
+      // A Kennel Group waiting on an add-extras payment holds the
       // item without a line yet - hide it too, never break that payment.
       if (refCount > 0 || (await groupBookingsReferenceItem(ctx.db, input.id))) {
         // Soft delete: disable instead

@@ -144,17 +144,23 @@ export interface ClassSponsorshipInfo {
   bannerImageUrl?: string | null;
 }
 
-/** One Kennel / Progeny Group as the catalogue prints it - names only for now. */
-export interface CatalogueGroupBooking {
-  groupType: 'kennel' | 'progeny';
-  coat: 'long_stock' | 'stock' | null;
-  kennelName: string | null;
-  parentRole: 'sire' | 'dam' | null;
-  parentName: string | null;
-  /** Who booked it (the breeder / the parent's owner). */
+/** One Kennel Group as the catalogue prints it. */
+export interface CatalogueKennelGroup {
+  coat: 'long_stock' | 'stock';
+  kennelName: string;
+  /** Who booked it (the breeder). */
   bookerName: string | null;
   /** Each dog with its catalogue number when it is matched to an entry
    *  (resolveGroupDogs); null prints the name only. */
+  dogs: Array<{ name: string; catalogueNumber: string | null }>;
+}
+
+/** A Progeny Group the secretary confirmed (show_progeny_groups), with the
+ *  offspring whose owners ticked the box, worked out from the entries when
+ *  the snapshot is built (progenyGroupsForCatalogue, lib/progeny-groups.ts). */
+export interface CatalogueProgenyGroup {
+  role: 'sire' | 'dam';
+  parentName: string;
   dogs: Array<{ name: string; catalogueNumber: string | null }>;
 }
 
@@ -214,11 +220,12 @@ export interface CatalogueShowInfo {
   /** Plain donors — name + optional kennel affix, no amount — thanked in the
    *  catalogue under "With thanks for their kind donations" (Mandy 2026-06-17). */
   donations?: { name: string; affix?: string | null }[];
-  /** Kennel Groups and Progeny Groups booked at a regional show (British
-   *  Sieger, Dec 2026) - paid bookings only, from listBookedGroupsForShow.
-   *  ABSENT (not empty) when there are none, so a show without groups keeps
-   *  its snapshot hash. */
-  groupBookings?: CatalogueGroupBooking[];
+  /** Kennel Groups booked at a regional show (British Sieger, Dec 2026) -
+   *  paid bookings only, from listBookedGroupsForShow. ABSENT (not empty)
+   *  when there are none, so a show without groups keeps its snapshot hash. */
+  kennelGroups?: CatalogueKennelGroup[];
+  /** Confirmed Progeny Groups (regional shows). Absent when there are none. */
+  progenyGroups?: CatalogueProgenyGroup[];
   /** All show classes (for rendering empty classes) */
   allShowClasses?: ShowClassInfo[];
   /** Secretary's welcome note to exhibitors — shown in catalogue front matter */
