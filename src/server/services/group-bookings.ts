@@ -17,6 +17,7 @@ import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import type { Database } from '@/server/db';
 import {
+  catalogueEntriesWhere,
   dogs as dogsTable,
   entries,
   orderGroupBookings,
@@ -27,7 +28,7 @@ import {
   users,
 } from '@/server/db/schema';
 import { entryWindowOpen } from '@/lib/show-status';
-import { getPaidOrderIdsForShow } from '@/server/services/show-metrics';
+import { getPaidOrderIdsForShow, isPaidOrder } from '@/server/services/show-metrics';
 import { isGroupKind, type SundryKind } from '@/lib/sundry-kind';
 import {
   carryDogLinks,
@@ -340,7 +341,7 @@ export async function listMyGroupBookings(db: Database, userId: string) {
     .where(
       and(
         eq(orders.exhibitorId, userId),
-        eq(orders.status, 'paid'),
+        isPaidOrder(),
         isNotNull(orderGroupBookings.orderSundryItemId),
       ),
     )
@@ -359,10 +360,16 @@ export async function listMyGroupBookings(db: Database, userId: string) {
  */
 export async function groupDogCandidates(db: Database, showId: string): Promise<GroupDogCandidate[]> {
   const rows = await db
-    .select({ entryId: entries.id, registeredName: dogsTable.registeredName, catalogueNumber: entries.catalogueNumber })
+    .select({
+      entryId: entries.id,
+      dogId: dogsTable.id,
+      registeredName: dogsTable.registeredName,
+      catalogueNumber: entries.catalogueNumber,
+    })
     .from(entries)
     .innerJoin(dogsTable, eq(entries.dogId, dogsTable.id))
-    .where(and(eq(entries.showId, showId), eq(entries.status, 'confirmed'), isNull(entries.deletedAt)));
+    // Exactly the entries the catalogue prints (one owner).
+    .where(catalogueEntriesWhere(showId));
   return rows;
 }
 
@@ -382,7 +389,7 @@ export async function listBookedGroupsWithDogs(db: Database, showId: string): Pr
  */
 export async function linkGroupDog(
   db: Database,
-  params: { showId: string; id: string; dogIndex: number; entryId: string | null },
+  params: { showId: string; id: string; dogIndex: number; dogName: string; entryId: string | null },
 ) {
   const row = await db.query.orderGroupBookings.findFirst({
     where: and(eq(orderGroupBookings.id, params.id), eq(orderGroupBookings.showId, params.showId)),
@@ -391,7 +398,13 @@ export async function linkGroupDog(
   if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Group not found' });
   const dogs = [...(row.dogs ?? [])];
   const dog = dogs[params.dogIndex];
-  if (!dog) throw new TRPCError({ code: 'NOT_FOUND', message: 'That dog is no longer in this group.' });
+  // The booker may have changed the group since the secretary's page loaded.
+  if (!dog || dog.name !== params.dogName) {
+    throw new TRPCError({
+      code: 'CONFLICT',
+      message: 'This group has just been changed. Please look at it again and pick the entry once more.',
+    });
+  }
   if (params.entryId) {
     const ok = (await groupDogCandidates(db, params.showId)).some((c) => c.entryId === params.entryId);
     if (!ok) throw bad('That entry is not a confirmed entry at this show.');

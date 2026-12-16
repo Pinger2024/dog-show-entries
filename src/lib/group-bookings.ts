@@ -266,7 +266,12 @@ export function sortGroupsForCatalogue<T extends Pick<GroupBookingRecord, 'group
 // ── Which entry is each dog? (catalogue numbers) ──────────────────────────
 
 /** A confirmed entry at the show a group's dog could be - secretary / catalogue only. */
-export type GroupDogCandidate = { entryId: string; registeredName: string; catalogueNumber: string | null };
+export type GroupDogCandidate = {
+  entryId: string;
+  dogId: string;
+  registeredName: string;
+  catalogueNumber: string | null;
+};
 
 export type ResolvedGroupDog = {
   name: string;
@@ -298,10 +303,14 @@ export function resolveGroupDogs(
       return { name: dog.name, entryId: picked.entryId, catalogueNumber: picked.catalogueNumber, match: 'picked' };
     }
     const named = candidates.filter((c) => namesMatch(dog.name, c.registeredName));
-    if (named.length === 1) {
-      return { name: dog.name, entryId: named[0]!.entryId, catalogueNumber: named[0]!.catalogueNumber, match: 'name' };
+    // Ambiguous means two different DOGS share the name. One dog with two
+    // entry rows is still one dog with one catalogue number (one per dog).
+    const dogIds = new Set(named.map((c) => c.dogId));
+    if (dogIds.size === 1) {
+      const hit = named.find((c) => c.catalogueNumber) ?? named[0]!;
+      return { name: dog.name, entryId: hit.entryId, catalogueNumber: hit.catalogueNumber, match: 'name' };
     }
-    return { name: dog.name, entryId: null, catalogueNumber: null, match: named.length > 1 ? 'ambiguous' : 'none' };
+    return { name: dog.name, entryId: null, catalogueNumber: null, match: dogIds.size > 1 ? 'ambiguous' : 'none' };
   });
 }
 

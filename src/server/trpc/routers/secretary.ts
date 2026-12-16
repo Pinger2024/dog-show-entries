@@ -1798,6 +1798,7 @@ export const secretaryRouter = createTRPCRouter({
         showId: z.string().uuid(),
         id: z.string().uuid(),
         dogIndex: z.number().int().min(0),
+        dogName: z.string().max(200),
         entryId: z.string().uuid().nullable(),
       }),
     )

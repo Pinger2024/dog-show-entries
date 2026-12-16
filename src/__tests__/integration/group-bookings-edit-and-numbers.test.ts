@@ -22,6 +22,9 @@ import {
 } from '@/server/services/catalogue-snapshot';
 import { testDb } from '../helpers/db';
 import { createTestCaller } from '../helpers/context';
+import { createCaller } from '@/server/trpc/router';
+import { resetGuestCheckoutLimits } from '@/server/services/rate-limit';
+import { users } from '@/server/db/schema';
 import {
   makeBreed,
   makeDog,
@@ -158,7 +161,46 @@ describe('A) the booker changes their own group until entries close', () => {
   });
 });
 
+describe('A) guest-bought groups', () => {
+  it('a group bought without signing in can be changed by whoever signs in to that email (the order is filed under them), and by no one else', async () => {
+    resetGuestCheckoutLimits();
+    const { show, kennel } = await setup();
+    const guest = createCaller({ db: testDb, session: null, impersonating: null, callerIsAdmin: false, clientIp: '203.0.113.10' });
+    const res = await guest.orders.guestCheckout({
+      showId: show.id,
+      sundryItems: [{ sundryItemId: kennel.id, quantity: 1 }],
+      groupBookings: [{ sundryItemId: kennel.id, ...kennelDetails(['Guest Dog']) }],
+      buyer: { name: 'Gail Guest', email: 'gail@test.local' },
+    });
+    const holder = await testDb.query.users.findFirst({ where: eq(users.email, 'gail@test.local') });
+    const mine = await createTestCaller(holder!).orders.myGroupBookings();
+    expect(mine.map((g) => g.orderId)).toEqual([res.orderId]);
+    await createTestCaller(holder!).orders.updateMyGroupBooking({ id: mine[0]!.id, details: kennelDetails(['Guest Dog Fixed']) });
+    const row = await testDb.query.orderGroupBookings.findFirst({ where: eq(orderGroupBookings.id, mine[0]!.id) });
+    expect(row!.dogs.map((d) => d.name)).toEqual(['Guest Dog Fixed']);
+  });
+});
+
 describe('B) catalogue numbers beside the group dogs', () => {
+  it("another club's secretary can neither list this show's entries nor link a dog", async () => {
+    const { show, group } = await setup();
+    const { user: otherSecretary } = await makeSecretaryWithOrg();
+    await expect(createTestCaller(otherSecretary).secretary.groupDogCandidates({ showId: show.id })).rejects.toBeTruthy();
+    await expect(
+      createTestCaller(otherSecretary).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 0, dogName: 'ARKO v. Haus', entryId: null }),
+    ).rejects.toBeTruthy();
+  });
+
+  it("a pick made on a stale page (the booker has since changed the dogs) is refused, not put on the wrong dog", async () => {
+    const { secretary, booker, show, group, cara2 } = await setup();
+    await createTestCaller(booker).orders.updateMyGroupBooking({ id: group.id, details: kennelDetails(['A', 'B', 'C', 'Someone Else']) });
+    await expect(
+      createTestCaller(secretary).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 3, dogName: 'cara vom haus', entryId: cara2.id }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    const row = await testDb.query.orderGroupBookings.findFirst({ where: eq(orderGroupBookings.id, group.id) });
+    expect(row!.dogs[3]).toEqual({ name: 'Someone Else' });
+  });
+
   it('an exhibitor cannot point a dog at an entry: the entryId they sent is thrown away', async () => {
     const { group } = await setup();
     expect(group.dogs.every((d) => d.entryId === undefined)).toBe(true);
@@ -183,7 +225,7 @@ describe('B) catalogue numbers beside the group dogs', () => {
 
     const candidates = await createTestCaller(secretary).secretary.groupDogCandidates({ showId: show.id });
     expect(candidates.map((c) => c.catalogueNumber)).toEqual(['4711', '4712', '4713', '4714']);
-    await createTestCaller(secretary).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 3, entryId: cara2.id });
+    await createTestCaller(secretary).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 3, dogName: 'cara vom haus', entryId: cara2.id });
 
     const after = await catalogueDogs(show.id);
     expect(after.dogs[3]).toEqual({ name: 'cara vom haus', catalogueNumber: '4714' });
@@ -198,7 +240,7 @@ describe('B) catalogue numbers beside the group dogs', () => {
 
   it("the secretary's pick stays when the booker edits other names, and goes when that dog is renamed", async () => {
     const { secretary, booker, show, group, cara2 } = await setup();
-    await createTestCaller(secretary).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 3, entryId: cara2.id });
+    await createTestCaller(secretary).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 3, dogName: 'cara vom haus', entryId: cara2.id });
 
     await createTestCaller(booker).orders.updateMyGroupBooking({
       id: group.id,
@@ -238,19 +280,19 @@ describe('B) catalogue numbers beside the group dogs', () => {
     const d = await makeDog({ ownerId: booker.id, registeredName: 'Far Away' });
     const farEntry = await makeEntry({ showId: elsewhere.id, dogId: d.id, exhibitorId: booker.id });
     await expect(
-      createTestCaller(secretary).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 0, entryId: farEntry!.id }),
+      createTestCaller(secretary).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 0, dogName: 'ARKO v. Haus', entryId: farEntry!.id }),
     ).rejects.toThrow(/not a confirmed entry at this show/);
 
     await expect(createTestCaller(booker).secretary.groupDogCandidates({ showId: show.id })).rejects.toBeTruthy();
     await expect(
-      createTestCaller(booker).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 0, entryId: null }),
+      createTestCaller(booker).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 0, dogName: 'ARKO v. Haus', entryId: null }),
     ).rejects.toBeTruthy();
     await expect(createTestCaller(booker).secretary.getExtrasSummary({ showId: show.id })).rejects.toBeTruthy();
   });
 
   it("no exhibitor-facing answer carries anyone else's entry: not its id, its registered name or its number", async () => {
     const { secretary, booker, show, group, orderId, arko, bella, cara1, cara2 } = await setup();
-    await createTestCaller(secretary).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 3, entryId: cara2.id });
+    await createTestCaller(secretary).secretary.linkGroupDog({ showId: show.id, id: group.id, dogIndex: 3, dogName: 'cara vom haus', entryId: cara2.id });
     // The booker has an entry of their own too, so their entry page is reachable.
     const own = await makeDog({ ownerId: booker.id, registeredName: 'Own Dog' });
     const ownOrder = await makeOrder({ showId: show.id, exhibitorId: booker.id, status: 'paid', totalAmount: 0 });

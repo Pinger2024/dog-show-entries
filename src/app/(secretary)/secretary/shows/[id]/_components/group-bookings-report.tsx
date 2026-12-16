@@ -11,6 +11,7 @@
 import { useMemo, useState } from 'react';
 import { Link2, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
+import { namesMatch } from '@/lib/critique-match';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -208,16 +209,18 @@ function PickEntryDialog({
     },
     onError: (err) => toast.error(err.message),
   });
+  // Same-dog matches (namesMatch) first, then entries containing EVERY typed
+  // word - at a GSD show "vom" alone matches nearly everyone.
   const shown = useMemo(() => {
-    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     const all = candidates ?? [];
-    const hits = words.length
-      ? all.filter((c) => {
-          const hay = `${c.catalogueNumber ?? ''} ${c.registeredName}`.toLowerCase();
-          return words.some((w) => hay.includes(w));
-        })
-      : all;
-    return hits.slice(0, 40);
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    const same = all.filter((c) => namesMatch(search, c.registeredName));
+    const rest = all.filter((c) => {
+      if (same.includes(c)) return false;
+      const hay = `${c.catalogueNumber ?? ''} ${c.registeredName}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+    return [...same, ...rest].slice(0, 40);
   }, [candidates, search]);
 
   return (
@@ -242,7 +245,7 @@ function PickEntryDialog({
               type="button"
               disabled={link.isPending}
               className="flex min-h-[2.75rem] w-full items-center gap-3 rounded-md border px-3 text-left text-sm hover:bg-muted"
-              onClick={() => link.mutate({ showId, id: group.id, dogIndex, entryId: c.entryId })}
+              onClick={() => link.mutate({ showId, id: group.id, dogIndex, dogName: dog.name, entryId: c.entryId })}
             >
               <span className="w-10 shrink-0 text-right font-semibold tabular-nums">{c.catalogueNumber ?? '—'}</span>
               <span className="min-w-0">{c.registeredName}</span>
@@ -257,7 +260,7 @@ function PickEntryDialog({
             variant="outline"
             className="min-h-[2.75rem]"
             disabled={link.isPending}
-            onClick={() => link.mutate({ showId, id: group.id, dogIndex, entryId: null })}
+            onClick={() => link.mutate({ showId, id: group.id, dogIndex, dogName: dog.name, entryId: null })}
           >
             Clear my choice
           </Button>

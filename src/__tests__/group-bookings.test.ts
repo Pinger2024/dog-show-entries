@@ -151,10 +151,13 @@ describe('group-bookings lib', () => {
 
 describe('which entry is each group dog (resolveGroupDogs / carryDogLinks)', () => {
   const candidates = [
-    { entryId: 'e1', registeredName: 'Arko vom Haus (IMP DEU)', catalogueNumber: '11' },
-    { entryId: 'e2', registeredName: "Bella's Pride", catalogueNumber: '12' },
-    { entryId: 'e3', registeredName: 'Cara vom Haus', catalogueNumber: '13' },
-    { entryId: 'e4', registeredName: 'Cara vom Haus', catalogueNumber: '14' },
+    { entryId: 'e1', dogId: 'd1', registeredName: 'Arko vom Haus (IMP DEU)', catalogueNumber: '11' },
+    { entryId: 'e2', dogId: 'd2', registeredName: "Bella's Pride", catalogueNumber: '12' },
+    { entryId: 'e3', dogId: 'd3', registeredName: 'Cara vom Haus', catalogueNumber: '13' },
+    { entryId: 'e4', dogId: 'd4', registeredName: 'Cara vom Haus', catalogueNumber: '14' },
+    // One dog, two entry rows (e.g. a second order) - still one dog, one number.
+    { entryId: 'e5', dogId: 'd5', registeredName: 'Dino vom Haus', catalogueNumber: null },
+    { entryId: 'e6', dogId: 'd5', registeredName: 'Dino vom Haus', catalogueNumber: '15' },
   ];
 
   it('matches by name, never guesses between two, and prefers a still-valid secretary pick', () => {
@@ -166,6 +169,7 @@ describe('which entry is each group dog (resolveGroupDogs / carryDogLinks)', () 
         { name: 'Cara vom Haus', entryId: 'e4' },
         { name: 'Arko vom Haus', entryId: 'gone' },
         { name: 'Nobody' },
+        { name: 'dino v haus' },
       ],
       candidates,
     );
@@ -176,6 +180,7 @@ describe('which entry is each group dog (resolveGroupDogs / carryDogLinks)', () 
       ['picked', '14'],
       ['name', '11'], // a pick whose entry is gone falls back to the name
       ['none', null],
+      ['name', '15'], // one dog with two entry rows is not ambiguous
     ]);
   });
 

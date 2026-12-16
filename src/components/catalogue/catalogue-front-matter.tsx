@@ -2199,16 +2199,20 @@ const groupStyles = {
     borderBottomWidth: 0.5,
     borderBottomColor: C.ruleLight,
   },
+  dogRow: {
+    flexDirection: 'row' as const,
+    paddingLeft: 22,
+    marginBottom: 0.5,
+  },
   dogLine: {
     fontFamily: 'Inter',
     fontSize: 7,
     color: C.textDark,
-    paddingLeft: 22,
-    marginBottom: 0.5,
   },
-  dogNumber: {
-    fontWeight: 'bold',
-  },
+  // Fixed columns so every name starts at the same place, numbered or not.
+  dogIndex: { width: 12 },
+  dogNumber: { width: 24, fontWeight: 'bold' as const },
+  dogName: { flex: 1 },
 };
 
 function GroupBlock({
@@ -2235,12 +2239,12 @@ function GroupBlock({
         </Text>
       ) : null}
       {group.dogs.map((dog, i) => (
-        <Text key={i} style={groupStyles.dogLine}>
-          {`${i + 1}.  `}
-          {/* The dog's catalogue number when it is matched to its entry. */}
-          {dog.catalogueNumber ? <Text style={groupStyles.dogNumber}>{`${dog.catalogueNumber}  `}</Text> : null}
-          {uppercaseName(dog.name)}
-        </Text>
+        <View key={i} style={groupStyles.dogRow}>
+          <Text style={{ ...groupStyles.dogLine, ...groupStyles.dogIndex }}>{`${i + 1}.`}</Text>
+          {/* The dog's catalogue number when it is matched to its entry; blank if not. */}
+          <Text style={{ ...groupStyles.dogLine, ...groupStyles.dogNumber }}>{dog.catalogueNumber ?? ''}</Text>
+          <Text style={{ ...groupStyles.dogLine, ...groupStyles.dogName }}>{uppercaseName(dog.name)}</Text>
+        </View>
       ))}
     </KeepTogether>
   );
