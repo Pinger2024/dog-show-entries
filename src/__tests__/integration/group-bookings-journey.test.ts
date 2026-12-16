@@ -6,6 +6,10 @@
  * services/group-bookings.ts, on every path that sells extras.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import * as stripeService from '@/server/services/stripe';
 import {
@@ -13,12 +17,17 @@ import {
   orderGroupBookings,
   orderSundryItems,
   payments,
+  shows,
   sundryItems as sundryItemsTable,
 } from '@/server/db/schema';
 import { createCaller } from '@/server/trpc/router';
 import { resetGuestCheckoutLimits } from '@/server/services/rate-limit';
 import { listBookedGroupsForShow } from '@/server/services/group-bookings';
-import { buildCatalogueSnapshot, computeSnapshotHash } from '@/server/services/catalogue-snapshot';
+import {
+  buildCatalogueSnapshot,
+  computeSnapshotHash,
+  renderCatalogueFromSnapshot,
+} from '@/server/services/catalogue-snapshot';
 import { testDb } from '../helpers/db';
 import { createTestCaller } from '../helpers/context';
 import {
@@ -54,6 +63,17 @@ async function regionalShow(opts: { kennelPence?: number; progenyPence?: number;
 }
 
 const dogs = (...names: string[]) => names.map((name) => ({ name }));
+
+function pdfText(pdf: Buffer): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'group-bookings-'));
+  try {
+    const file = path.join(dir, 'doc.pdf');
+    writeFileSync(file, pdf);
+    return execFileSync('pdftotext', ['-raw', file, '-'], { encoding: 'utf8', maxBuffer: 50 * 1024 * 1024 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 function kennelGroup(sundryItemId: string, coat: 'long_stock' | 'stock', kennelName = 'vom Haus') {
   return {
@@ -462,6 +482,30 @@ describe('Kennel / Progeny Groups - catalogue', () => {
     const after = await buildCatalogueSnapshot(testDb, show.id);
     expect(after.showInfoBase.groupBookings!.map((g) => g.kennelName)).toEqual(['Zeta Kennel', 'Zeta Kennel']);
   });
+
+  it('the regional catalogue prints a Kennel Groups page (by coat) and a Progeny Groups page', async () => {
+    const { show, kennel, progeny } = await regionalShow({ kennelPence: 0, progenyPence: 0, status: 'entries_closed' });
+    const breeder = await makeUser({ role: 'exhibitor', name: 'Bea Breeder' });
+    // Booked while open, printed after close.
+    await testDb.update(shows).set({ status: 'entries_open' }).where(eq(shows.id, show.id));
+    await createTestCaller(breeder).orders.checkout({
+      showId: show.id, entries: [],
+      sundryItems: [{ sundryItemId: kennel.id, quantity: 2 }, { sundryItemId: progeny.id, quantity: 1 }],
+      groupBookings: [kennelGroup(kennel.id, 'stock', 'Haus Kurz'), kennelGroup(kennel.id, 'long_stock', 'Haus Lang'), progenyGroup(progeny.id)],
+    });
+    await testDb.update(shows).set({ status: 'entries_closed' }).where(eq(shows.id, show.id));
+
+    const text = pdfText(await renderCatalogueFromSnapshot(await buildCatalogueSnapshot(testDb, show.id), 'by-class'));
+    const flat = text.replace(/\s+/g, ' ');
+    expect(flat).toMatch(/Kennel Groups/i);
+    expect(flat).toMatch(/Long Coat Haus Lang Breeder: Bea Breeder 1\. LONG_STOCK ONE/);
+    expect(flat).toMatch(/Short Coat Haus Kurz/);
+    expect(flat.indexOf('Haus Lang')).toBeLessThan(flat.indexOf('Haus Kurz'));
+    expect(flat).toMatch(/Progeny Groups/i);
+    expect(flat).toMatch(/not placed by the judge/);
+    expect(flat).toMatch(/Sire group: ARKO VOM HAUS Entered by: Bea Breeder 1\. PUP A/);
+    expect(flat).toMatch(/5\. PUP E/);
+  }, 60_000);
 
   it('a show with no groups carries no groupBookings key at all (its snapshot hash is unchanged by this feature)', async () => {
     const { show } = await regionalShow();
