@@ -143,6 +143,20 @@ export async function migrateGroupBookings(database: NonNullable<Database>): Pro
 }
 
 /**
+ * 2026-12-16: Progeny Groups at regional shows (British Sieger; Shirley and
+ * Mandy; src/lib/progeny-groups.ts). They are found by the organisers, never
+ * booked: each entry carries the owner's "happy for my dog to be in a
+ * Progeny Group" tickbox (unticked by default). Guarded so a re-run is a
+ * no-op. Exported (taking the database) so a test database can be brought up
+ * to date.
+ */
+export async function migrateProgenyGroups(database: NonNullable<Database>): Promise<void> {
+  await database.execute(sql`
+    ALTER TABLE entries ADD COLUMN IF NOT EXISTS progeny_group_consent BOOLEAN NOT NULL DEFAULT false;
+  `);
+}
+
+/**
  * 2026-11-14: the standard terms on a judge's offer (RKC F(1).21.b wording; the
  * Society's own terms on an open show) stored exactly as sent, and the judge's
  * answer at acceptance about appointments already agreed. All nullable: NULL =
@@ -485,6 +499,9 @@ export async function runStartupMigrations() {
   // -- 2026-12-16: Kennel Groups (see migrateGroupBookings above).
   // After migrateSundryKinds: it creates the sundry_kind type this extends. --
   await migrateGroupBookings(db);
+
+  // -- 2026-12-16: Progeny Groups (see migrateProgenyGroups above). --
+  await migrateProgenyGroups(db);
 
   console.log(`[startup-migrations] done in ${Date.now() - started}ms`);
 }

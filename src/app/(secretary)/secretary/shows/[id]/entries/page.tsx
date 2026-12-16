@@ -15,6 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { RegistrationFlagsField } from '@/components/shows/registration-flags-field';
+import { ProgenyConsentCheckbox } from '@/components/progeny-groups/progeny-consent-checkbox';
+import { progenyGroupConsentAsked } from '@/lib/progeny-groups';
 import { appendRegistrationFlags, registrationFlagSuffix } from '@/lib/registration-flags';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
@@ -402,6 +404,7 @@ export default function EntriesPage() {
                           )}
                         </div>
                       </div>
+                      <SecretaryProgenyConsent entry={entry} showId={showId} showRuleset={showData?.showRuleset} />
                       <div className="flex items-center justify-between">
                         <div className="flex flex-wrap gap-1">
                           {entry.entryClasses.map((ec, i) => (
@@ -458,6 +461,12 @@ export default function EntriesPage() {
                               NFC
                             </Badge>
                           )}
+                          <SecretaryProgenyConsent
+                            entry={entry}
+                            showId={showId}
+                            showRuleset={showData?.showRuleset}
+                            className="mt-1.5"
+                          />
                         </TableCell>
                         <TableCell className="hidden md:table-cell">{entry.dog?.breed?.name ?? '\u2014'}</TableCell>
                         <TableCell>
@@ -542,6 +551,7 @@ export default function EntriesPage() {
             showId={showId}
             showDate={showData?.startDate ?? null}
             regionalFeeConfig={showData?.showRuleset === 'wusv' ? showData.regionalFeeConfig ?? null : null}
+            showRuleset={showData?.showRuleset ?? null}
             onClose={() => setShowAddEntry(false)}
           />
         )}
@@ -724,12 +734,14 @@ function AddEntryDialog({
   showId,
   showDate,
   regionalFeeConfig,
+  showRuleset,
   onClose,
 }: {
   showId: string;
   showDate: string | null;
   /** Regional (SV) shows only — its membership options for the member choice. */
   regionalFeeConfig: Parameters<typeof regionalMembershipOptions>[0];
+  showRuleset: string | null;
   onClose: () => void;
 }) {
   const [step, setStep] = useState<'search' | 'register' | 'classes'>('search');
@@ -744,6 +756,10 @@ function AddEntryDialog({
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<ManualPaymentMethod>(DEFAULT_MANUAL_PAYMENT_METHOD);
   const [isNfc, setIsNfc] = useState(false);
+  // Regional shows: the owner's Progeny Group answer, unticked by default
+  // (the same question the online entry asks - lib/progeny-groups.ts).
+  const [progenyConsent, setProgenyConsent] = useState(false);
+  const asksProgenyConsent = progenyGroupConsentAsked({ showRuleset, entryType: 'standard', hasDog: true });
   // Member choice (Mandy, 30 Sept 2026: "yes add member now") — the same
   // options an exhibitor sees online: the show's RKC discount groups ("dg:<id>")
   // or a regional show's memberships ("rm:<label>"). Priced on the server by
@@ -1151,6 +1167,15 @@ function AddEntryDialog({
               <Label htmlFor="nfc-check" className="text-sm">Not for Competition (NFC)</Label>
             </div>
 
+            {asksProgenyConsent && (
+              <ProgenyConsentCheckbox
+                id="manual-progeny-consent"
+                checked={progenyConsent}
+                onChange={setProgenyConsent}
+                label={SECRETARY_PROGENY_LABEL}
+              />
+            )}
+
             {/* Member choice — only when the show offers a membership */}
             {memberOptions.length > 0 && (
               <div className="space-y-1">
@@ -1348,6 +1373,7 @@ function AddEntryDialog({
                     classIds: selectedClassIds,
                     exhibitorEmail,
                     isNfc,
+                    progenyGroupConsent: asksProgenyConsent && progenyConsent,
                     ...membershipInput,
                     regionalMembershipNumber: chosenRegional ? membershipNumber.trim() || undefined : undefined,
                     paymentMethod,
@@ -1363,6 +1389,48 @@ function AddEntryDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+// -- Progeny Group tickbox (regional shows) -----------------------------------
+
+/** The question as the secretary answers it for an owner. */
+const SECRETARY_PROGENY_LABEL =
+  "The owner is happy for this dog to be in its sire's or dam's Progeny Group at this show";
+
+/**
+ * An entry's Progeny Group tickbox on the secretary's list - an owner rings to
+ * say yes or no, so she can change it at any time (secretary.
+ * setEntryProgenyGroupConsent -> services/progeny-groups.ts). Regional dog
+ * entries only.
+ */
+function SecretaryProgenyConsent({
+  entry,
+  showId,
+  showRuleset,
+  className,
+}: {
+  entry: EntryItem;
+  showId: string;
+  showRuleset: string | null | undefined;
+  className?: string;
+}) {
+  const utils = trpc.useUtils();
+  const save = trpc.secretary.setEntryProgenyGroupConsent.useMutation({
+    onSuccess: () => utils.entries.getForShow.invalidate({ showId }),
+    onError: (err) => toast.error(err.message),
+  });
+  if (!progenyGroupConsentAsked({ showRuleset, entryType: entry.entryType, hasDog: !!entry.dogId })) return null;
+  return (
+    <ProgenyConsentCheckbox
+      id={`sec-progeny-${entry.id}`}
+      checked={entry.progenyGroupConsent}
+      pending={save.isPending}
+      onChange={(consent) => save.mutate({ showId, entryId: entry.id, consent })}
+      label="Happy to be in a Progeny Group"
+      showHelp={false}
+      className={cn('p-2 text-left', className)}
+    />
   );
 }
 

@@ -71,6 +71,7 @@ import {
   writeOrderSundryLines,
 } from '@/server/services/group-bookings';
 import { scheduleCatalogueRefresh } from '@/server/services/catalogue-jobs';
+import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
 
 /** Kennel Group details, one per group booked (British Sieger).
  *  Checked against the group lines by the one writer, services/group-bookings. */
@@ -87,6 +88,9 @@ const cartEntrySchema = z.object({
   taf: z.boolean().default(false),
   cnaf: z.boolean().default(false),
   atcNumber: z.string().max(32).optional(),
+  /** Regional shows: the Progeny Group tickbox (lib/progeny-groups.ts).
+   *  Stored only where it applies - progenyGroupConsentToStore. */
+  progenyGroupConsent: z.boolean().default(false),
   // Junior handler fields
   handlerName: z.string().optional(),
   handlerDob: z.string().optional(),
@@ -844,6 +848,10 @@ async function placeOrder(
         taf: entryInput.taf,
         cnaf: entryInput.cnaf,
         atcNumber: formatAtcNumber(entryInput.atcNumber),
+        progenyGroupConsent: progenyGroupConsentToStore(
+          { showRuleset: show.showRuleset, entryType: entryInput.entryType, hasDog: !!entryInput.dogId },
+          entryInput.progenyGroupConsent,
+        ),
       })
       .returning();
 

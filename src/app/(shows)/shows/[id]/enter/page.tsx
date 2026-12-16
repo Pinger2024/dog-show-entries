@@ -67,6 +67,8 @@ import {
 } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { RegistrationFlagsField } from '@/components/shows/registration-flags-field';
+import { ProgenyConsentCheckbox } from '@/components/progeny-groups/progeny-consent-checkbox';
+import { progenyGroupConsentAsked } from '@/lib/progeny-groups';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
@@ -1025,6 +1027,7 @@ export default function EnterShowPage() {
             taf: e.taf ?? false,
             cnaf: e.cnaf ?? false,
             atcNumber: e.atcNumber || undefined,
+            progenyGroupConsent: e.progenyGroupConsent ?? false,
             handlerName: e.handlerName,
             handlerDob: e.handlerDob,
             handlerKcNumber: e.handlerKcNumber,
@@ -2176,6 +2179,19 @@ export default function EnterShowPage() {
                         atcNumber: entry.atcNumber ?? '',
                       }}
                       onChange={(next) => cart.setRegistrationFlags(entry.id, next)}
+                    />
+                  )}
+                  {/* Regional shows: may this dog be in its sire's or dam's
+                      Progeny Group? Unticked unless they tick it. */}
+                  {progenyGroupConsentAsked({
+                    showRuleset: show?.showRuleset,
+                    entryType: entry.entryType,
+                    hasDog: !!entry.dogId,
+                  }) && (
+                    <ProgenyConsentCheckbox
+                      id={`progeny-${entry.id}`}
+                      checked={entry.progenyGroupConsent ?? false}
+                      onChange={(consent) => cart.setProgenyConsent(entry.id, consent)}
                     />
                   )}
                   <p className="font-bold text-se-ink">{formatCurrency(reviewFeeByEntryId.get(entry.id) ?? entry.totalFee)}</p>

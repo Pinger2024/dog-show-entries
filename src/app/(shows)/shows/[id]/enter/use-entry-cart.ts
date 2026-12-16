@@ -22,6 +22,9 @@ export interface CartEntry {
   cnaf?: boolean;
   /** Authority to Compete number for an overseas dog, e.g. ATC01234SWE. */
   atcNumber?: string;
+  /** Regional shows: "happy for my dog to be in a Progeny Group" - unticked
+   *  unless they tick it (lib/progeny-groups.ts). Optional: older baskets. */
+  progenyGroupConsent?: boolean;
   // Junior handler fields
   handlerName?: string;
   handlerDob?: string;
@@ -193,6 +196,7 @@ export type CartAction =
   | { type: 'SET_JH_DETAILS'; handlerName: string; handlerDob: string; handlerKcNumber?: string }
   | { type: 'SET_CLASSES'; classIds: string[]; classNames: string[]; totalFee: number; isNfc: boolean }
   | { type: 'SET_REGISTRATION_FLAGS'; entryId: string; naf: boolean; taf: boolean; cnaf: boolean; atcNumber: string }
+  | { type: 'SET_PROGENY_CONSENT'; entryId: string; consent: boolean }
   | { type: 'SET_DISCOUNT_GROUP'; discountGroupId: string | null }
   | { type: 'EDIT_ENTRY'; entryId: string }
   | { type: 'REMOVE_ENTRY'; entryId: string }
@@ -299,6 +303,8 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
                 dogId: action.dogId,
                 dogName: action.dogName,
                 breedName: action.breedName,
+                // A tick was for THAT dog: a different dog starts unticked.
+                progenyGroupConsent: e.dogId === action.dogId ? e.progenyGroupConsent : false,
               }
             : e
         ),
@@ -350,6 +356,16 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
           e.id === action.entryId
             ? { ...e, naf: action.naf, taf: action.taf, cnaf: action.cnaf, atcNumber: action.atcNumber }
             : e
+        ),
+      };
+    }
+
+    case 'SET_PROGENY_CONSENT': {
+      // By cart row id, like the registration flags (set on cart review).
+      return {
+        ...state,
+        entries: state.entries.map((e) =>
+          e.id === action.entryId ? { ...e, progenyGroupConsent: action.consent } : e
         ),
       };
     }
@@ -759,6 +775,10 @@ export function useEntryCart(showId?: string) {
       dispatch({ type: 'SET_REGISTRATION_FLAGS', entryId, ...flags }),
     []
   );
+  const setProgenyConsent = useCallback(
+    (entryId: string, consent: boolean) => dispatch({ type: 'SET_PROGENY_CONSENT', entryId, consent }),
+    []
+  );
   const setDiscountGroup = useCallback(
     (discountGroupId: string | null) => dispatch({ type: 'SET_DISCOUNT_GROUP', discountGroupId }),
     []
@@ -834,6 +854,7 @@ export function useEntryCart(showId?: string) {
     setJHDetails,
     setClasses,
     setRegistrationFlags,
+    setProgenyConsent,
     setDiscountGroup,
     editEntry,
     removeEntry,

@@ -11,6 +11,8 @@ import {
   writeOrderSundryLines,
 } from '@/server/services/group-bookings';
 import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
+import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
+import { setProgenyGroupConsent } from '@/server/services/progeny-groups';
 import { findPersonByEmail } from '@/server/services/people';
 import { loadSvResultsData } from '@/server/services/sv-results-data';
 import { loadSvMeasurementSheet } from '@/server/services/sv-measurement';
@@ -1856,6 +1858,24 @@ export const secretaryRouter = createTRPCRouter({
           atcNumber: entries.atcNumber,
         });
 
+      return updated;
+    }),
+
+  /**
+   * The secretary ticks or unticks an entry's Progeny Group box (regional
+   * shows) - an owner rings to say yes or no. Any time, unlike the exhibitor.
+   * The one writer: services/progeny-groups.ts.
+   */
+  setEntryProgenyGroupConsent: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid(), entryId: z.string().uuid(), consent: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const updated = await setProgenyGroupConsent(ctx.db, {
+        entryId: input.entryId,
+        consent: input.consent,
+        changer: { by: 'secretary', showId: input.showId },
+      });
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'progeny-consent');
       return updated;
     }),
 
@@ -3810,6 +3830,9 @@ export const secretaryRouter = createTRPCRouter({
         taf: z.boolean().default(false),
         cnaf: z.boolean().default(false),
         atcNumber: z.string().max(32).optional(),
+        /** Regional shows: the Progeny Group tickbox, as the exhibitor's
+         *  checkout asks it (lib/progeny-groups.ts). */
+        progenyGroupConsent: z.boolean().default(false),
         paymentMethod: z.enum(MANUAL_PAYMENT_METHODS).default(DEFAULT_MANUAL_PAYMENT_METHOD),
         /** The Add Entry dialog's member choice (Mandy, 30 Sept 2026) — an RKC
          *  discount group or a regional membership, priced by
@@ -4027,6 +4050,10 @@ export const secretaryRouter = createTRPCRouter({
           taf: input.taf,
           cnaf: input.cnaf,
           atcNumber: formatAtcNumber(input.atcNumber),
+          progenyGroupConsent: progenyGroupConsentToStore(
+            { showRuleset: show.showRuleset, entryType: 'standard', hasDog: true },
+            input.progenyGroupConsent,
+          ),
           totalFee: classFee,
           orderId: order!.id,
           status: 'confirmed',
