@@ -212,6 +212,29 @@ export function sundryLinesForGroups(
 }
 
 /**
+ * What a checkout or an add-extras sends: the ordinary lines, one more line
+ * per group ITEM (quantity = how many groups of it), and each group's
+ * details with its item. ONE owner, used by the entry basket (checkout and
+ * guest checkout) and the add-extras page, so the lines and the details the
+ * server matches up (services/group-bookings.ts) are always built alike.
+ */
+export function groupCheckoutPayload(
+  lines: ReadonlyArray<{ sundryItemId: string; quantity: number }>,
+  groups: ReadonlyArray<{ sundryItemId: string; details: GroupBookingDetails }>,
+): {
+  sundryItems: Array<{ sundryItemId: string; quantity: number }>;
+  groupBookings: GroupBookingInput[];
+} {
+  return {
+    sundryItems: [
+      ...lines.map((l) => ({ sundryItemId: l.sundryItemId, quantity: l.quantity })),
+      ...sundryLinesForGroups(groups),
+    ],
+    groupBookings: groups.map((g) => ({ ...g.details, sundryItemId: g.sundryItemId }) as GroupBookingInput),
+  };
+}
+
+/**
  * The order groups print in: Kennel Groups first, Long Coat before Short Coat
  * (as the SV classes run), then by kennel name; then Progeny Groups, sire
  * groups before dam groups, by parent name. Stable for equal keys.

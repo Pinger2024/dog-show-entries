@@ -34,6 +34,7 @@ import {
   groupBookingTitle,
   groupBookingWarnings,
   groupCoatLabel,
+  normaliseGroupBooking,
   type GroupBookingDetails,
   type GroupCoat,
   type GroupType,
@@ -65,25 +66,32 @@ export function groupFormFromDetails(details: GroupBookingDetails): GroupFormVal
     : { kennelName: '', coat: null, parentRole: details.parentRole, parentName: details.parentName, dogs: dogs.length ? dogs : [''] };
 }
 
-/** What must be filled in before the group can go in the basket - the group's
- *  identity only. The number of dogs is never a reason to stop. */
-export function groupFormMissing(groupType: GroupType, v: GroupFormValue): string | null {
-  if (groupType === 'kennel') {
-    if (!v.kennelName.trim()) return 'Please type the kennel name.';
-    if (!v.coat) return 'Please choose Long Coat or Short Coat.';
-    return null;
+/** The form as group details, or what is still to choose. The name rule is
+ *  the server's own (normaliseGroupBooking); the form adds only the two
+ *  choices a box can't leave blank. The number of dogs never stops anyone. */
+function readGroupForm(
+  groupType: GroupType,
+  v: GroupFormValue,
+): { ok: true; details: GroupBookingDetails } | { ok: false; message: string } {
+  if (groupType === 'kennel' && !v.coat) return { ok: false, message: 'Please choose Long Coat or Short Coat.' };
+  if (groupType === 'progeny' && !v.parentRole) {
+    return { ok: false, message: 'Please choose whether this is a sire group or a dam group.' };
   }
-  if (!v.parentRole) return 'Please choose whether this is a sire group or a dam group.';
-  if (!v.parentName.trim()) return `Please type the ${v.parentRole === 'dam' ? "dam's" : "sire's"} name.`;
-  return null;
-}
-
-export function groupFormToDetails(groupType: GroupType, v: GroupFormValue): GroupBookingDetails | null {
-  if (groupFormMissing(groupType, v)) return null;
-  const dogs = v.dogs.map((name) => name.trim()).filter(Boolean).map((name) => ({ name }));
-  return groupType === 'kennel'
-    ? { groupType: 'kennel', kennelName: v.kennelName.trim(), coat: v.coat!, dogs }
-    : { groupType: 'progeny', parentRole: v.parentRole!, parentName: v.parentName.trim(), dogs };
+  const dogs = v.dogs.map((name) => ({ name }));
+  const details: GroupBookingDetails =
+    groupType === 'kennel'
+      ? { groupType: 'kennel', kennelName: v.kennelName, coat: v.coat!, dogs }
+      : { groupType: 'progeny', parentRole: v.parentRole!, parentName: v.parentName, dogs };
+  const normal = normaliseGroupBooking(details);
+  if (!normal.ok) return normal;
+  const r = normal.record;
+  return {
+    ok: true,
+    details:
+      r.groupType === 'kennel'
+        ? { groupType: 'kennel', kennelName: r.kennelName!, coat: r.coat!, dogs: r.dogs }
+        : { groupType: 'progeny', parentRole: r.parentRole!, parentName: r.parentName!, dogs: r.dogs },
+  };
 }
 
 const PARENT_ROLE_CHOICE: Record<ParentRole, string> = {
@@ -308,12 +316,12 @@ export function GroupBookingDialog({
             className="min-h-[2.75rem] text-base"
             disabled={pending}
             onClick={() => {
-              const missing = groupFormMissing(groupType, value);
-              if (missing) {
-                setProblem(missing);
+              const read = readGroupForm(groupType, value);
+              if (!read.ok) {
+                setProblem(read.message);
                 return;
               }
-              onSubmit(groupFormToDetails(groupType, value)!);
+              onSubmit(read.details);
             }}
           >
             {pending && <Loader2 className="size-4 animate-spin" />}

@@ -10,7 +10,11 @@
 import { useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { formatCurrency } from '@/lib/date-utils';
-import { groupTypeForKind, GROUP_TYPE_LABELS, type GroupBookingDetails } from '@/lib/group-bookings';
+import {
+  groupTypeForKind,
+  GROUP_TYPE_LABELS,
+  type GroupBookingDetails,
+} from '@/lib/group-bookings';
 import type { SundryKind } from '@/lib/sundry-kind';
 import {
   GroupBookingDialog,
@@ -24,6 +28,8 @@ export type GroupPanelItem = {
   name: string;
   priceInPence: number;
   kind: SundryKind;
+  /** The secretary's "most per order" for this item (null = no limit). */
+  maxPerOrder: number | null;
 };
 
 export type GroupPanelLine = { id: string; details: GroupBookingDetails };
@@ -34,9 +40,12 @@ export function GroupExtrasPanel({
   onAdd,
   onUpdate,
   onRemove,
+  alreadyOnOrder = 0,
 }: {
   item: GroupPanelItem;
   groups: readonly GroupPanelLine[];
+  /** Groups of this item already bought on the order (add-extras page). */
+  alreadyOnOrder?: number;
   onAdd: (details: GroupBookingDetails) => void;
   onUpdate: (id: string, details: GroupBookingDetails) => void;
   onRemove: (id: string) => void;
@@ -48,6 +57,10 @@ export function GroupExtrasPanel({
   const [dialogKey, setDialogKey] = useState(0);
   if (!groupType) return null;
   const label = GROUP_TYPE_LABELS[groupType];
+  // The same cap the server applies (orders router): bought + in the basket.
+  const atLimit =
+    item.maxPerOrder != null &&
+    alreadyOnOrder + groups.length >= item.maxPerOrder;
 
   function open(target: 'new' | GroupPanelLine) {
     setDialogKey((k) => k + 1);
@@ -59,12 +72,17 @@ export function GroupExtrasPanel({
       <div>
         <p className="text-sm font-medium text-se-ink">{item.name}</p>
         <p className="text-xs text-se-ink3">
-          {item.priceInPence === 0 ? 'Free' : `${formatCurrency(item.priceInPence)} each group`}
+          {item.priceInPence === 0
+            ? 'Free'
+            : `${formatCurrency(item.priceInPence)} each group`}
         </p>
       </div>
 
       {groups.map((g, i) => (
-        <div key={g.id} className="flex items-start justify-between gap-2 rounded-[12px] border border-se-fresh-line bg-se-fresh-soft p-3">
+        <div
+          key={g.id}
+          className="flex items-start justify-between gap-2 rounded-[12px] border border-se-fresh-line bg-se-fresh-soft p-3"
+        >
           <GroupBookingSummary details={g.details} className="flex-1" />
           <div className="flex shrink-0 flex-col gap-1.5">
             <button
@@ -89,14 +107,34 @@ export function GroupExtrasPanel({
         </div>
       ))}
 
-      <button
-        type="button"
-        onClick={() => open('new')}
-        className="flex min-h-[2.75rem] w-full items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-se-fresh-line px-3 py-2 text-base font-semibold text-se-fresh-deep"
-      >
-        <Plus className="size-4" />
-        {groups.length === 0 ? `Add a ${label}` : `Add another ${label}`}
-      </button>
+      {alreadyOnOrder > 0 && (
+        <p className="text-sm text-se-ink2">
+          You have already booked{' '}
+          {alreadyOnOrder === 1 ? `1 ${label}` : `${alreadyOnOrder} ${label}s`}{' '}
+          on this order.
+        </p>
+      )}
+
+      {atLimit ? (
+        <p className="text-sm text-se-ink3">
+          The club allows{' '}
+          {item.maxPerOrder === 1
+            ? `one ${label}`
+            : `up to ${item.maxPerOrder} ${label}s`}{' '}
+          per order.
+        </p>
+      ) : (
+        <button
+          type="button"
+          onClick={() => open('new')}
+          className="flex min-h-[2.75rem] w-full items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-se-fresh-line px-3 py-2 text-base font-semibold text-se-fresh-deep"
+        >
+          <Plus className="size-4" />
+          {groups.length === 0 && alreadyOnOrder === 0
+            ? `Add a ${label}`
+            : `Add another ${label}`}
+        </button>
+      )}
 
       {editing && (
         <GroupBookingDialog
@@ -106,7 +144,11 @@ export function GroupExtrasPanel({
             if (!o) setEditing(null);
           }}
           groupType={groupType}
-          initial={editing === 'new' ? emptyGroupForm(groupType) : groupFormFromDetails(editing.details)}
+          initial={
+            editing === 'new'
+              ? emptyGroupForm(groupType)
+              : groupFormFromDetails(editing.details)
+          }
           title={editing === 'new' ? `Add a ${label}` : `Change this ${label}`}
           submitLabel={editing === 'new' ? 'Add to my order' : 'Save changes'}
           onSubmit={(details) => {

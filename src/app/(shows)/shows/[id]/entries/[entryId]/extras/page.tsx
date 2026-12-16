@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 import { SE_H } from '@/components/show-experience/tokens';
 import { GroupExtrasPanel, type GroupPanelLine } from '@/components/group-bookings/group-extras-panel';
 import { isGroupKind } from '@/lib/sundry-kind';
-import { sundryLinesForGroups } from '@/lib/group-bookings';
+import { groupCheckoutPayload } from '@/lib/group-bookings';
 
 /**
  * Add extras to an entry that's already confirmed and paid for — design doc
@@ -63,18 +63,16 @@ export default function AddExtrasPage({
     return map;
   }, [entry]);
 
-  const items = useMemo(
-    () => [
-      ...Object.entries(selection)
-        .filter(([, qty]) => qty > 0)
-        .map(([sundryItemId, quantity]) => ({ sundryItemId, quantity })),
-      ...sundryLinesForGroups(groups),
-    ],
+  // The lines and each group's details - one owner, as the entry basket.
+  const { sundryItems: items, groupBookings } = useMemo(
+    () =>
+      groupCheckoutPayload(
+        Object.entries(selection)
+          .filter(([, qty]) => qty > 0)
+          .map(([sundryItemId, quantity]) => ({ sundryItemId, quantity })),
+        groups,
+      ),
     [selection, groups],
-  );
-  const groupBookings = useMemo(
-    () => groups.map((g) => ({ ...g.details, sundryItemId: g.sundryItemId })),
-    [groups],
   );
 
   const { data: preview, isFetching: previewLoading } = trpc.orders.previewExtras.useQuery(
@@ -200,6 +198,7 @@ export default function AddExtrasPage({
                   key={item.id}
                   item={item}
                   groups={groups.filter((g) => g.sundryItemId === item.id)}
+                  alreadyOnOrder={alreadyOnOrder.get(item.id) ?? 0}
                   onAdd={(details) =>
                     setGroups((prev) => {
                       let n = prev.length + 1;

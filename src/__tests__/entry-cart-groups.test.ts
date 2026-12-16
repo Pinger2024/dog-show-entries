@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   cartReducer,
   checkoutExtras,
   initialState,
+  loadSavedState,
   type CartState,
 } from '@/app/(shows)/shows/[id]/enter/use-entry-cart';
 import { groupBookingInputSchema, type GroupBookingDetails } from '@/lib/group-bookings';
@@ -104,5 +105,43 @@ describe('entry cart — Kennel / Progeny Groups', () => {
   it('reset empties the groups', () => {
     const s = cartReducer(withGroups(), { type: 'RESET' });
     expect(s.groupBookings ?? []).toHaveLength(0);
+  });
+});
+
+/**
+ * A reload, or the bank's 3-D Secure page sending them back, restores the
+ * basket from localStorage. A basket with ONLY groups in it is a real order -
+ * it must come back, groups and all, or the exhibitor loses them mid-checkout
+ * and the confirmation screen has nothing to show.
+ */
+describe('entry cart — a basket of groups survives a reload and a 3-D Secure return', () => {
+  const SHOW = 'show-groups-restore';
+  function stubBrowser(search: string, saved: CartState) {
+    const store = new Map<string, string>([[`remi-entry-cart-${SHOW}`, JSON.stringify(saved)]]);
+    vi.stubGlobal('window', { location: { search } });
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reload at review: the groups come back', () => {
+    stubBrowser('', { ...withGroups(), step: 'cart_review' });
+    const restored = loadSavedState(SHOW);
+    expect(restored.step).toBe('cart_review');
+    expect(restored.groupBookings).toHaveLength(3);
+    expect(checkoutExtras(restored).groupBookings).toHaveLength(3);
+  });
+
+  it('3-D Secure success: the confirmation still has the groups', () => {
+    stubBrowser('?payment_intent_client_secret=pi_x_secret_y&redirect_status=succeeded', {
+      ...withGroups(),
+      step: 'payment',
+    });
+    const restored = loadSavedState(SHOW);
+    expect(restored.step).toBe('confirmation');
+    expect(restored.groupBookings?.map((g) => g.details)).toEqual(withGroups().groupBookings!.map((g) => g.details));
   });
 });

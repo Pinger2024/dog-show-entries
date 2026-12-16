@@ -1,7 +1,7 @@
 import { useReducer, useCallback, useEffect } from 'react';
 import type { SundryKind } from '@/lib/sundry-kind';
 import { computeOrderFees } from '@/lib/fee-calc';
-import { sundryLinesForGroups, type GroupBookingDetails, type GroupBookingInput } from '@/lib/group-bookings';
+import { groupCheckoutPayload, type GroupBookingDetails, type GroupBookingInput } from '@/lib/group-bookings';
 
 export type EntryType = 'standard' | 'junior_handler';
 
@@ -469,24 +469,13 @@ export const initialState: CartState = {
   groupBookings: [],
 };
 
-/**
- * What a checkout sends for the extras: the ticked/stepped items plus one
- * sundry line per group item (quantity = how many groups), and each group's
- * details. ONE owner, used by both checkout and guest checkout, so the lines
- * and the details can't disagree.
- */
+/** What a checkout sends for the basket's extras - via groupCheckoutPayload,
+ *  the one owner (lib/group-bookings.ts). Used by checkout and guest checkout. */
 export function checkoutExtras(state: Pick<CartState, 'sundryItems' | 'groupBookings'>): {
   sundryItems: Array<{ sundryItemId: string; quantity: number }>;
   groupBookings: GroupBookingInput[];
 } {
-  const groups = state.groupBookings ?? [];
-  return {
-    sundryItems: [
-      ...state.sundryItems.map((s) => ({ sundryItemId: s.sundryItemId, quantity: s.quantity })),
-      ...sundryLinesForGroups(groups),
-    ],
-    groupBookings: groups.map((g) => ({ ...g.details, sundryItemId: g.sundryItemId })),
-  };
+  return groupCheckoutPayload(state.sundryItems, state.groupBookings ?? []);
 }
 
 /**
