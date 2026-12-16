@@ -1417,7 +1417,11 @@ function SecretaryProgenyConsent({
 }) {
   const utils = trpc.useUtils();
   const save = trpc.secretary.setEntryProgenyGroupConsent.useMutation({
-    onSuccess: () => utils.entries.getForShow.invalidate({ showId }),
+    onSuccess: () => {
+      utils.entries.getForShow.invalidate({ showId });
+      // The Progeny Groups card (Reports -> Extras) counts the ticks.
+      utils.secretary.getProgenyGroups.invalidate({ showId });
+    },
     onError: (err) => toast.error(err.message),
   });
   if (!progenyGroupConsentAsked({ showRuleset, entryType: entry.entryType, hasDog: !!entry.dogId })) return null;

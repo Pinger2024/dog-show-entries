@@ -219,19 +219,15 @@ function tidy(text: string | null | undefined): string {
  */
 class ParentIdentity {
   private set = new DisjointSet();
-  private byReg = new Map<string, string>();
   private byName = new Map<string, string>();
-  /** Adds a reference; returns its node, or null when it names no one. */
+  /** Adds a reference; returns its node, or null when it names no one. A
+   *  reference with a number IS that number's node (so one number is one
+   *  parent); its name then joins it to any other node with the same name. */
   add(ref: ParentRef): string | null {
     const nameKey = ref.name ? nameMatchKey(ref.name) : '';
     if (!ref.reg && !nameKey) return null;
     const node = ref.reg ? `reg:${ref.reg}` : `name:${nameKey}`;
     this.set.add(node);
-    if (ref.reg) {
-      const seen = this.byReg.get(ref.reg);
-      if (seen) this.set.union(seen, node);
-      else this.byReg.set(ref.reg, node);
-    }
     if (nameKey) {
       const seen = this.byName.get(nameKey);
       if (seen) this.set.union(seen, node);
