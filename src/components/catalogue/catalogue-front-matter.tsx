@@ -4,7 +4,7 @@ import { View, Text, Image } from '@react-pdf/renderer';
 import { PageFrame, Folio, KeepTogether, FitText, BalancedColumns, Flow } from '@/components/pdf-kit';
 import { estimateTextHeight } from '@/components/pdf-kit/measure';
 import { styles, C } from './catalogue-styles';
-import type { CatalogueEntry, CatalogueShowInfo, ClassSponsorshipInfo } from './catalogue-types';
+import type { CatalogueEntry, CatalogueGroupBooking, CatalogueShowInfo, ClassSponsorshipInfo } from './catalogue-types';
 import { ownerHeading, uppercaseName, formatOwnerKC } from './catalogue-utils';
 import { buildBestAwards } from '@/lib/best-awards';
 import { MastheadBand, TonalWash, ClubCrestSlot } from '@/components/sv-pdf/cover-atoms';
@@ -2172,6 +2172,124 @@ export function NotForCompetitionPage({
       })}
       <CatalogueFolio />
     </PageFrame>
+  );
+}
+
+// ── Kennel Groups and Progeny Groups (British Sieger, Dec 2026) ─────
+//
+// Regional shows only, in practice: the snapshot loads groups only for a
+// WUSV show, and these pages print nothing when there are none - so the
+// decision is the data's, not a second ruleset check. Each group is one
+// KeepTogether block (a direct child of the page, never inside another
+// wrapper View - minPresenceAhead/wrap rules). Names only for now; the
+// order is sortGroupsForCatalogue's (lib/group-bookings.ts).
+
+const groupStyles = {
+  subheading: {
+    fontFamily: 'Inter',
+    fontSize: 9,
+    fontWeight: 'bold' as const,
+    color: C.primary,
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  block: {
+    marginBottom: 6,
+    paddingBottom: 4,
+    borderBottomWidth: 0.5,
+    borderBottomColor: C.ruleLight,
+  },
+  dogLine: {
+    fontFamily: 'Inter',
+    fontSize: 7,
+    color: C.textDark,
+    paddingLeft: 22,
+    marginBottom: 0.5,
+  },
+};
+
+function GroupBlock({
+  title,
+  bookerLabel,
+  group,
+  heading,
+}: {
+  title: string;
+  bookerLabel: string;
+  group: CatalogueGroupBooking;
+  /** A coat heading, kept in the same unbreakable block as its first group
+   *  so it can never be stranded at the foot of a page. */
+  heading?: string;
+}) {
+  return (
+    <KeepTogether style={groupStyles.block}>
+      {heading ? <Text style={groupStyles.subheading}>{heading}</Text> : null}
+      <Text style={styles.dogName}>{title}</Text>
+      {group.bookerName ? (
+        <Text style={styles.entryDetail}>
+          <Text style={styles.entryDetailLabel}>{bookerLabel}: </Text>
+          {group.bookerName}
+        </Text>
+      ) : null}
+      {group.dogNames.map((name, i) => (
+        <Text key={i} style={groupStyles.dogLine}>
+          {`${i + 1}.  ${uppercaseName(name)}`}
+        </Text>
+      ))}
+    </KeepTogether>
+  );
+}
+
+export function GroupsPages({ show }: FrontMatterProps) {
+  const groups = show.groupBookings ?? [];
+  const kennel = groups.filter((g) => g.groupType === 'kennel');
+  const progeny = groups.filter((g) => g.groupType === 'progeny');
+  if (kennel.length === 0 && progeny.length === 0) return null;
+  const coats: Array<{ coat: CatalogueGroupBooking['coat']; label: string }> = [
+    { coat: 'long_stock', label: 'Long Coat' },
+    { coat: 'stock', label: 'Short Coat' },
+    { coat: null, label: 'Coat not given' },
+  ];
+
+  return (
+    <>
+      {kennel.length > 0 && (
+        <PageFrame size="A5" style={styles.frontMatterPage} wrap>
+          <SectionBand title="Kennel Groups" />
+          {coats.flatMap(({ coat, label }) => {
+            const inCoat = kennel.filter((g) => g.coat === coat);
+            if (inCoat.length === 0) return [];
+            return inCoat.map((g, i) => (
+              <GroupBlock
+                key={`${label}-${i}`}
+                heading={i === 0 ? label : undefined}
+                title={g.kennelName ?? ''}
+                bookerLabel="Breeder"
+                group={g}
+              />
+            ));
+          })}
+          <CatalogueFolio />
+        </PageFrame>
+      )}
+      {progeny.length > 0 && (
+        <PageFrame size="A5" style={styles.frontMatterPage} wrap>
+          <SectionBand title="Progeny Groups" />
+          <Text style={{ fontFamily: 'Times', fontStyle: 'italic', fontSize: 8, color: C.textMedium, marginBottom: 8 }}>
+            Progeny Groups are not placed by the judge.
+          </Text>
+          {progeny.map((g, i) => (
+            <GroupBlock
+              key={i}
+              title={`${g.parentRole === 'dam' ? 'Dam group' : 'Sire group'}: ${uppercaseName(g.parentName ?? '')}`}
+              bookerLabel="Entered by"
+              group={g}
+            />
+          ))}
+          <CatalogueFolio />
+        </PageFrame>
+      )}
+    </>
   );
 }
 

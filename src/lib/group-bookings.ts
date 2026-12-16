@@ -210,3 +210,27 @@ export function sundryLinesForGroups(
   for (const g of groups) qty.set(g.sundryItemId, (qty.get(g.sundryItemId) ?? 0) + 1);
   return [...qty].map(([sundryItemId, quantity]) => ({ sundryItemId, quantity }));
 }
+
+/**
+ * The order groups print in: Kennel Groups first, Long Coat before Short Coat
+ * (as the SV classes run), then by kennel name; then Progeny Groups, sire
+ * groups before dam groups, by parent name. Stable for equal keys.
+ */
+export function sortGroupsForCatalogue<T extends Pick<GroupBookingRecord, 'groupType' | 'coat' | 'kennelName' | 'parentRole' | 'parentName'>>(
+  groups: readonly T[],
+): T[] {
+  const typeRank = (g: T) => (g.groupType === 'kennel' ? 0 : 1);
+  const subRank = (g: T) =>
+    g.groupType === 'kennel' ? (g.coat === 'long_stock' ? 0 : g.coat === 'stock' ? 1 : 2) : g.parentRole === 'sire' ? 0 : 1;
+  const name = (g: T) => (g.groupType === 'kennel' ? g.kennelName : g.parentName) ?? '';
+  return groups
+    .map((g, i) => ({ g, i }))
+    .sort(
+      (a, b) =>
+        typeRank(a.g) - typeRank(b.g) ||
+        subRank(a.g) - subRank(b.g) ||
+        name(a.g).localeCompare(name(b.g), 'en-GB', { sensitivity: 'base' }) ||
+        a.i - b.i,
+    )
+    .map(({ g }) => g);
+}
