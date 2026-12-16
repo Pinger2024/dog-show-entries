@@ -40,6 +40,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { entryStatusConfig, formatDate } from '../_lib/show-utils';
 import { useShowId } from '../_lib/show-context';
 import type { RouterOutputs } from '@/server/trpc/router';
+import { GroupBookingsReport } from '../_components/group-bookings-report';
 
 /** Printing and downloads moved to Documents & Reports (reports-merge) —
  * these tabs keep their on-screen tables, but every export now lives on
@@ -1014,7 +1015,8 @@ function ExtrasSummaryContent({ showId }: { showId: string }) {
   const isEmpty =
     data.sundrySections.length === 0 &&
     data.classSponsors.length === 0 &&
-    data.showSponsors.length === 0;
+    data.showSponsors.length === 0 &&
+    data.groupBookings.length === 0;
 
   return (
     <div className="space-y-4">
@@ -1088,6 +1090,9 @@ function ExtrasSummaryContent({ showId }: { showId: string }) {
           </CardContent>
         </Card>
       ))}
+
+      {/* Kennel / Progeny Groups — each with its booker and dogs */}
+      <GroupBookingsReport showId={showId} groups={data.groupBookings} />
 
       {/* Class sponsors */}
       {data.classSponsors.length > 0 && (
