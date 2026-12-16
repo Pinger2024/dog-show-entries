@@ -39,7 +39,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { canChangeEntryClasses, canWithdrawEntry, entryWithdrawBlock, ENTRY_WITHDRAW_MESSAGES } from '@/lib/entry-edit-rules';
-import { GroupBookingSummary } from '@/components/group-bookings/group-booking-form';
+import { MyGroupBookings } from '@/components/group-bookings/my-group-bookings';
 
 const statusConfig: Record<
   string,
@@ -250,19 +250,15 @@ export default function EntryDetailPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {entry.order.orderSundryItems.map((osi) => (
-              <div key={osi.id} className="space-y-1.5">
-                <div className="flex justify-between text-sm">
-                  <span>
-                    {osi.sundryItem?.name ?? 'Extra'}
-                    {osi.quantity > 1 ? ` ×${osi.quantity}` : ''}
-                  </span>
-                  <span className="font-medium">{formatCurrency(osi.unitPrice * osi.quantity)}</span>
-                </div>
-                {osi.groupBookings.map((g) => (
-                  <GroupBookingSummary key={g.id} details={g} className="pl-3" />
-                ))}
+              <div key={osi.id} className="flex justify-between text-sm">
+                <span>
+                  {osi.sundryItem?.name ?? 'Extra'}
+                  {osi.quantity > 1 ? ` ×${osi.quantity}` : ''}
+                </span>
+                <span className="font-medium">{formatCurrency(osi.unitPrice * osi.quantity)}</span>
               </div>
             ))}
+            <MyGroupBookings orderId={entry.order.id} />
           </CardContent>
         </Card>
       )}

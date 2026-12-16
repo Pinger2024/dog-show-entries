@@ -16,6 +16,7 @@
 import { z } from 'zod';
 import { svCoatDisplayName } from '@/lib/class-labels';
 import type { SundryKind } from '@/lib/sundry-kind';
+import { namesMatch, normalizeName } from '@/lib/critique-match';
 
 export const GROUP_TYPES = ['kennel', 'progeny'] as const;
 export type GroupType = (typeof GROUP_TYPES)[number];
@@ -31,6 +32,11 @@ export type ParentRole = (typeof PARENT_ROLES)[number];
 export const MAX_GROUP_DOGS = 30;
 const NAME_MAX = 200;
 
+/**
+ * A dog in a group, as stored. `entryId` is set ONLY by the secretary's
+ * "which entry is this?" pick (secretary.linkGroupDog) - never by an
+ * exhibitor, whose input has no such field.
+ */
 export type GroupDog = { name: string; entryId?: string };
 
 export function groupTypeForKind(kind: SundryKind | null | undefined): GroupType | null {
@@ -82,11 +88,9 @@ export function defaultSundryForGroupKind(kind: SundryKind): { name: string; des
 // ── Input shape ─────────────────────────────────────────────────────────
 
 const nameText = z.string().max(NAME_MAX);
-const dogInput = z.object({
-  name: nameText,
-  /** Reserved: matched to a catalogue entry in a later slice. Never sent by the booking form. */
-  entryId: z.string().uuid().optional(),
-});
+// Names only: an exhibitor can never point a dog at an entry (anyone else's
+// entry least of all). Unknown keys are stripped by zod.
+const dogInput = z.object({ name: nameText });
 
 const kennelGroupInput = z.object({
   sundryItemId: z.string().uuid(),
@@ -140,7 +144,7 @@ export function normaliseGroupBooking(
   const dogs: GroupDog[] = input.dogs
     .map((d) => ({ ...d, name: tidy(d.name) }))
     .filter((d) => d.name.length > 0)
-    .map((d) => (d.entryId ? { name: d.name, entryId: d.entryId } : { name: d.name }));
+    .map((d: GroupDog) => (d.entryId ? { name: d.name, entryId: d.entryId } : { name: d.name }));
   if (input.groupType === 'kennel') {
     const kennelName = tidy(input.kennelName);
     if (!kennelName) return { ok: false, message: 'Please give the kennel name for each Kennel Group.' };
@@ -256,4 +260,67 @@ export function sortGroupsForCatalogue<T extends Pick<GroupBookingRecord, 'group
         a.i - b.i,
     )
     .map(({ g }) => g);
+}
+
+
+// ── Which entry is each dog? (catalogue numbers) ──────────────────────────
+
+/** A confirmed entry at the show a group's dog could be - secretary / catalogue only. */
+export type GroupDogCandidate = { entryId: string; registeredName: string; catalogueNumber: string | null };
+
+export type ResolvedGroupDog = {
+  name: string;
+  /** The entry this dog is, or null (prints name only). */
+  entryId: string | null;
+  catalogueNumber: string | null;
+  /** 'picked' by the secretary, 'name' matched on its own, 'ambiguous' (several
+   *  entries share the name - the secretary picks), or 'none'. */
+  match: 'picked' | 'name' | 'ambiguous' | 'none';
+};
+
+/**
+ * ONE owner for "which entry is this group dog": the secretary's pick when it
+ * is still a confirmed entry at the show, otherwise the one confirmed entry
+ * whose registered name is the same dog's name (namesMatch - the same rule
+ * the critique matcher and Find a Dog use: case, spaces, punctuation, "v" /
+ * "von" / "vom", titles and import tags don't matter). Two or more such
+ * entries is never guessed. The catalogue and the secretary's report both
+ * call this; nothing exhibitor-facing does.
+ */
+export function resolveGroupDogs(
+  dogs: readonly GroupDog[],
+  candidates: readonly GroupDogCandidate[],
+): ResolvedGroupDog[] {
+  const byId = new Map(candidates.map((c) => [c.entryId, c]));
+  return dogs.map((dog) => {
+    const picked = dog.entryId ? byId.get(dog.entryId) : undefined;
+    if (picked) {
+      return { name: dog.name, entryId: picked.entryId, catalogueNumber: picked.catalogueNumber, match: 'picked' };
+    }
+    const named = candidates.filter((c) => namesMatch(dog.name, c.registeredName));
+    if (named.length === 1) {
+      return { name: dog.name, entryId: named[0]!.entryId, catalogueNumber: named[0]!.catalogueNumber, match: 'name' };
+    }
+    return { name: dog.name, entryId: null, catalogueNumber: null, match: named.length > 1 ? 'ambiguous' : 'none' };
+  });
+}
+
+/**
+ * Edited dog names keep the secretary's pick for every dog whose name is
+ * still the same dog's name; a renamed dog loses it (and is matched afresh).
+ */
+export function carryDogLinks(previous: readonly GroupDog[], next: readonly GroupDog[]): GroupDog[] {
+  const unused = previous.filter((d) => d.entryId);
+  return next.map((dog) => {
+    const key = normalizeName(dog.name);
+    const i = unused.findIndex((d) => normalizeName(d.name) === key);
+    if (i < 0 || !key) return { name: dog.name };
+    const [hit] = unused.splice(i, 1);
+    return { name: dog.name, entryId: hit!.entryId };
+  });
+}
+
+/** A group's dogs for anyone but the secretary: names only. */
+export function publicGroupDogs(dogs: readonly GroupDog[]): Array<{ name: string }> {
+  return dogs.map((d) => ({ name: d.name }));
 }

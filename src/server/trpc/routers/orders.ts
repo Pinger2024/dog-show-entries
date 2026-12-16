@@ -62,12 +62,15 @@ import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
 import { formatAtcNumber } from '@/lib/registration-flags';
 import { specialAwardClassFee } from '@/lib/class-labels';
 import { dogAccessCondition } from '@/server/dog-access';
-import { groupBookingInputSchema } from '@/lib/group-bookings';
+import { groupBookingDetailsSchema, groupBookingInputSchema } from '@/lib/group-bookings';
 import {
+  listMyGroupBookings,
   prepareGroupBookings,
   stageGroupBookings,
+  updateGroupBookingAsBooker,
   writeOrderSundryLines,
 } from '@/server/services/group-bookings';
+import { scheduleCatalogueRefresh } from '@/server/services/catalogue-jobs';
 
 /** Kennel / Progeny Group details, one per group booked (British Sieger).
  *  Checked against the group lines by the one writer, services/group-bookings. */
@@ -1346,6 +1349,24 @@ export const ordersRouter = createTRPCRouter({
   // 'withdrawn', deletedAt NULL), so its order keeps its dog card and is NOT
   // listed here. Scoped to the caller; the show is the public-column subset,
   // never the organisation.
+  /** The signed-in person's own Kennel / Progeny Groups (names only), each
+   *  saying whether they can still change it (entries open). */
+  myGroupBookings: protectedProcedure.query(({ ctx }) => listMyGroupBookings(ctx.db, ctx.session.user.id)),
+
+  /** The booker changes their own group while entries are open - the same
+   *  writer as the secretary's edit (services/group-bookings.ts). */
+  updateMyGroupBooking: protectedProcedure
+    .input(z.object({ id: z.string().uuid(), details: groupBookingDetailsSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const updated = await updateGroupBookingAsBooker(ctx.db, {
+        id: input.id,
+        userId: ctx.session.user.id,
+        details: input.details,
+      });
+      scheduleCatalogueRefresh(ctx.db, updated.showId, 'group-booking-update');
+      return updated;
+    }),
+
   myExtrasOnlyOrders: protectedProcedure.query(async ({ ctx }) => {
     const paidOrders = await ctx.db.query.orders.findMany({
       where: and(eq(orders.exhibitorId, ctx.session.user.id), eq(orders.status, 'paid')),

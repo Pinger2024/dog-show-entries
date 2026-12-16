@@ -2206,6 +2206,9 @@ const groupStyles = {
     paddingLeft: 22,
     marginBottom: 0.5,
   },
+  dogNumber: {
+    fontWeight: 'bold',
+  },
 };
 
 function GroupBlock({
@@ -2231,9 +2234,12 @@ function GroupBlock({
           {group.bookerName}
         </Text>
       ) : null}
-      {group.dogNames.map((name, i) => (
+      {group.dogs.map((dog, i) => (
         <Text key={i} style={groupStyles.dogLine}>
-          {`${i + 1}.  ${uppercaseName(name)}`}
+          {`${i + 1}.  `}
+          {/* The dog's catalogue number when it is matched to its entry. */}
+          {dog.catalogueNumber ? <Text style={groupStyles.dogNumber}>{`${dog.catalogueNumber}  `}</Text> : null}
+          {uppercaseName(dog.name)}
         </Text>
       ))}
     </KeepTogether>

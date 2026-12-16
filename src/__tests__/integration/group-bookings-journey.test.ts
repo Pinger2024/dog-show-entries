@@ -512,8 +512,8 @@ describe('Kennel / Progeny Groups - catalogue', () => {
       ['kennel', 'stock', 'Zeta Kennel'],
       ['progeny', null, 'Arko vom Haus'],
     ]);
-    expect(groups[0]).toMatchObject({ bookerName: 'Bob Beta', dogNames: ['long_stock One', 'long_stock Two', 'long_stock Three'] });
-    expect(groups[3]).toMatchObject({ parentRole: 'sire', bookerName: 'Bob Beta', dogNames: ['Pup A', 'Pup B', 'Pup C', 'Pup D', 'Pup E'] });
+    expect(groups[0]).toMatchObject({ bookerName: 'Bob Beta', dogs: ['long_stock One', 'long_stock Two', 'long_stock Three'].map((name) => ({ name, catalogueNumber: null })) });
+    expect(groups[3]).toMatchObject({ parentRole: 'sire', bookerName: 'Bob Beta', dogs: ['Pup A', 'Pup B', 'Pup C', 'Pup D', 'Pup E'].map((name) => ({ name, catalogueNumber: null })) });
 
     // Bob's order refunded: his two groups leave the catalogue. (The webhook
     // helper swapped getStripe's stub for one without refunds; put one back.)

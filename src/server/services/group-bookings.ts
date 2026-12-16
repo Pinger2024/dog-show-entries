@@ -17,17 +17,26 @@ import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import type { Database } from '@/server/db';
 import {
+  dogs as dogsTable,
+  entries,
   orderGroupBookings,
   orderSundryItems,
   orders,
+  shows,
   sundryItems,
   users,
 } from '@/server/db/schema';
+import { entryWindowOpen } from '@/lib/show-status';
 import { getPaidOrderIdsForShow } from '@/server/services/show-metrics';
 import { isGroupKind, type SundryKind } from '@/lib/sundry-kind';
 import {
+  carryDogLinks,
   groupTypeForKind,
   normaliseGroupBooking,
+  publicGroupDogs,
+  resolveGroupDogs,
+  type GroupDogCandidate,
+  type ResolvedGroupDog,
   GROUP_TYPE_LABELS,
   type GroupBookingDetails,
   type GroupBookingInput,
@@ -247,7 +256,7 @@ export async function updateGroupBooking(
 ): Promise<GroupBookingRecord & { id: string }> {
   const row = await db.query.orderGroupBookings.findFirst({
     where: and(eq(orderGroupBookings.id, params.id), eq(orderGroupBookings.showId, params.showId)),
-    columns: { id: true, groupType: true },
+    columns: { id: true, groupType: true, dogs: true },
   });
   if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Group not found' });
   if (row.groupType !== params.details.groupType) {
@@ -255,12 +264,142 @@ export async function updateGroupBooking(
   }
   const tidy = normaliseGroupBooking(params.details);
   if (!tidy.ok) throw bad(tidy.message);
-  const r = tidy.record;
+  // The secretary's "which entry is this dog" picks stay with every dog
+  // whose name is unchanged; the edit itself can never set one.
+  const r = { ...tidy.record, dogs: carryDogLinks(row.dogs ?? [], tidy.record.dogs) };
   await db
     .update(orderGroupBookings)
-    .set({ coat: r.coat, kennelName: r.kennelName, parentRole: r.parentRole, parentName: r.parentName, dogs: r.dogs })
+    .set({ coat: r.coat, kennelName: r.kennelName, parentRole: r.parentRole, parentName: r.parentName, dogs: r.dogs, updatedAt: new Date() })
     .where(eq(orderGroupBookings.id, row.id));
   return { id: row.id, ...r };
+}
+
+/**
+ * The booker changing their own group (Mandy, Dec 2026): the person whose
+ * order it is, while entries are open (entryWindowOpen - the one owner of
+ * "entries are open"); after that only the secretary. Another person's group,
+ * or one not booked (unpaid, cancelled, refunded), is "not found" - never a
+ * hint that it exists. Same writer as the secretary's edit. Returns names
+ * only: whether a dog matched an entry is the secretary's business.
+ */
+export async function updateGroupBookingAsBooker(
+  db: Database,
+  params: { id: string; userId: string; details: GroupBookingDetails },
+) {
+  const [row] = await db
+    .select({
+      id: orderGroupBookings.id,
+      showId: orderGroupBookings.showId,
+      orderId: orderGroupBookings.orderId,
+      linked: orderGroupBookings.orderSundryItemId,
+      exhibitorId: orders.exhibitorId,
+      showStatus: shows.status,
+      entryCloseDate: shows.entryCloseDate,
+    })
+    .from(orderGroupBookings)
+    .innerJoin(orders, eq(orderGroupBookings.orderId, orders.id))
+    .innerJoin(shows, eq(orderGroupBookings.showId, shows.id))
+    .where(eq(orderGroupBookings.id, params.id));
+  const notFound = new TRPCError({ code: 'NOT_FOUND', message: 'Group not found' });
+  if (!row || row.exhibitorId !== params.userId || !row.linked) throw notFound;
+  if (!(await getPaidOrderIdsForShow(db, row.showId)).includes(row.orderId)) throw notFound;
+  if (!entryWindowOpen({ status: row.showStatus, entryCloseDate: row.entryCloseDate })) {
+    throw new TRPCError({
+      code: 'FORBIDDEN',
+      message: 'Entries have closed, so this group can only be changed by the show secretary now. Please contact them.',
+    });
+  }
+  const updated = await updateGroupBooking(db, { id: row.id, showId: row.showId, details: params.details });
+  return { ...updated, dogs: publicGroupDogs(updated.dogs), showId: row.showId };
+}
+
+/**
+ * The signed-in person's own booked groups, every show - for My Entries.
+ * Names only (publicGroupDogs), never which entry a dog was matched to.
+ */
+export async function listMyGroupBookings(db: Database, userId: string) {
+  const rows = await db
+    .select({
+      id: orderGroupBookings.id,
+      orderId: orderGroupBookings.orderId,
+      showId: orderGroupBookings.showId,
+      itemName: sundryItems.name,
+      groupType: orderGroupBookings.groupType,
+      coat: orderGroupBookings.coat,
+      kennelName: orderGroupBookings.kennelName,
+      parentRole: orderGroupBookings.parentRole,
+      parentName: orderGroupBookings.parentName,
+      dogs: orderGroupBookings.dogs,
+      showStatus: shows.status,
+      entryCloseDate: shows.entryCloseDate,
+    })
+    .from(orderGroupBookings)
+    .innerJoin(orders, eq(orderGroupBookings.orderId, orders.id))
+    .innerJoin(shows, eq(orderGroupBookings.showId, shows.id))
+    .innerJoin(sundryItems, eq(orderGroupBookings.sundryItemId, sundryItems.id))
+    .where(
+      and(
+        eq(orders.exhibitorId, userId),
+        eq(orders.status, 'paid'),
+        isNotNull(orderGroupBookings.orderSundryItemId),
+      ),
+    )
+    .orderBy(asc(orderGroupBookings.createdAt), asc(orderGroupBookings.id));
+  return rows.map(({ showStatus, entryCloseDate, dogs, ...g }) => ({
+    ...g,
+    dogs: publicGroupDogs(dogs ?? []),
+    canEdit: entryWindowOpen({ status: showStatus, entryCloseDate }),
+  }));
+}
+
+/**
+ * The show's confirmed entries a group dog could be - the catalogue and the
+ * SECRETARY only (never an exhibitor-facing procedure). The catalogue number
+ * is the stored one (services/catalogue-numbering.ts owns it, one per dog).
+ */
+export async function groupDogCandidates(db: Database, showId: string): Promise<GroupDogCandidate[]> {
+  const rows = await db
+    .select({ entryId: entries.id, registeredName: dogsTable.registeredName, catalogueNumber: entries.catalogueNumber })
+    .from(entries)
+    .innerJoin(dogsTable, eq(entries.dogId, dogsTable.id))
+    .where(and(eq(entries.showId, showId), eq(entries.status, 'confirmed'), isNull(entries.deletedAt)));
+  return rows;
+}
+
+/** Booked groups with each dog resolved to its entry (resolveGroupDogs). */
+export type BookedGroupWithDogs = BookedGroup & { resolvedDogs: ResolvedGroupDog[] };
+
+export async function listBookedGroupsWithDogs(db: Database, showId: string): Promise<BookedGroupWithDogs[]> {
+  const groups = await listBookedGroupsForShow(db, showId);
+  if (groups.length === 0) return [];
+  const candidates = await groupDogCandidates(db, showId);
+  return groups.map((g) => ({ ...g, resolvedDogs: resolveGroupDogs(g.dogs, candidates) }));
+}
+
+/**
+ * The secretary says which entry a group dog is (or clears it, back to
+ * matching by name). The entry must be a confirmed entry at this show.
+ */
+export async function linkGroupDog(
+  db: Database,
+  params: { showId: string; id: string; dogIndex: number; entryId: string | null },
+) {
+  const row = await db.query.orderGroupBookings.findFirst({
+    where: and(eq(orderGroupBookings.id, params.id), eq(orderGroupBookings.showId, params.showId)),
+    columns: { id: true, dogs: true },
+  });
+  if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Group not found' });
+  const dogs = [...(row.dogs ?? [])];
+  const dog = dogs[params.dogIndex];
+  if (!dog) throw new TRPCError({ code: 'NOT_FOUND', message: 'That dog is no longer in this group.' });
+  if (params.entryId) {
+    const ok = (await groupDogCandidates(db, params.showId)).some((c) => c.entryId === params.entryId);
+    if (!ok) throw bad('That entry is not a confirmed entry at this show.');
+    dogs[params.dogIndex] = { name: dog.name, entryId: params.entryId };
+  } else {
+    dogs[params.dogIndex] = { name: dog.name };
+  }
+  await db.update(orderGroupBookings).set({ dogs, updatedAt: new Date() }).where(eq(orderGroupBookings.id, row.id));
 }
 
 export type BookedGroup = GroupBookingRecord & {

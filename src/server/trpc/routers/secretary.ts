@@ -3,8 +3,10 @@ import { SUNDRY_KINDS, isGroupKind, sundryKindAllowedOnShow, type SundryKind } f
 import { groupBookingDetailsSchema } from '@/lib/group-bookings';
 import {
   groupBookingsReferenceItem,
+  groupDogCandidates,
   linesIncludeGroups,
-  listBookedGroupsForShow,
+  linkGroupDog,
+  listBookedGroupsWithDogs,
   updateGroupBooking,
   writeOrderSundryLines,
 } from '@/server/services/group-bookings';
@@ -1740,7 +1742,8 @@ export const secretaryRouter = createTRPCRouter({
 
       // Kennel / Progeny Groups booked — the same "booked" the catalogue
       // prints (services/group-bookings.ts).
-      const groupBookings = (await listBookedGroupsForShow(ctx.db, input.showId)).map((g) => ({
+      // Each dog resolved to its entry (catalogue number) - secretary only.
+      const groupBookings = (await listBookedGroupsWithDogs(ctx.db, input.showId)).map((g) => ({
         id: g.id,
         groupType: g.groupType,
         coat: g.coat,
@@ -1748,6 +1751,7 @@ export const secretaryRouter = createTRPCRouter({
         parentRole: g.parentRole,
         parentName: g.parentName,
         dogs: g.dogs,
+        resolvedDogs: g.resolvedDogs,
         itemName: g.itemName,
         booker: g.booker,
       }));
@@ -1775,6 +1779,33 @@ export const secretaryRouter = createTRPCRouter({
       const updated = await updateGroupBooking(ctx.db, { id: input.id, showId: input.showId, details: input.details });
       scheduleCatalogueRefresh(ctx.db, input.showId, 'group-booking-update'); // groups print in a closed show's catalogue
       return updated;
+    }),
+
+  /** The show's confirmed entries, for "which entry is this group dog?" -
+   *  secretary only; exhibitors never see other people's entries. */
+  groupDogCandidates: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const rows = await groupDogCandidates(ctx.db, input.showId);
+      return rows.sort((a, b) => Number(a.catalogueNumber ?? 1e9) - Number(b.catalogueNumber ?? 1e9) || a.registeredName.localeCompare(b.registeredName, 'en-GB'));
+    }),
+
+  /** The secretary says which entry a group dog is (null = back to matching by name). */
+  linkGroupDog: secretaryProcedure
+    .input(
+      z.object({
+        showId: z.string().uuid(),
+        id: z.string().uuid(),
+        dogIndex: z.number().int().min(0),
+        entryId: z.string().uuid().nullable(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      await linkGroupDog(ctx.db, input);
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'group-dog-link');
+      return { ok: true };
     }),
 
   // ── RKC registration flags (NAF/TAF/CNAF) ──────────────────

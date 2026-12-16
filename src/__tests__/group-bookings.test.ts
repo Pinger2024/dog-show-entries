@@ -8,6 +8,9 @@ import {
   groupTypeForKind,
   normaliseGroupBooking,
   sundryLinesForGroups,
+  resolveGroupDogs,
+  carryDogLinks,
+  publicGroupDogs,
   STARTING_DOG_FIELDS,
 } from '@/lib/group-bookings';
 import {
@@ -143,5 +146,49 @@ describe('group-bookings lib', () => {
     expect(
       groupBookingInputSchema.safeParse({ sundryItemId: ITEM, groupType: 'progeny', parentRole: 'dam', parentName: 'P', dogs: [] }).success,
     ).toBe(true);
+  });
+});
+
+describe('which entry is each group dog (resolveGroupDogs / carryDogLinks)', () => {
+  const candidates = [
+    { entryId: 'e1', registeredName: 'Arko vom Haus (IMP DEU)', catalogueNumber: '11' },
+    { entryId: 'e2', registeredName: "Bella's Pride", catalogueNumber: '12' },
+    { entryId: 'e3', registeredName: 'Cara vom Haus', catalogueNumber: '13' },
+    { entryId: 'e4', registeredName: 'Cara vom Haus', catalogueNumber: '14' },
+  ];
+
+  it('matches by name, never guesses between two, and prefers a still-valid secretary pick', () => {
+    const out = resolveGroupDogs(
+      [
+        { name: 'ARKO v. haus' },
+        { name: 'bellas pride' },
+        { name: 'Cara vom Haus' },
+        { name: 'Cara vom Haus', entryId: 'e4' },
+        { name: 'Arko vom Haus', entryId: 'gone' },
+        { name: 'Nobody' },
+      ],
+      candidates,
+    );
+    expect(out.map((d) => [d.match, d.catalogueNumber])).toEqual([
+      ['name', '11'],
+      ['name', '12'],
+      ['ambiguous', null],
+      ['picked', '14'],
+      ['name', '11'], // a pick whose entry is gone falls back to the name
+      ['none', null],
+    ]);
+  });
+
+  it('keeps a pick for a dog whose name is unchanged (spelling aside) and drops it for a renamed dog', () => {
+    expect(
+      carryDogLinks(
+        [{ name: 'Cara vom Haus', entryId: 'e4' }, { name: 'Arko', entryId: 'e1' }],
+        [{ name: 'CARA V HAUS' }, { name: 'Arkos' }, { name: 'New' }],
+      ),
+    ).toEqual([{ name: 'CARA V HAUS', entryId: 'e4' }, { name: 'Arkos' }, { name: 'New' }]);
+  });
+
+  it('what anyone but the secretary sees is names only', () => {
+    expect(publicGroupDogs([{ name: 'A', entryId: 'e1' }, { name: 'B' }])).toEqual([{ name: 'A' }, { name: 'B' }]);
   });
 });

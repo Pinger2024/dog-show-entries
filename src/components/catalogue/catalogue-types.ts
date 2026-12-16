@@ -153,7 +153,9 @@ export interface CatalogueGroupBooking {
   parentName: string | null;
   /** Who booked it (the breeder / the parent's owner). */
   bookerName: string | null;
-  dogNames: string[];
+  /** Each dog with its catalogue number when it is matched to an entry
+   *  (resolveGroupDogs); null prints the name only. */
+  dogs: Array<{ name: string; catalogueNumber: string | null }>;
 }
 
 export interface CatalogueShowInfo {

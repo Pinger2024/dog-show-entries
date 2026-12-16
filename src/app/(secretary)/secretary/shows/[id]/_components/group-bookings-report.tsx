@@ -8,22 +8,31 @@
  * and the catalogue picks the change up. The list is the same "booked" the
  * catalogue prints: paid orders only.
  */
-import { useState } from 'react';
-import { Pencil } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link2, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   GroupBookingDialog,
-  GroupBookingSummary,
   groupFormFromDetails,
 } from '@/components/group-bookings/group-booking-form';
 import {
   GROUP_TYPE_LABELS,
+  groupBookingTitle,
   groupBookingWarnings,
   sortGroupsForCatalogue,
+  type ResolvedGroupDog,
   type GroupBookingDetails,
   type GroupBookingRecord,
   type GroupType,
@@ -31,6 +40,8 @@ import {
 
 export type ReportGroup = GroupBookingRecord & {
   id: string;
+  /** Each dog with the entry it is (resolveGroupDogs) - secretary only. */
+  resolvedDogs: ResolvedGroupDog[];
   itemName: string;
   booker: { name: string | null; email: string | null; phone: string | null };
 };
@@ -44,6 +55,7 @@ function toDetails(g: ReportGroup): GroupBookingDetails {
 export function GroupBookingsReport({ showId, groups }: { showId: string; groups: ReportGroup[] }) {
   const utils = trpc.useUtils();
   const [editing, setEditing] = useState<ReportGroup | null>(null);
+  const [linking, setLinking] = useState<{ group: ReportGroup; dogIndex: number } | null>(null);
   const update = trpc.secretary.updateGroupBooking.useMutation({
     onSuccess: () => {
       toast.success('Group updated');
@@ -78,7 +90,41 @@ export function GroupBookingsReport({ showId, groups }: { showId: string; groups
                 return (
                   <div key={g.id} className="rounded-lg border p-3">
                     <div className="flex items-start justify-between gap-3">
-                      <GroupBookingSummary details={g} className="flex-1" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium">{groupBookingTitle(g)}</p>
+                        {g.resolvedDogs.length === 0 ? (
+                          <p className="text-sm text-muted-foreground">No dogs named yet</p>
+                        ) : (
+                          <ol className="mt-1 space-y-1">
+                            {g.resolvedDogs.map((d, i) => (
+                              <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                                <span className="w-10 shrink-0 text-right font-semibold tabular-nums">
+                                  {d.catalogueNumber ?? '—'}
+                                </span>
+                                <span className="min-w-0">{d.name}</span>
+                                {d.match === 'none' || d.match === 'ambiguous' ? (
+                                  <button
+                                    type="button"
+                                    className="inline-flex min-h-[2.75rem] items-center gap-1 text-sm font-medium text-primary underline underline-offset-2"
+                                    onClick={() => setLinking({ group: g, dogIndex: i })}
+                                  >
+                                    <Link2 className="size-3.5" />
+                                    {d.match === 'ambiguous' ? 'Several entries match - pick one' : 'Not matched - pick the entry'}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="min-h-[2.75rem] text-xs text-muted-foreground underline underline-offset-2"
+                                    onClick={() => setLinking({ group: g, dogIndex: i })}
+                                  >
+                                    {d.match === 'picked' ? 'chosen by you - change' : 'change'}
+                                  </button>
+                                )}
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                      </div>
                       <Button
                         variant="outline"
                         size="sm"
@@ -105,6 +151,16 @@ export function GroupBookingsReport({ showId, groups }: { showId: string; groups
         );
       })}
 
+      {linking && (
+        <PickEntryDialog
+          key={`${linking.group.id}-${linking.dogIndex}`}
+          showId={showId}
+          group={linking.group}
+          dogIndex={linking.dogIndex}
+          onClose={() => setLinking(null)}
+        />
+      )}
+
       {editing && (
         <GroupBookingDialog
           key={editing.id}
@@ -122,5 +178,91 @@ export function GroupBookingsReport({ showId, groups }: { showId: string; groups
         />
       )}
     </>
+  );
+}
+
+/**
+ * "Which entry is this dog?" - the show's confirmed entries, searchable by
+ * name or catalogue number. Secretary only.
+ */
+function PickEntryDialog({
+  showId,
+  group,
+  dogIndex,
+  onClose,
+}: {
+  showId: string;
+  group: ReportGroup;
+  dogIndex: number;
+  onClose: () => void;
+}) {
+  const dog = group.resolvedDogs[dogIndex]!;
+  const utils = trpc.useUtils();
+  const [search, setSearch] = useState(dog.name);
+  const { data: candidates } = trpc.secretary.groupDogCandidates.useQuery({ showId });
+  const link = trpc.secretary.linkGroupDog.useMutation({
+    onSuccess: () => {
+      toast.success('Saved');
+      utils.secretary.getExtrasSummary.invalidate({ showId });
+      onClose();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const shown = useMemo(() => {
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    const all = candidates ?? [];
+    const hits = words.length
+      ? all.filter((c) => {
+          const hay = `${c.catalogueNumber ?? ''} ${c.registeredName}`.toLowerCase();
+          return words.some((w) => hay.includes(w));
+        })
+      : all;
+    return hits.slice(0, 40);
+  }, [candidates, search]);
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Which entry is {dog.name}?</DialogTitle>
+          <DialogDescription>
+            Pick the dog&apos;s entry so its catalogue number prints beside it in the group.
+          </DialogDescription>
+        </DialogHeader>
+        <Input
+          className="h-11 text-base"
+          placeholder="Type a name or catalogue number"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <div className="space-y-1">
+          {shown.map((c) => (
+            <button
+              key={c.entryId}
+              type="button"
+              disabled={link.isPending}
+              className="flex min-h-[2.75rem] w-full items-center gap-3 rounded-md border px-3 text-left text-sm hover:bg-muted"
+              onClick={() => link.mutate({ showId, id: group.id, dogIndex, entryId: c.entryId })}
+            >
+              <span className="w-10 shrink-0 text-right font-semibold tabular-nums">{c.catalogueNumber ?? '—'}</span>
+              <span className="min-w-0">{c.registeredName}</span>
+            </button>
+          ))}
+          {candidates && shown.length === 0 && (
+            <p className="text-sm text-muted-foreground">No entry matches that. Try fewer letters.</p>
+          )}
+        </div>
+        {dog.match === 'picked' && (
+          <Button
+            variant="outline"
+            className="min-h-[2.75rem]"
+            disabled={link.isPending}
+            onClick={() => link.mutate({ showId, id: group.id, dogIndex, entryId: null })}
+          >
+            Clear my choice
+          </Button>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

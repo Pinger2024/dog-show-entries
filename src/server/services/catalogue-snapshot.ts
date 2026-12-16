@@ -73,7 +73,7 @@ import type {
 import type { MarkedResult, MarkedAchievement } from '@/components/catalogue/catalogue-marked';
 import { catalogueNumberRule } from '@/lib/catalogue-number-rule';
 import { sortGroupsForCatalogue } from '@/lib/group-bookings';
-import { listBookedGroupsForShow, type BookedGroup } from '@/server/services/group-bookings';
+import { listBookedGroupsWithDogs, type BookedGroupWithDogs } from '@/server/services/group-bookings';
 
 // 'judge-copy' — the SV/WUSV regional catalogue re-rendered post-results
 // with the write-in placings/grading grid filled in with the real result,
@@ -252,7 +252,7 @@ export function computeSnapshotHash(snapshot: CatalogueSnapshot): string {
 // ── Build ────────────────────────────────────────────────────────────────
 
 /** Booked groups as the catalogue prints them, in catalogue order. */
-function orderGroupsForCatalogue(groups: readonly BookedGroup[]): CatalogueGroupBooking[] {
+function orderGroupsForCatalogue(groups: readonly BookedGroupWithDogs[]): CatalogueGroupBooking[] {
   return sortGroupsForCatalogue(groups).map((g) => ({
     groupType: g.groupType,
     coat: g.coat,
@@ -260,7 +260,8 @@ function orderGroupsForCatalogue(groups: readonly BookedGroup[]): CatalogueGroup
     parentRole: g.parentRole,
     parentName: g.parentName,
     bookerName: g.booker.name,
-    dogNames: g.dogs.map((d) => d.name),
+    // In the snapshot, so its hash changes when a number does.
+    dogs: g.resolvedDogs.map((d) => ({ name: d.name, catalogueNumber: d.catalogueNumber })),
   }));
 }
 
@@ -343,7 +344,7 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
 
   // Kennel / Progeny Groups - the same "booked" the secretary's report uses
   // (paid order, linked to its paid line). Regional shows only.
-  const bookedGroups = show.showRuleset === 'wusv' ? await listBookedGroupsForShow(db, showId) : [];
+  const bookedGroups = show.showRuleset === 'wusv' ? await listBookedGroupsWithDogs(db, showId) : [];
   const catalogueGroups = orderGroupsForCatalogue(bookedGroups);
 
   const showDonationRows = await db.query.showDonations.findMany({
