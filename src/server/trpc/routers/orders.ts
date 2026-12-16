@@ -1340,15 +1340,6 @@ export const ordersRouter = createTRPCRouter({
       };
     }),
 
-  // Orders the calling exhibitor placed for extras ONLY — a catalogue, parking
-  // pass etc. bought with no dog (Mandy, 15 Oct 2026). My Entries is built
-  // from entries, so without this an extras-only buyer would see "No entries
-  // yet" and could never reach their catalogue link or parking pass. An
-  // "extras-only order" is: paid, at least one sundry line, and NO entry with
-  // deletedAt IS NULL. A withdrawn dog keeps its entry row (status
-  // 'withdrawn', deletedAt NULL), so its order keeps its dog card and is NOT
-  // listed here. Scoped to the caller; the show is the public-column subset,
-  // never the organisation.
   /** The signed-in person's own Kennel / Progeny Groups (names only), each
    *  saying whether they can still change it (entries open). */
   myGroupBookings: protectedProcedure.query(({ ctx }) => listMyGroupBookings(ctx.db, ctx.session.user.id)),
@@ -1367,6 +1358,15 @@ export const ordersRouter = createTRPCRouter({
       return updated;
     }),
 
+  // Orders the calling exhibitor placed for extras ONLY — a catalogue, parking
+  // pass etc. bought with no dog (Mandy, 15 Oct 2026). My Entries is built
+  // from entries, so without this an extras-only buyer would see "No entries
+  // yet" and could never reach their catalogue link or parking pass. An
+  // "extras-only order" is: paid, at least one sundry line, and NO entry with
+  // deletedAt IS NULL. A withdrawn dog keeps its entry row (status
+  // 'withdrawn', deletedAt NULL), so its order keeps its dog card and is NOT
+  // listed here. Scoped to the caller; the show is the public-column subset,
+  // never the organisation.
   myExtrasOnlyOrders: protectedProcedure.query(async ({ ctx }) => {
     const paidOrders = await ctx.db.query.orders.findMany({
       where: and(eq(orders.exhibitorId, ctx.session.user.id), eq(orders.status, 'paid')),
