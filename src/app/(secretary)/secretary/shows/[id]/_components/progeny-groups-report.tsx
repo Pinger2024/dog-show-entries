@@ -71,7 +71,7 @@ export function ProgenyGroupBlock({
       </p>
 
       {confirmed && group.status !== 'ready' && (
-        <p className="flex gap-2 rounded-md bg-amber-50 p-2 text-sm text-amber-900">
+        <p className="flex gap-2 rounded-md bg-se-honey-soft p-2 text-sm text-se-honey-ink">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" />
           <span>
             {group.consentedCount === 0
@@ -115,7 +115,7 @@ export function ProgenyGroupBlock({
               {o.ownerName && <p className="break-words text-xs text-muted-foreground">{o.ownerName}</p>}
             </div>
             {o.consented ? (
-              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-green-700">
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-se-fresh-deep">
                 <Check className="size-3.5" /> Ticked
               </span>
             ) : (
