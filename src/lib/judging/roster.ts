@@ -1,0 +1,314 @@
+/**
+ * `judgesForShow(show, rows, classes)` — THE roster of a show's judges: each
+ * person once, with a line per role they hold (judge-assignment redesign,
+ * slice 2). Read through adapters, one per kind of page:
+ *
+ *   - `toScheduleJudges`  the ScheduleJudge list the catalogue, the schedule
+ *                         and the print pipeline render. Its output is part of
+ *                         the catalogue snapshot hash (the identity of a stored
+ *                         catalogue), so for a single-breed show it must stay
+ *                         byte-identical to what lib/schedule-judges.ts built
+ *                         before the kind existed — goldens hold it;
+ *   - `toPanelJudges`     the BIS & Group panel (group and show-level roles);
+ *   - `reportJudgeNames`  the breed and Junior Handling names on results
+ *                         sheets and the SV results report.
+ *
+ * A role is read from the row's kind, never guessed from its shape: before,
+ * three copies of this roll-up each decided "Junior Handling" from "no sex,
+ * and the show has Junior Handling classes", and disagreed with each other.
+ * Names come from `judgeDisplayName`, the only naming owner.
+ *
+ * Pure: no db imports.
+ */
+import { classNameWithGroup } from '../variety-class';
+import type { ScheduleJudge, SchedulePanelJudge } from '@/components/schedule/shared/types';
+import { judgeDisplayName } from './display-name';
+import { KIND_META, isJudgeAssignmentKind, type JudgeAssignmentKind } from './kinds';
+
+/** A judge-assignment row as the roster reads it (a subset of
+ *  `db.query.judgeAssignments.findMany({ with: { judge, breed, … } })`). */
+export interface RosterRow {
+  id?: string;
+  kind: JudgeAssignmentKind | string;
+  judge?: {
+    id?: string | null;
+    name?: string | null;
+    kennelClubAffix?: string | null;
+  } | null;
+  breed?: { id?: string | null; name?: string | null } | null;
+  sex?: string | null;
+  showClassId?: string | null;
+  breedGroup?: { name?: string | null; sortOrder?: number | null } | null;
+  /** Only a `custom` role is named by its judge_roles row. */
+  judgeRole?: { name: string; shortLabel?: string | null; sortOrder?: number | null } | null;
+  ring?: { number?: number | null } | null;
+  subjectToRkcApproval?: boolean | null;
+}
+
+/** A class as the roster reads it: to name a `class` judge's class, and to
+ *  know whether the show runs Junior Handling at all. */
+export interface RosterClass {
+  classGroup?: string | null;
+  id: string;
+  classDefinition?: { type?: string | null; name?: string | null } | null;
+}
+
+export interface RosterLine {
+  assignmentId: string | null;
+  judgeId: string;
+  kind: JudgeAssignmentKind;
+  breedId: string | null;
+  breedName: string | null;
+  sex: 'dog' | 'bitch' | null;
+  showClassId: string | null;
+  className: string | null;
+  groupName: string | null;
+  groupSortOrder: number | null;
+  /** A custom role's own name, short label and sort order. */
+  customRole: { name: string; shortLabel: string | null; sortOrder: number | null } | null;
+  ringNumber: number | null;
+  subjectToRkcApproval: boolean;
+}
+
+export interface RosterJudge {
+  judgeId: string;
+  name: string;
+  affix: string | null;
+  /** Any of the person's rows is subject to RKC approval. */
+  subjectToRkcApproval: boolean;
+  lines: RosterLine[];
+}
+
+export interface ShowRoster {
+  /** Each person once, in the order their first row comes. */
+  judges: RosterJudge[];
+  /** Every line, in row order (the adapters' order rules start from it). */
+  lines: RosterLine[];
+  hasJuniorHandlerClasses: boolean;
+}
+
+/** The roster. A row with no named judge, or no known kind, is left out. */
+export function judgesForShow(
+  rows: Iterable<RosterRow>,
+  classes: readonly RosterClass[],
+): ShowRoster {
+  const className = new Map(classes.map((c) => [c.id, classNameWithGroup(c)]));
+  const judges = new Map<string, RosterJudge>();
+  const lines: RosterLine[] = [];
+  for (const row of rows) {
+    const judgeId = row.judge?.id;
+    const name = row.judge?.name;
+    if (!judgeId || !name || !isJudgeAssignmentKind(row.kind)) continue;
+    const line: RosterLine = {
+      assignmentId: row.id ?? null,
+      judgeId,
+      kind: row.kind,
+      breedId: row.breed?.id ?? null,
+      breedName: row.breed?.name ?? null,
+      sex: row.sex === 'dog' || row.sex === 'bitch' ? row.sex : null,
+      showClassId: row.showClassId ?? null,
+      className: row.showClassId ? (className.get(row.showClassId) ?? null) : null,
+      groupName: row.breedGroup?.name ?? null,
+      groupSortOrder: row.breedGroup?.sortOrder ?? null,
+      customRole: row.kind === 'custom' && row.judgeRole
+        ? { name: row.judgeRole.name, shortLabel: row.judgeRole.shortLabel ?? null, sortOrder: row.judgeRole.sortOrder ?? null }
+        : null,
+      ringNumber: row.ring?.number ?? null,
+      subjectToRkcApproval: row.subjectToRkcApproval === true,
+    };
+    lines.push(line);
+    const person = judges.get(judgeId);
+    if (person) {
+      person.lines.push(line);
+      if (line.subjectToRkcApproval) person.subjectToRkcApproval = true;
+    } else {
+      judges.set(judgeId, {
+        judgeId,
+        name,
+        affix: row.judge?.kennelClubAffix ?? null,
+        subjectToRkcApproval: line.subjectToRkcApproval,
+        lines: [line],
+      });
+    }
+  }
+  return {
+    judges: [...judges.values()],
+    lines,
+    hasJuniorHandlerClasses: classes.some((c) => c.classDefinition?.type === 'junior_handler'),
+  };
+}
+
+const levelOf = (kind: JudgeAssignmentKind) => KIND_META[kind].level;
+
+// ── toScheduleJudges ────────────────────────────────────────────────────────
+
+const ROLE_JH = 'Junior Handling';
+const ROLE_SAC = 'Special Awards Classes';
+const ROLE_REFEREE = 'Referee';
+
+/** The breed-level lines that make a person a breed (or Junior Handling)
+ *  judge on the schedule: their breed and Junior Handling rows. A referee and
+ *  a class judge get lines of their own (below). */
+const isAggregatedKind = (kind: JudgeAssignmentKind) => kind === 'breed' || kind === 'junior_handling';
+
+/**
+ * The schedule/catalogue judge list. The rules, unchanged for single-breed
+ * shows (Mandy 2026-06-14, 3 Nov 2026):
+ *   - one entry per person for their breed judging, its role from the sexes
+ *     they judge ("Dogs & Bitches", "Dogs", "Bitches"; none for a both-sexes
+ *     row on its own), or "Junior Handling" when that is all they do;
+ *   - breed judges first, then referees and class judges (multi-breed), then
+ *     Special Awards Classes (one entry per row), then the Junior-Handling-only
+ *     judges, then — at a show with Junior Handling classes — an extra
+ *     "Junior Handling" entry for anyone who judges breed classes as well, so
+ *     the Junior Handling block never prints "TBC". Alphabetical in each tier.
+ */
+export function toScheduleJudges(roster: ShowRoster): ScheduleJudge[] {
+  type Agg = {
+    name: string;
+    affix: string | null;
+    breeds: Set<string>;
+    sexes: Set<string>;
+    hasJh: boolean;
+    hasBreed: boolean;
+    subjectToRkcApproval: boolean;
+  };
+  const people = new Map(roster.judges.map((j) => [j.judgeId, j]));
+  const entries = new Map<string, Agg>();
+  const sacJudges: ScheduleJudge[] = [];
+  const otherRoles: ScheduleJudge[] = [];
+  for (const line of roster.lines) {
+    const person = people.get(line.judgeId)!;
+    if (line.kind === 'special_awards_classes') {
+      sacJudges.push({
+        name: person.name,
+        affix: person.affix ?? null,
+        breeds: [],
+        sex: null,
+        role: ROLE_SAC,
+        displayLabel: `${ROLE_SAC} — ${judgeDisplayName({ ...person, subjectToRkcApproval: line.subjectToRkcApproval })}`,
+      });
+      continue;
+    }
+    if (levelOf(line.kind) !== 'breed') continue; // the panel: toPanelJudges
+    if (line.kind === 'referee' || line.kind === 'class') {
+      const role = line.kind === 'referee' ? ROLE_REFEREE : (line.className ?? KIND_META.class.label);
+      otherRoles.push({
+        name: person.name,
+        affix: person.affix,
+        breeds: line.breedName ? [line.breedName] : [],
+        sex: null,
+        role,
+        displayLabel: `${role} — ${judgeDisplayName({ ...person, subjectToRkcApproval: line.subjectToRkcApproval })}`,
+      });
+      continue;
+    }
+    if (!isAggregatedKind(line.kind)) continue;
+    const agg = entries.get(line.judgeId) ?? {
+      name: person.name,
+      affix: person.affix,
+      breeds: new Set<string>(),
+      sexes: new Set<string>(),
+      hasJh: false,
+      hasBreed: false,
+      subjectToRkcApproval: false,
+    };
+    entries.set(line.judgeId, agg);
+    if (line.breedName) agg.breeds.add(line.breedName);
+    if (line.sex) agg.sexes.add(line.sex);
+    if (line.kind === 'junior_handling') agg.hasJh = true;
+    else agg.hasBreed = true;
+    if (line.subjectToRkcApproval) agg.subjectToRkcApproval = true;
+  }
+
+  const breedJudges: ScheduleJudge[] = [];
+  const jhJudges: ScheduleJudge[] = [];
+  for (const j of entries.values()) {
+    const jhOnly = j.hasJh && !j.hasBreed;
+    const role = jhOnly
+      ? ROLE_JH
+      : j.sexes.has('dog') && j.sexes.has('bitch')
+        ? 'Dogs & Bitches'
+        : j.sexes.has('dog')
+          ? 'Dogs'
+          : j.sexes.has('bitch')
+            ? 'Bitches'
+            : null;
+    const namePart = judgeDisplayName(j);
+    const judge: ScheduleJudge = {
+      name: j.name,
+      affix: j.affix,
+      breeds: Array.from(j.breeds),
+      sex: j.sexes.size === 1 ? (Array.from(j.sexes)[0] as 'dog' | 'bitch') : null,
+      role: role ?? undefined,
+      displayLabel: role ? `${role} — ${namePart}` : namePart,
+    };
+    (jhOnly ? jhJudges : breedJudges).push(judge);
+  }
+
+  const byName = (a: ScheduleJudge, b: ScheduleJudge) => a.name.localeCompare(b.name);
+  const judges: ScheduleJudge[] = [...breedJudges.sort(byName), ...otherRoles.sort(byName), ...sacJudges];
+  judges.push(...jhJudges.sort(byName));
+
+  if (roster.hasJuniorHandlerClasses) {
+    const alreadyJh = new Set(judges.filter((j) => j.role === ROLE_JH).map((j) => j.name));
+    for (const j of entries.values()) {
+      if (!j.hasJh || alreadyJh.has(j.name)) continue;
+      judges.push({
+        name: j.name,
+        affix: j.affix,
+        breeds: [],
+        sex: null,
+        role: ROLE_JH,
+        displayLabel: `${ROLE_JH} — ${judgeDisplayName(j)}`,
+      });
+    }
+  }
+  return judges;
+}
+
+// ── toPanelJudges ───────────────────────────────────────────────────────────
+
+/** The BIS & Group panel: every group, show-level and custom role. Labels,
+ *  short labels and order come from KIND_META; a custom role from its own
+ *  judge_roles row. */
+export function toPanelJudges(roster: ShowRoster): SchedulePanelJudge[] {
+  const people = new Map(roster.judges.map((j) => [j.judgeId, j]));
+  const out: SchedulePanelJudge[] = [];
+  for (const line of roster.lines) {
+    const level = levelOf(line.kind);
+    if (level === 'breed') continue;
+    const meta = KIND_META[line.kind];
+    if (line.kind === 'custom' && !line.customRole) continue;
+    const person = people.get(line.judgeId)!;
+    out.push({
+      displayLabel: judgeDisplayName({ ...person, subjectToRkcApproval: line.subjectToRkcApproval }),
+      roleName: line.customRole?.name ?? meta.stockRoleName ?? meta.label,
+      roleShortLabel: line.customRole ? line.customRole.shortLabel : meta.shortLabel,
+      roleSortOrder: line.customRole?.sortOrder ?? meta.sortOrder,
+      isGroupLevel: level === 'group' || (level === 'custom' && line.groupName !== null),
+      groupName: line.groupName,
+      groupSortOrder: line.groupSortOrder,
+    });
+  }
+  return out;
+}
+
+// ── reportJudgeNames ────────────────────────────────────────────────────────
+
+/** The names on a results sheet: who judged the dogs (breed, referee and
+ *  class judges) and who judged Junior Handling — each person once, in the
+ *  order their first such row comes. Special Awards and panel roles are
+ *  reported elsewhere. */
+export function reportJudgeNames(roster: ShowRoster): { breed: string[]; jh: string[] } {
+  const breed = new Map<string, string>();
+  const jh = new Map<string, string>();
+  const people = new Map(roster.judges.map((j) => [j.judgeId, j]));
+  for (const line of roster.lines) {
+    if (line.kind === 'special_awards_classes' || levelOf(line.kind) !== 'breed') continue;
+    const name = people.get(line.judgeId)!.name;
+    if (line.kind === 'junior_handling') jh.set(line.judgeId, name);
+    else breed.set(line.judgeId, name);
+  }
+  return { breed: [...breed.values()], jh: [...jh.values()] };
+}

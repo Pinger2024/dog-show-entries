@@ -7,8 +7,13 @@ import {
   makeShow,
   makeJudge,
   makeJudgeAssignment,
+  makeShowClass,
+  makeClassDef,
 } from '../helpers/factories';
 import { createTestCaller } from '../helpers/context';
+import { testDb } from '../helpers/db';
+import { judgeAssignments } from '@/server/db/schema';
+import { assignmentValues } from '@/lib/judging/assignment-values';
 
 /** A YYYY-MM-DD date string `days` from today (judgeIntel window is +90 days). */
 function dateStr(days: number): string {
@@ -35,6 +40,11 @@ describe('dashboard.getSummary — judgeIntel', () => {
       startDate: dateStr(30),
       endDate: dateStr(30),
     });
+    // The show's classes (slice 2: who judges the breed is asked of its
+    // classes, so a show needs them to have a judge for the breed).
+    for (const sex of ['dog', 'bitch'] as const) {
+      await makeShowClass({ showId: show.id, breedId: breed.id, sex, classDefinitionId: (await makeClassDef({ type: 'age' })).id });
+    }
     const judge = await makeJudge({ name: 'Hugh De Zutter' });
     // Same judge, two assignments for the user's breed (dogs and bitches).
     await makeJudgeAssignment({ showId: show.id, judgeId: judge.id, breedId: breed.id, sex: 'dog' });
@@ -45,5 +55,31 @@ describe('dashboard.getSummary — judgeIntel', () => {
       (j) => j.judgeName === 'Hugh De Zutter' && j.showId === show.id,
     );
     expect(hughRows).toHaveLength(1);
+  });
+
+  // Slice 2 (27 Nov 2026): who judges the user's breed is asked of the one
+  // matcher. A single-breed show's breed judges' rows name no breed (they
+  // were never listed); a Junior Handling judge whose row names the breed
+  // judges handlers, not the dogs (they were listed).
+  it("names a single-breed show's breed judge whose rows name no breed, and never the Junior Handling judge", async () => {
+    const user = await makeUser({ role: 'exhibitor' });
+    const org = await makeOrg();
+    const breed = await makeBreed();
+    await makeDog({ ownerId: user.id, breedId: breed.id });
+    const show = await makeShow({
+      organisationId: org.id, breedId: breed.id, showScope: 'single_breed', status: 'entries_open',
+      startDate: dateStr(20), endDate: dateStr(20),
+    });
+    await makeShowClass({ showId: show.id, sex: 'dog', classDefinitionId: (await makeClassDef({ type: 'age' })).id });
+    await makeShowClass({ showId: show.id, breedId: breed.id, classDefinitionId: (await makeClassDef({ type: 'junior_handler' })).id });
+    const [dogJudge, jhJudge] = await Promise.all([makeJudge({ name: 'Dee Dogs' }), makeJudge({ name: 'Hal Handler' })]);
+    await makeJudgeAssignment({ showId: show.id, judgeId: dogJudge.id, kind: 'breed', sex: 'dog' });
+    await testDb.insert(judgeAssignments).values(
+      assignmentValues({ showId: show.id, judgeId: jhJudge.id, kind: 'junior_handling', breedId: breed.id }, { keepLegacyColumns: true }),
+    );
+
+    const summary = await createTestCaller(user).dashboard.getSummary();
+    const atShow = summary.judgeIntel.filter((j) => j.showId === show.id);
+    expect(atShow.map((j) => [j.judgeName, j.breedName])).toEqual([['Dee Dogs', breed.name]]);
   });
 });

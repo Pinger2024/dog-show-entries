@@ -359,6 +359,21 @@ export const CLASS_SECTION_SCREEN_TITLES: Record<ClassSectionKey, string> = {
 export type SectionableClass = ClassKindInput & { sex?: string | null };
 
 /**
+ * Which running-order section ONE class belongs to — the decision
+ * `sectionClasses` makes for each class, exposed so the class order owner
+ * (lib/class-order.ts) ranks classes by exactly the same rule rather than a
+ * copy of it. Special Award is tested before Junior Handling, and both before
+ * the sex fallback (see the TRAP note on `sectionClasses`).
+ */
+export function classSectionKey(like: SectionableClass): ClassSectionKey {
+  if (isSpecialAwardClass(like)) return 'special';
+  if (isJuniorHandler(like)) return 'jh';
+  if (like.sex === 'dog') return 'dog';
+  if (like.sex === 'bitch') return 'bitch';
+  return 'mixed';
+}
+
+/**
  * Single source of truth for BUCKETING a show's classes into display bands —
  * Dog, Bitch, Special Awards, Junior Handling — for any document that groups
  * classes under section headings with their own judge line. The Standard
@@ -417,18 +432,7 @@ export function sectionClasses<T>(
   };
 
   for (const item of classes) {
-    const like = toClassLike(item);
-    if (isSpecialAwardClass(like)) {
-      buckets.special.push(item);
-    } else if (isJuniorHandler(like)) {
-      buckets.jh.push(item);
-    } else if (like.sex === 'dog') {
-      buckets.dog.push(item);
-    } else if (like.sex === 'bitch') {
-      buckets.bitch.push(item);
-    } else {
-      buckets.mixed.push(item);
-    }
+    buckets[classSectionKey(toClassLike(item))].push(item);
   }
 
   return CLASS_RUNNING_ORDER

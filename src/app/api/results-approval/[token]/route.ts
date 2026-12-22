@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { publicOrgColumns } from '@/server/trpc/public-org-columns';
-import { eq, and, asc, inArray } from 'drizzle-orm';
+import { eq, and, asc } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   judgeAssignments,
@@ -20,6 +20,9 @@ import { BRAND } from '@/lib/brand';
 import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
 import { isLiveEntry } from '@/lib/entry-counts';
 import { html, rawHtml, type SafeHtml } from '@/lib/html-escape';
+import { judgeForClass } from '@/lib/judging/class-judge';
+import { isBreedRow, isRefereeRow } from '@/lib/judging/kinds';
+import { buildJudgeBreedAndClassification, showBreedNamesForJudging } from '@/lib/judge-breed-classification';
 
 // Everything on these pages is built with `html` (src/lib/html-escape.ts),
 // which escapes every interpolated value — dog names, show/club/judge names
@@ -123,7 +126,7 @@ export async function GET(
     where: eq(judgeAssignments.approvalToken, token),
     with: {
       judge: true,
-      show: { with: { venue: true, organisation: { columns: publicOrgColumns } } },
+      show: { with: { venue: true, organisation: { columns: publicOrgColumns }, breed: true } },
     },
   });
 
@@ -176,51 +179,74 @@ export async function GET(
     ? `${show.venue.name}${show.venue.postcode ? `, ${show.venue.postcode}` : ''}`
     : 'Venue TBC';
 
-  // Get ALL assignment rows for this judge/show (same token)
-  const allAssignments = await db.query.judgeAssignments.findMany({
-    where: and(
-      eq(judgeAssignments.showId, show.id),
-      eq(judgeAssignments.judgeId, judge.id),
-      eq(judgeAssignments.approvalToken, token)
-    ),
-    with: { breed: true },
-  });
-
-  // Get breed IDs from assignments
-  const breedIds = allAssignments.filter((a) => a.breedId).map((a) => a.breedId!);
-  const breedNames = allAssignments.filter((a) => a.breed).map((a) => a.breed!.name);
-  const breedsText = breedNames.length > 0 ? breedNames.join(', ') : 'All breeds';
-
-  // Get results for the judge's assigned breeds (filter in DB when possible)
-  const classWhere = breedIds.length > 0
-    ? and(eq(showClasses.showId, show.id), inArray(showClasses.breedId, breedIds))
-    : eq(showClasses.showId, show.id);
-
-  const filteredClasses = await db.query.showClasses.findMany({
-    where: classWhere,
-    with: {
-      classDefinition: true,
-      breed: true,
-      entryClasses: {
-        with: {
-          entry: {
-            columns: { id: true, catalogueNumber: true, status: true, deletedAt: true, dogId: true },
-            with: {
-              dog: { columns: { id: true, registeredName: true } },
+  // Get ALL assignment rows for this judge/show (same token), and every row
+  // on the show — a class belongs to whoever the one matcher says judges it.
+  const [allAssignments, showAssignments, showClassRows] = await Promise.all([
+    db.query.judgeAssignments.findMany({
+      where: and(
+        eq(judgeAssignments.showId, show.id),
+        eq(judgeAssignments.judgeId, judge.id),
+        eq(judgeAssignments.approvalToken, token)
+      ),
+      with: { breed: true },
+    }),
+    db.query.judgeAssignments.findMany({
+      where: eq(judgeAssignments.showId, show.id),
+      with: { judge: { columns: { id: true, name: true } } },
+    }),
+    db.query.showClasses.findMany({
+      where: eq(showClasses.showId, show.id),
+      with: {
+        classDefinition: true,
+        breed: true,
+        entryClasses: {
+          with: {
+            entry: {
+              columns: { id: true, catalogueNumber: true, status: true, deletedAt: true, dogId: true },
+              with: {
+                dog: { columns: { id: true, registeredName: true } },
+              },
             },
+            result: true,
           },
-          result: true,
         },
       },
-    },
-    orderBy: [asc(showClasses.sortOrder)],
+      orderBy: [asc(showClasses.sortOrder)],
+    }),
+  ]);
+
+  // The classes this judge approves: the ones judgeForClass gives to them
+  // under a role this link covers (src/lib/judging/class-judge.ts) — never
+  // "every class that carries the breed their row names". On a single-breed
+  // show most classes carry no breed, and Winter Spectacular's Junior
+  // Handling judge's row names the breed: by breed, the breed judge saw the
+  // Junior Handling class and the Junior Handling judge saw the Veteran.
+  const tokenKinds = new Set(allAssignments.map((a) => a.kind));
+  const whoJudges = judgeForClass(show, showAssignments);
+  const filteredClasses = showClassRows.filter((sc) => {
+    const ref = whoJudges(sc);
+    return ref !== null && ref.id === judge.id && tokenKinds.has(ref.kind as typeof allAssignments[number]['kind']);
   });
 
-  // Get achievements for the judge's breeds
-  const showAchievements = await db.query.achievements.findMany({
-    where: eq(achievements.showId, show.id),
-    with: { dog: { columns: { id: true, registeredName: true } } },
-  });
+  // What they judged, in the offer's words: the breed(s) for a breed judge
+  // (a single-breed show's rows name none — it is the show's breed), else
+  // "Junior Handling" / "Special Award Classes".
+  const judging = buildJudgeBreedAndClassification(allAssignments, showBreedNamesForJudging({
+    breed: show.breed,
+    showClasses: showClassRows,
+  }), show.name);
+  const judgesTheBreed = allAssignments.some((a) => isBreedRow(a) || isRefereeRow(a));
+  const breedsText = judgesTheBreed ? judging.breedLine : judging.classificationLine;
+
+  // Get achievements for the judge's breeds. Best of Breed, the CCs and the
+  // other top awards are the breed judges' — a Junior Handling or Special
+  // Awards judge's page carries none.
+  const showAchievements = judgesTheBreed
+    ? await db.query.achievements.findMany({
+        where: eq(achievements.showId, show.id),
+        with: { dog: { columns: { id: true, registeredName: true } } },
+      })
+    : [];
 
   // Canonical per-class label ("11a"/"11b" on wusv, plain number on RKC) —
   // same helper the schedule/catalogue/judges-book/prize-cards use, so the

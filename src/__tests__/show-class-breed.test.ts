@@ -84,9 +84,11 @@ describe('show class breed — one owner (guard)', () => {
       if (n > 0) sites[rel] = n;
     }
     // A new insert site: route its breed through newShowClassBreed, then add it here.
+    // services/class-order.ts is insertClassesInOrder — the class order owner's
+    // insert, which shows.create, addShowClass and bulkCreateClasses call with
+    // rows whose breed came from newShowClassBreed (checked below).
     expect(sites).toEqual({
-      'server/trpc/routers/shows.ts': 3,
-      'server/trpc/routers/secretary.ts': 3,
+      'server/services/class-order.ts': 1,
     });
   });
 
@@ -120,7 +122,7 @@ describe('show class breed — one owner (guard)', () => {
     // ONE owner, whose only sex-less rows are Junior Handling.
     const sv = create.slice(create.indexOf('SV/WUSV ruleset auto-setup'));
     expect(sv).toContain('buildWusvClassRows(');
-    expect(sv.slice(0, sv.indexOf('insert(showClasses)'))).not.toMatch(/sex: null/);
+    expect(sv.slice(0, sv.indexOf('insertClassesInOrder('))).not.toMatch(/sex: null/);
     const wusv = procedureBody(secretary, 'setupWusvClasses');
     expect(wusv).toContain('buildWusvClassRows(');
     expect(wusv).not.toContain('SV_CLASS_AUTO_CREATE_COMBOS');

@@ -44,6 +44,8 @@ const NOT_A_DOG_HISTORY_VIEW: Record<string, string> = {
   'src/server/services/achievements.ts': 'records a top award on show day (steward/secretary write path)',
   'src/server/services/show-metrics.ts': "a show's money",
   'src/server/services/regional-entry.ts': 'entry rule: one regional entry per dog',
+  'src/server/services/package-pricing.ts': "pricing: the exhibitor's own held entries at one show (multi-dog package, late-entry standing)",
+  'src/server/services/late-entry-surcharge.ts': "pricing rule: is this dog already entered at this show (late-entry surcharge) — answers only for the caller's own dogs",
   'src/server/services/test-data-generator.ts': 'test data',
   'src/server/services/group-bookings.ts':
     "a show's entries for its catalogue and its secretary's group-dog picker; exhibitor-facing reads return names only (group-bookings-edit-and-numbers test)",

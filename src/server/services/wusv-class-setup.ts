@@ -13,7 +13,8 @@ import { SV_CLASS_AUTO_CREATE_COMBOS } from '@/lib/class-labels';
  * own "Junior Handling" classes, which Remi does not recognise as Junior
  * Handling (Mandy 8562-8581, 14-15 Dec 2026).
  *
- * Rows come out in canonical order: each age's four (sex × coat) classes
+ * Numbers and the final running order come from the class order owner
+ * (`insertClassesInOrder`); rows come out in canonical order: each age's four (sex × coat) classes
  * ({@link SV_CLASS_AUTO_CREATE_COMBOS}), then Junior Handling 6-11, then 12-16.
  */
 
@@ -36,8 +37,8 @@ export interface WusvClassRow {
   sex: 'dog' | 'bitch' | null;
   svCoatType: 'stock' | 'long_stock' | null;
   entryFee: number;
+  /** Placeholder running order: the class order owner (insertClassesInOrder) writes the real order and numbers. */
   sortOrder: number;
-  classNumber: number;
 }
 
 type DbLike = Pick<Database, 'query'>;
@@ -75,17 +76,11 @@ export function buildWusvClassRows(opts: {
   juniorHandlerFee: number | null | undefined;
   includeJh6_11: boolean;
   includeJh12_16: boolean;
-  /** Classes the show keeps that are not rebuilt here: rows go after them. */
-  keptClassCount?: number;
-  /** Highest class number among the kept classes. */
-  keptMaxClassNumber?: number;
 }): WusvClassRow[] {
   const { showId, defs } = opts;
-  const sortStart = opts.keptClassCount ?? 0;
-  const numberStart = opts.keptMaxClassNumber ?? 0;
   const rows: WusvClassRow[] = [];
-  const push = (row: Omit<WusvClassRow, 'showId' | 'sortOrder' | 'classNumber'>) => {
-    rows.push({ showId, ...row, sortOrder: sortStart + rows.length, classNumber: numberStart + rows.length + 1 });
+  const push = (row: Omit<WusvClassRow, 'showId' | 'sortOrder'>) => {
+    rows.push({ showId, ...row, sortOrder: rows.length });
   };
 
   for (const def of defs.ageDefs) {

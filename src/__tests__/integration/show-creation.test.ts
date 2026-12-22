@@ -153,6 +153,32 @@ describe('shows.create', () => {
     ]);
   });
 
+  it('refuses Baby Puppy at a multi-breed show, on both class paths, and writes no show (Mandy 8446)', async () => {
+    const { user, org } = await makeSecretaryWithOrg();
+    const breed = await makeBreed({ name: 'Any Breed At All' });
+    const babyPuppy = await makeClassDef({ name: 'Baby Puppy', type: 'age', sortOrder: 5 });
+    const base = {
+      name: 'Spring Fling',
+      showType: 'premier_open' as const,
+      organisationId: org.id,
+      venueId: (await makeVenue({ organisationId: org.id })).id,
+      startDate: '2030-06-01',
+      endDate: '2030-06-01',
+    };
+    const caller = createTestCaller(user);
+    await expect(caller.shows.create({
+      ...base,
+      showScope: 'general',
+      allBreedClassData: { breedIds: [breed.id], classDefinitionIds: [babyPuppy.id], splitBySex: true, ccBreedIds: [] },
+    })).rejects.toThrow(/Baby Puppy/);
+    await expect(caller.shows.create({
+      ...base,
+      showScope: 'group',
+      classDefinitionIds: [babyPuppy.id],
+    })).rejects.toThrow(/Baby Puppy/);
+    expect(await testDb.query.shows.findMany()).toHaveLength(0);
+  });
+
   it('appends -2 to the slug when the same name is used twice', async () => {
     const { user, org, breed } = await makeSecretaryWithOrgAndBreed();
     const caller = createTestCaller(user);

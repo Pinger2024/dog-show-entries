@@ -55,7 +55,8 @@ describe('regional shows and Junior Handling', () => {
     expect(cls.slice(0, 8).every((c) => c.classDefinition?.type === 'sv_age' && c.entryFee === 2000)).toBe(true);
     expect(cls.slice(8).map((c) => c.classDefinition?.name)).toEqual(['Junior Handler (6-11)', 'Junior Handler (12-16)']);
     expect(cls.slice(8).every((c) => c.sex === null && c.svCoatType === null && c.entryFee === 0)).toBe(true);
-    expect(cls.map((c) => c.classNumber)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    // The class order owner numbers the age classes; Junior Handling is unnumbered.
+    expect(cls.map((c) => c.classNumber)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, null, null]);
   });
 
   it("the Junior Handling rows take the show's own Junior Handling fee when one is set", async () => {

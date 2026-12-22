@@ -17,6 +17,21 @@ import { sql } from 'drizzle-orm';
 import { db } from './index';
 import type { Database } from './index';
 import { SUNDRY_KINDS, inferSundryKindFromName } from '@/lib/sundry-kind';
+import {
+  prospectClubTypeEnum,
+  prospectEntrySystemEnum,
+  prospectContactDirectionEnum,
+  prospectContactChannelEnum,
+  prospectContactOutcomeEnum,
+} from './schema/enums';
+import { JUDGE_ASSIGNMENT_KINDS, type JudgeAssignmentKind } from '@/lib/judging/kinds';
+import { legacyKindFor, type LegacyClassEvidence } from '@/lib/judging/legacy-kind';
+import {
+  KIND_SHAPE_CHECK_NAME,
+  KIND_UNIQUE_KEY_NAME,
+  LEGACY_UNIQUE_KEY_NAME,
+  kindShapeCheckSql,
+} from '@/lib/judging/shape';
 
 /**
  * 2026-10-15: sundry_items.kind - what each extra IS, said once by the
@@ -63,6 +78,104 @@ export async function migrateSundryKinds(database: NonNullable<Database>): Promi
     await database.execute(sql`ALTER TABLE sundry_items ALTER COLUMN kind SET NOT NULL;`);
   }
   return filled;
+}
+
+/**
+ * 2026-11-11: "Clubs to contact" (admin prospect list): four tables and five
+ * enum types. Every statement is safe to repeat and safe if two services boot
+ * together: CREATE TYPE sits in a DO block that swallows the duplicate error
+ * (also what a losing racer gets), tables and indexes use IF NOT EXISTS.
+ * Enum values are read from the Drizzle enums so the two cannot drift.
+ * Exported (taking the database) so the test can rehearse the real SQL.
+ */
+export async function migrateProspectClubs(database: NonNullable<Database>): Promise<void> {
+  const enums: Array<[string, readonly string[]]> = [
+    ['prospect_club_type', prospectClubTypeEnum.enumValues],
+    ['prospect_entry_system', prospectEntrySystemEnum.enumValues],
+    ['prospect_contact_direction', prospectContactDirectionEnum.enumValues],
+    ['prospect_contact_channel', prospectContactChannelEnum.enumValues],
+    ['prospect_contact_outcome', prospectContactOutcomeEnum.enumValues],
+  ];
+  for (const [name, values] of enums) {
+    const list = values.map((v) => `'${v}'`).join(', ');
+    await database.execute(sql.raw(`
+      DO $$ BEGIN
+        CREATE TYPE ${name} AS ENUM (${list});
+      EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+      END $$;
+    `));
+  }
+
+  await database.execute(sql`
+    CREATE TABLE IF NOT EXISTS prospect_clubs (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      name text NOT NULL,
+      import_key text NOT NULL,
+      club_type prospect_club_type NOT NULL DEFAULT 'breed_club',
+      region text,
+      country text,
+      website text,
+      facebook_url text,
+      entry_system prospect_entry_system NOT NULL DEFAULT 'unknown',
+      entry_system_note text,
+      is_limited_company boolean,
+      known_shows jsonb NOT NULL DEFAULT '[]'::jsonb,
+      organisation_id uuid REFERENCES organisations(id) ON DELETE SET NULL,
+      do_not_contact boolean NOT NULL DEFAULT false,
+      do_not_contact_reason text,
+      do_not_contact_at timestamptz,
+      follow_up_on date,
+      notes text,
+      source_url text,
+      source_checked_on date,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      CONSTRAINT prospect_clubs_import_key_unique UNIQUE (import_key)
+    );
+  `);
+  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_clubs_organisation_id_idx ON prospect_clubs (organisation_id);`);
+  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_clubs_follow_up_on_idx ON prospect_clubs (follow_up_on);`);
+
+  await database.execute(sql`
+    CREATE TABLE IF NOT EXISTS prospect_club_breeds (
+      club_id uuid NOT NULL REFERENCES prospect_clubs(id) ON DELETE CASCADE,
+      breed_id uuid NOT NULL REFERENCES breeds(id),
+      CONSTRAINT prospect_club_breeds_club_id_breed_id_pk PRIMARY KEY (club_id, breed_id)
+    );
+  `);
+  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_club_breeds_breed_id_idx ON prospect_club_breeds (breed_id);`);
+
+  await database.execute(sql`
+    CREATE TABLE IF NOT EXISTS prospect_contacts (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      club_id uuid NOT NULL REFERENCES prospect_clubs(id) ON DELETE CASCADE,
+      name text NOT NULL,
+      role text,
+      email text,
+      phone text,
+      notes text,
+      source text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    );
+  `);
+  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_contacts_club_id_idx ON prospect_contacts (club_id);`);
+
+  await database.execute(sql`
+    CREATE TABLE IF NOT EXISTS prospect_contact_log (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      club_id uuid NOT NULL REFERENCES prospect_clubs(id) ON DELETE CASCADE,
+      contact_id uuid REFERENCES prospect_contacts(id) ON DELETE SET NULL,
+      happened_on date NOT NULL,
+      direction prospect_contact_direction NOT NULL,
+      channel prospect_contact_channel NOT NULL,
+      summary text NOT NULL,
+      outcome prospect_contact_outcome,
+      logged_by_id uuid REFERENCES users(id),
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+  `);
+  await database.execute(sql`CREATE INDEX IF NOT EXISTS prospect_contact_log_club_id_idx ON prospect_contact_log (club_id);`);
 }
 
 /**
@@ -216,6 +329,223 @@ export async function migrateJudgeLivesOverseas(database: NonNullable<Database>)
     ALTER TABLE judges
       ADD COLUMN IF NOT EXISTS lives_overseas BOOLEAN NOT NULL DEFAULT false;
   `);
+}
+
+/**
+ * Rows the classifier cannot settle (AMBIGUOUS / ORPHAN — see
+ * src/lib/judging/legacy-kind.ts), decided by hand per show with Mandy:
+ * assignment id → its kind, or two kinds for a row that is really two roles
+ * (the row keeps the first; a twin is inserted for the second). Empty: the
+ * prod read-only checks of 27 Nov 2026 found every row classifies cleanly.
+ */
+export const LEGACY_KIND_DECISIONS: Record<string, JudgeAssignmentKind[]> = {};
+
+export interface JudgeKindMigrationResult {
+  filled: number;
+  twins: number;
+  undecided: Array<{ id: string; showId: string; reason: string }>;
+  notNull: boolean;
+  checkValidated: boolean;
+  checkViolations: string[];
+}
+
+type PendingJudgeRow = {
+  id: string;
+  show_id: string;
+  breed_id: string | null;
+  sex: string | null;
+  breed_group_id: string | null;
+  judge_role_id: string | null;
+  is_special_awards_classes_judge: boolean;
+  role_name: string | null;
+};
+
+/**
+ * 2026-11-27: judge_assignments.kind — what each row IS, said once (judge-
+ * assignment redesign, slice 1; src/lib/judging/). Every step is safe to
+ * repeat and safe if web + cron boot at once:
+ *   1. create the enum type (DO block swallows the duplicate / racer error);
+ *   2. add kind (NULLABLE), show_class_id (FK, cascade) and show_day_id;
+ *   3. add the new one-row-per-role key, then drop the old (show, judge,
+ *      breed, sex) key — BEFORE the backfill, because a SPLIT twin is a
+ *      duplicate under the old key, and in the same deploy as the new
+ *      onConflictDoNothing target in secretary.addAndAssignJudge;
+ *   4. add the shape CHECK as NOT VALID (old rows are not checked yet);
+ *   5. backfill rows still NULL, row by row, with the ONE classifier
+ *      (legacyKindFor) the fixture loader and the test factory also use; a
+ *      SPLIT's twin is inserted in the same statement as the update that
+ *      claims the row, so two racers can never both insert it;
+ *   6. only when no NULL kind remains: SET NOT NULL; then VALIDATE the CHECK,
+ *      but only after counting violators — a violating row is logged and the
+ *      CHECK left NOT VALID rather than letting VALIDATE throw and stop every
+ *      migration after this one (the 2026-07-31 demo lesson above).
+ * Exported (taking the database) so the test can rehearse it on a pushed DB.
+ */
+export async function migrateJudgeAssignmentKinds(database: NonNullable<Database>): Promise<JudgeKindMigrationResult> {
+  const values = JUDGE_ASSIGNMENT_KINDS.map((k) => `'${k}'`).join(', ');
+  await database.execute(sql.raw(`
+    DO $$ BEGIN
+      CREATE TYPE judge_assignment_kind AS ENUM (${values});
+    EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+    END $$;
+  `));
+  await database.execute(sql`
+    ALTER TABLE judge_assignments
+      ADD COLUMN IF NOT EXISTS kind judge_assignment_kind,
+      ADD COLUMN IF NOT EXISTS show_class_id UUID REFERENCES show_classes(id) ON DELETE CASCADE,
+      ADD COLUMN IF NOT EXISTS show_day_id UUID;
+  `);
+  await database.execute(sql.raw(`
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '${KIND_UNIQUE_KEY_NAME}') THEN
+        ALTER TABLE judge_assignments ADD CONSTRAINT ${KIND_UNIQUE_KEY_NAME}
+          UNIQUE NULLS NOT DISTINCT (show_id, judge_id, kind, breed_id, sex, breed_group_id,
+                                     show_class_id, judge_role_id, show_day_id);
+      END IF;
+    EXCEPTION WHEN duplicate_object OR duplicate_table OR unique_violation THEN NULL;
+    END $$;
+  `));
+  await database.execute(sql.raw(`
+    ALTER TABLE judge_assignments DROP CONSTRAINT IF EXISTS ${LEGACY_UNIQUE_KEY_NAME};
+  `));
+  await database.execute(sql.raw(`
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '${KIND_SHAPE_CHECK_NAME}') THEN
+        ALTER TABLE judge_assignments ADD CONSTRAINT ${KIND_SHAPE_CHECK_NAME}
+          CHECK (${kindShapeCheckSql()}) NOT VALID;
+      END IF;
+    EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+    END $$;
+  `));
+
+  const result: JudgeKindMigrationResult = {
+    filled: 0, twins: 0, undecided: [], notNull: false, checkValidated: false, checkViolations: [],
+  };
+
+  const pending = await database.execute<PendingJudgeRow>(sql`
+    SELECT ja.id, ja.show_id, ja.breed_id, ja.sex, ja.breed_group_id, ja.judge_role_id,
+           ja.is_special_awards_classes_judge, jr.name AS role_name
+      FROM judge_assignments ja
+      LEFT JOIN judge_roles jr ON jr.id = ja.judge_role_id
+     WHERE ja.kind IS NULL
+     ORDER BY ja.show_id, ja.created_at, ja.id;
+  `);
+
+  const classesByShow = new Map<string, LegacyClassEvidence[]>();
+  if (pending.length > 0) {
+    const classRows = await database.execute<{
+      show_id: string; breed_id: string | null; sex: string | null; type: string | null; name: string | null;
+    }>(sql`
+      SELECT sc.show_id, sc.breed_id, sc.sex, cd.type::text AS type, cd.name
+        FROM show_classes sc
+        JOIN class_definitions cd ON cd.id = sc.class_definition_id
+       WHERE sc.show_id IN (SELECT DISTINCT show_id FROM judge_assignments WHERE kind IS NULL);
+    `);
+    for (const c of classRows) {
+      const list = classesByShow.get(c.show_id) ?? [];
+      list.push({ breedId: c.breed_id, sex: c.sex, classDefinition: { type: c.type, name: c.name } });
+      classesByShow.set(c.show_id, list);
+    }
+  }
+
+  for (const row of pending) {
+    const decided = LEGACY_KIND_DECISIONS[row.id];
+    const verdict = decided && decided.length > 0
+      ? (decided.length > 1
+        ? { verdict: 'split' as const, kind: decided[0]!, twinKind: decided[1]! }
+        : { verdict: 'kind' as const, kind: decided[0]! })
+      : legacyKindFor(
+        {
+          breedId: row.breed_id,
+          sex: row.sex,
+          breedGroupId: row.breed_group_id,
+          judgeRoleId: row.judge_role_id,
+          isSpecialAwardsClassesJudge: row.is_special_awards_classes_judge,
+        },
+        classesByShow.get(row.show_id) ?? [],
+        row.role_name ? { name: row.role_name } : null,
+      );
+
+    if (verdict.verdict === 'ambiguous' || verdict.verdict === 'orphan') {
+      result.undecided.push({ id: row.id, showId: row.show_id, reason: `${verdict.verdict}: ${verdict.reason}` });
+      continue;
+    }
+    // The CHECK is NOT VALID, but Postgres still checks every row written, so
+    // a row whose old shape cannot carry its kind (an SAC row with a sex, a
+    // panel row naming a breed) fails here: log it with the undecided and
+    // carry on, never stop the chain.
+    try {
+      if (verdict.verdict === 'kind') {
+        const updated = await database.execute(sql`
+          UPDATE judge_assignments
+             SET kind = ${verdict.kind}::judge_assignment_kind,
+                 is_special_awards_classes_judge = (${verdict.kind}::judge_assignment_kind = 'special_awards_classes')
+           WHERE id = ${row.id} AND kind IS NULL
+          RETURNING id;
+        `);
+        result.filled += updated.length;
+        continue;
+      }
+      // SPLIT: claim the row as the first kind and, in the SAME statement,
+      // insert its twin with the second — copying the results-approval token
+      // and state, because results approval collects every row sharing a token.
+      const [split] = await database.execute<{ claimed: number; twins: number }>(sql`
+        WITH claimed AS (
+          UPDATE judge_assignments
+             SET kind = ${verdict.kind}::judge_assignment_kind,
+                 is_special_awards_classes_judge = (${verdict.kind}::judge_assignment_kind = 'special_awards_classes')
+           WHERE id = ${row.id} AND kind IS NULL
+          RETURNING *
+        ), twin AS (
+          INSERT INTO judge_assignments (
+            show_id, judge_id, kind, breed_id, breed_group_id, judge_role_id, ring_id, sex,
+            is_special_awards_classes_judge, subject_to_rkc_approval,
+            approval_token, approval_status, approval_sent_at, approved_at, approval_note,
+            created_at, updated_at)
+          SELECT show_id, judge_id, ${verdict.twinKind}::judge_assignment_kind, breed_id, breed_group_id,
+                 judge_role_id, ring_id, sex,
+                 (${verdict.twinKind}::judge_assignment_kind = 'special_awards_classes'), subject_to_rkc_approval,
+                 approval_token, approval_status, approval_sent_at, approved_at, approval_note,
+                 created_at, NOW()
+            FROM claimed
+          ON CONFLICT DO NOTHING
+          RETURNING id
+        )
+        SELECT (SELECT COUNT(*) FROM claimed)::int AS claimed, (SELECT COUNT(*) FROM twin)::int AS twins;
+      `);
+      // A racer that lost claims nothing, so it inserts no twin either.
+      result.filled += Number(split?.claimed ?? 0);
+      result.twins += Number(split?.twins ?? 0);
+    } catch (err) {
+      const e = err as { code?: string; cause?: { code?: string } };
+      if ((e.code ?? e.cause?.code) !== '23514') throw err;
+      result.undecided.push({
+        id: row.id, showId: row.show_id, reason: `shape: the row does not fit kind ${verdict.kind}`,
+      });
+    }
+  }
+
+  const left = await database.execute<{ n: number }>(sql`
+    SELECT COUNT(*)::int AS n FROM judge_assignments WHERE kind IS NULL;
+  `);
+  if (Number(left[0]?.n ?? 0) === 0) {
+    await database.execute(sql`ALTER TABLE judge_assignments ALTER COLUMN kind SET NOT NULL;`);
+    result.notNull = true;
+    const violators = await database.execute<{ id: string }>(sql.raw(`
+      SELECT id FROM judge_assignments WHERE NOT (${kindShapeCheckSql()});
+    `));
+    result.checkViolations = violators.map((v) => v.id);
+    if (violators.length === 0) {
+      const state = await database.execute<{ convalidated: boolean }>(sql.raw(`
+        SELECT convalidated FROM pg_constraint WHERE conname = '${KIND_SHAPE_CHECK_NAME}';
+      `));
+      if (state[0] && !state[0].convalidated) {
+        await database.execute(sql.raw(`ALTER TABLE judge_assignments VALIDATE CONSTRAINT ${KIND_SHAPE_CHECK_NAME};`));
+      }
+      result.checkValidated = true;
+    }
+  }
+  return result;
 }
 
 export async function runStartupMigrations() {
@@ -527,15 +857,58 @@ export async function runStartupMigrations() {
     ALTER TABLE shows ADD COLUMN IF NOT EXISTS entry_close_extended_from TIMESTAMPTZ;
   `);
 
+  // ── 2026-11-27: first-entry fee bands for group / general shows — a CC
+  // breed price and a stakes-or-Any-Variety-only price, on the show and on
+  // each discount group. Nullable, no default: null means "same as the normal
+  // first entry fee", so every existing show prices exactly as before. ──
+  await db.execute(sql`
+    ALTER TABLE shows
+      ADD COLUMN IF NOT EXISTS first_entry_fee_cc INTEGER,
+      ADD COLUMN IF NOT EXISTS first_entry_fee_variety INTEGER;
+  `);
+  await db.execute(sql`
+    ALTER TABLE show_discount_groups
+      ADD COLUMN IF NOT EXISTS first_entry_fee_cc_pence INTEGER,
+      ADD COLUMN IF NOT EXISTS first_entry_fee_variety_pence INTEGER;
+  `);
+
+  // ── 2026-11-27: late online entry surcharge — "£__ per dog for entries made
+  // online from __" on the show, and what each order paid of it. Show columns
+  // nullable, no default: null = no surcharge, so every existing show prices
+  // exactly as before. The order column defaults to 0 (nothing paid). ──
+  await db.execute(sql`
+    ALTER TABLE shows
+      ADD COLUMN IF NOT EXISTS late_entry_surcharge_pence INTEGER,
+      ADD COLUMN IF NOT EXISTS late_entry_surcharge_from TIMESTAMPTZ;
+  `);
+  await db.execute(sql`
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS late_entry_surcharge_total_pence INTEGER NOT NULL DEFAULT 0;
+  `);
+
   // -- 2026-11-14: judge-offer terms + the judge's answer (see migrateJudgeOfferTerms above) --
   await migrateJudgeOfferTerms(db);
 
   // -- 2026-11-15: judges.lives_overseas (see migrateJudgeLivesOverseas above) --
   await migrateJudgeLivesOverseas(db);
 
+  // -- 2026-11-27: judge_assignments.kind (see migrateJudgeAssignmentKinds above) --
+  const judgeKinds = await migrateJudgeAssignmentKinds(db);
+  if (judgeKinds.filled > 0 || judgeKinds.twins > 0) {
+    console.log(`[startup-migrations] judge kind backfilled on ${judgeKinds.filled} row(s), ${judgeKinds.twins} twin(s) inserted`);
+  }
+  for (const u of judgeKinds.undecided) {
+    console.warn(`[startup-migrations] judge assignment ${u.id} (show ${u.showId}) left without a kind (${u.reason}); add it to LEGACY_KIND_DECISIONS. kind stays NULLABLE until then.`);
+  }
+  if (judgeKinds.checkViolations.length > 0) {
+    console.warn(`[startup-migrations] ${KIND_SHAPE_CHECK_NAME} left NOT VALID: rows ${judgeKinds.checkViolations.join(', ')} do not fit their kind`);
+  }
+
   // -- 2026-10-15: sundry kind (see migrateSundryKinds above) --
   const sundryFilled = await migrateSundryKinds(db);
   if (sundryFilled > 0) console.log(`[startup-migrations] sundry kind backfilled on ${sundryFilled} row(s)`);
+
+  // -- 2026-11-11: Clubs to contact (see migrateProspectClubs above) --
+  await migrateProspectClubs(db);
 
   // -- 2026-12-16: Kennel Groups (see migrateGroupBookings above).
   // After migrateSundryKinds: it creates the sundry_kind type this extends. --

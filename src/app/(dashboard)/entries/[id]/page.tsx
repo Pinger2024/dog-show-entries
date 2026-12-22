@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/lib/date-utils';
+import { LATE_ENTRY_CHARGE_LABEL } from '@/lib/fee-wording';
 import { entryWindowOpen } from '@/lib/show-status';
 import { SE_H } from '@/components/show-experience/tokens';
 import { Button } from '@/components/ui/button';
@@ -263,6 +264,17 @@ export default function EntryDetailPage() {
               </div>
             ))}
             <MyGroupBookings orderId={entry.order.id} />
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Late online entry surcharge — on the ORDER this entry was paid in
+          (one charge per late dog, not part of any entry fee above). */}
+      {entry.order && entry.order.lateEntrySurchargeTotalPence > 0 && (
+        <Card>
+          <CardContent className="flex justify-between gap-3 py-4 text-sm">
+            <span className="min-w-0">{LATE_ENTRY_CHARGE_LABEL} on this order</span>
+            <span className="shrink-0 font-medium">{formatCurrency(entry.order.lateEntrySurchargeTotalPence)}</span>
           </CardContent>
         </Card>
       )}

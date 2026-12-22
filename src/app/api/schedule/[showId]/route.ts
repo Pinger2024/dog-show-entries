@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withPreparedSponsorLogos } from '@/lib/safe-image-fetch';
 import { publicOrgColumns } from '@/server/trpc/public-org-columns';
 import { db } from '@/server/db';
+import { breedGroupRank } from '@/lib/class-order';
+import { loadBreedGroupOrder } from '@/server/services/class-order';
 import { eq, asc } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
 import { renderScheduleWithFit } from '@/server/services/schedule-render';
@@ -19,6 +21,7 @@ import { sanitizeFilename } from '@/lib/slugify';
 import { authenticatePdfRequest, makePdfResponse } from '@/lib/pdf-utils';
 import { buildClassLabelMap } from '@/lib/class-labels';
 import { stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
+import { isPanelRow, isSpecialAwardsClassesRow } from '@/lib/judging/kinds';
 
 export async function GET(
   request: NextRequest,
@@ -47,7 +50,7 @@ export async function GET(
 
   // Fetch show classes, judge assignments, sponsors, discount groups,
   // and catalogue adverts concurrently
-  const [showClasses, judgeAssignments, showSponsorData, discountGroups, advertRows, sundryItemRows, showBreedRows] = await Promise.all([
+  const [showClasses, judgeAssignments, showSponsorData, discountGroups, advertRows, sundryItemRows, showBreedRows, groupOrder] = await Promise.all([
     db.query.showClasses.findMany({
       where: eq(schema.showClasses.showId, showId),
       with: {
@@ -86,6 +89,7 @@ export async function GET(
       where: eq(schema.showBreeds.showId, showId),
       columns: { breedId: true, ccOffered: true },
     }),
+    loadBreedGroupOrder(db),
   ]);
 
   const adverts: ScheduleAdvert[] = advertRows.map((ad) => ({
@@ -111,9 +115,8 @@ export async function GET(
     classType: sc.classDefinition?.type ?? null,
     svCoatType: (sc as { svCoatType?: 'stock' | 'long_stock' | null }).svCoatType ?? null,
     breedGroupName: sc.breed?.group?.name ?? sc.classGroup ?? null,
-    breedGroupSortOrder: sc.breed?.group?.sortOrder ?? (sc.classGroup
-      ? ['Gundog', 'Hound', 'Pastoral', 'Terrier', 'Toy', 'Utility', 'Working'].indexOf(sc.classGroup) + 1
-      : null),
+    // RKC group order from breed_groups (lib/class-order.ts), never typed out.
+    breedGroupSortOrder: sc.breed?.group?.sortOrder ?? breedGroupRank(sc.classGroup, groupOrder),
     classGroup: sc.classGroup,
     entryFee: sc.entryFee ?? null,
     ccOffered: sc.breedId ? ccOfferedByBreed.get(sc.breedId) === true : false,
@@ -160,7 +163,7 @@ export async function GET(
   for (const ja of judgeAssignments) {
     if (!ja.judge?.id || !ja.judge?.name) continue;
     const subjectToRkcApproval = (ja as { subjectToRkcApproval?: boolean }).subjectToRkcApproval === true;
-    if (ja.isSpecialAwardsClassesJudge) {
+    if (isSpecialAwardsClassesRow(ja)) {
       specialAwardsJudges.push({
         name: ja.judge.name,
         affix: ja.judge.kennelClubAffix ?? null,
@@ -171,7 +174,7 @@ export async function GET(
     // Multi-breed group/show-level assignments (Group Judge, BIS, etc.) are
     // surfaced via panelJudges below — skip them here so they don't pollute
     // the per-breed roll-up that drives the cover page judge list.
-    if (ja.judgeRoleId) continue;
+    if (isPanelRow(ja)) continue;
     const key = ja.judge.id;
     if (!judgeMap.has(key)) {
       judgeMap.set(key, {
@@ -197,7 +200,7 @@ export async function GET(
   // Multi-breed panel judges (group-level + show-level). Single-breed shows
   // never populate this — judge_roles is a multi-breed-only taxonomy.
   const panelJudges: SchedulePanelJudge[] = judgeAssignments
-    .filter((ja) => ja.judgeRoleId && ja.judge?.name && ja.judgeRole)
+    .filter((ja) => isPanelRow(ja) && ja.judge?.name && ja.judgeRole)
     .map((ja) => {
       const subjectToRkcApproval = (ja as { subjectToRkcApproval?: boolean }).subjectToRkcApproval === true;
       const baseName = ja.judge!.kennelClubAffix
@@ -318,15 +321,21 @@ export async function GET(
     onCallVet: show.onCallVet ?? null,
     description: show.description ?? null,
     firstEntryFee: show.firstEntryFee ?? null,
+    firstEntryFeeCc: show.firstEntryFeeCc ?? null,
+    firstEntryFeeVariety: show.firstEntryFeeVariety ?? null,
     subsequentEntryFee: show.subsequentEntryFee ?? null,
     nfcEntryFee: show.nfcEntryFee ?? null,
     juniorHandlerFee: show.juniorHandlerFee ?? null,
     multiDogThreshold: show.multiDogThreshold ?? null,
     multiDogPackagePence: show.multiDogPackagePence ?? null,
+    lateEntrySurchargePence: show.lateEntrySurchargePence ?? null,
+    lateEntrySurchargeFrom: show.lateEntrySurchargeFrom?.toISOString() ?? null,
     regionalFeeConfig: show.regionalFeeConfig ?? null,
     discountGroups: discountGroups.map((g) => ({
       label: g.label,
       firstEntryFeePence: g.firstEntryFeePence,
+      firstEntryFeeCcPence: g.firstEntryFeeCcPence ?? null,
+      firstEntryFeeVarietyPence: g.firstEntryFeeVarietyPence ?? null,
       multiDogPackagePence: g.multiDogPackagePence,
     })),
     acceptsPostalEntries: show.acceptsPostalEntries ?? false,

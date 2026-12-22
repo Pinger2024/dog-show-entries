@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useForm } from 'react-hook-form';
@@ -46,8 +46,11 @@ import {
 } from '@/lib/entry-close-rules';
 import { EntryCloseHint, CloseDateRuleHint } from '@/components/shows/entry-close-hint';
 import { VenuePicker } from '@/components/show/venue-picker';
-import { CLASS_TEMPLATES, getRelevantTemplates } from '@/lib/class-templates';
-import { AllBreedClassSetup, type AllBreedClassData } from '@/components/shows/all-breed-class-setup';
+import { CLASS_TEMPLATES, getRelevantTemplates, perBreedClassTotal } from '@/lib/class-templates';
+import type { AllBreedClassData } from '@/components/shows/all-breed-class-setup';
+import { AllBreedStart } from '@/components/shows/all-breed-start';
+import { planCounts } from '@/lib/classification';
+import { ClassChipPicker } from '@/components/shows/class-chip-picker';
 import { RegionalClassesSummary } from '@/components/shows/regional-classes-summary';
 import { displayShowTypeLabel, isRegionalShow } from '@/lib/show-types';
 import { Button } from '@/components/ui/button';
@@ -247,11 +250,13 @@ export default function NewShowPage() {
   const [step, setStep] = useState(0);
   const [openSections, setOpenSections] = useState<string[]>(['classification', 'schedule', 'secretary']);
   const [selectedTemplates, setSelectedTemplates] = useState<string[]>([]);
+  // A previous schedule has been uploaded but its classes not used yet: without
+  // this, Continue would carry on and make a show with no classes.
+  const [scheduleWaiting, setScheduleWaiting] = useState(false);
   const [allBreedData, setAllBreedData] = useState<AllBreedClassData>({
     selectedBreedIds: [],
     selectedTemplateId: null,
     classDefinitionIds: [],
-    breedClassOverrides: {},
     ccBreedIds: [],
   });
 
@@ -476,7 +481,13 @@ export default function NewShowPage() {
           ? poundsToPence(Number(values.juniorHandlerFee))
           : undefined,
         // All-breed: pass breed + class data
-        allBreedClassData: (values.showScope === 'general' && allBreedData.selectedBreedIds.length > 0 && allBreedData.classDefinitionIds.length > 0)
+        classification: values.showScope === 'general' && allBreedData.classification
+          ? {
+              plan: allBreedData.classification.plan,
+              ccBreedIds: values.showType === 'championship' ? allBreedData.ccBreedIds : [],
+            }
+          : undefined,
+        allBreedClassData: (values.showScope === 'general' && !allBreedData.classification && allBreedData.selectedBreedIds.length > 0 && allBreedData.classDefinitionIds.length > 0)
           ? {
               breedIds: allBreedData.selectedBreedIds,
               classDefinitionIds: allBreedData.classDefinitionIds,
@@ -571,16 +582,40 @@ export default function NewShowPage() {
     }
   }
 
+  // Class choices belong to the kind of show they were made for. Changing the
+  // scope drops them; changing the type drops them when a chosen template isn't
+  // offered for the new type, so a hidden template can't be saved.
+  const relevantTemplates = useMemo(
+    () => getRelevantTemplates(watchedShowType, watchedShowScope, watchedShowRuleset),
+    [watchedShowType, watchedShowScope, watchedShowRuleset],
+  );
+  const classesChosenForScope = useRef(watchedShowScope);
+  useEffect(() => {
+    const scopeChanged = classesChosenForScope.current !== watchedShowScope;
+    classesChosenForScope.current = watchedShowScope;
+    const offered = new Set(relevantTemplates.map((t) => t.id));
+    if (scopeChanged || selectedTemplates.some((id) => !offered.has(id))) {
+      setSelectedTemplates((prev) => (prev.length === 0 ? prev : []));
+      form.setValue('selectedClassIds', []);
+    }
+    setAllBreedData((prev) =>
+      prev.selectedTemplateId && (scopeChanged || !offered.has(prev.selectedTemplateId))
+        ? { ...prev, selectedTemplateId: null, classDefinitionIds: [] }
+        : prev,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [relevantTemplates]);
+
   // When templates are selected, compute the combined matched classes
   const matchedTemplateClasses = useMemo(() => {
     if (selectedTemplates.length === 0 || !classDefinitions) return [];
     const allClassNames = new Set<string>();
     for (const tid of selectedTemplates) {
-      const template = CLASS_TEMPLATES.find((t) => t.id === tid);
+      const template = relevantTemplates.find((t) => t.id === tid);
       if (template) template.classNames.forEach((n) => allClassNames.add(n));
     }
     return classDefinitions.filter((cd) => allClassNames.has(cd.name));
-  }, [selectedTemplates, classDefinitions]);
+  }, [selectedTemplates, classDefinitions, relevantTemplates]);
 
   function handleSelectTemplate(templateId: string) {
     const isSelected = selectedTemplates.includes(templateId);
@@ -596,10 +631,10 @@ export default function NewShowPage() {
         // Template REMOVED — remove only classes exclusive to this template
         const otherClassNames = new Set<string>();
         for (const tid of newTemplates) {
-          const t = CLASS_TEMPLATES.find((x) => x.id === tid);
+          const t = relevantTemplates.find((x) => x.id === tid);
           if (t) t.classNames.forEach((n) => otherClassNames.add(n));
         }
-        const removed = CLASS_TEMPLATES.find((t) => t.id === templateId);
+        const removed = relevantTemplates.find((t) => t.id === templateId);
         if (removed) {
           for (const cd of classDefinitions) {
             if (removed.classNames.includes(cd.name) && !otherClassNames.has(cd.name)) {
@@ -609,7 +644,7 @@ export default function NewShowPage() {
         }
       } else {
         // Template ADDED — add its classes without resetting manual removals from other templates
-        const added = CLASS_TEMPLATES.find((t) => t.id === templateId);
+        const added = relevantTemplates.find((t) => t.id === templateId);
         if (added) {
           for (const cd of classDefinitions) {
             if (added.classNames.includes(cd.name)) currentIds.add(cd.id);
@@ -1429,16 +1464,18 @@ export default function NewShowPage() {
                   All-Breed Classes
                 </CardTitle>
                 <CardDescription>
-                  Select which breeds to include and choose a class template.
-                  The template will apply uniformly to all selected breeds.
+                  The quickest way is to copy a show you have run before. You can change any breed afterwards.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <AllBreedClassSetup
+                <AllBreedStart
+                  onScheduleWaiting={setScheduleWaiting}
+                  organisationId={currentOrgId}
                   value={allBreedData}
                   onChange={handleAllBreedDataChange}
                   classDefinitions={classDefinitions ?? []}
                   showType={watchedShowType}
+                  splitBySex={form.watch('classSexArrangement') === 'separate_sex'}
                 />
               </CardContent>
             </Card>
@@ -1494,7 +1531,7 @@ export default function NewShowPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {getRelevantTemplates(watchedShowType, watchedShowScope, watchedShowRuleset).map((t) => {
+                  {relevantTemplates.map((t) => {
                     const isActive = selectedTemplates.includes(t.id);
                     return (
                       <button
@@ -1527,41 +1564,11 @@ export default function NewShowPage() {
                 </div>
 
                 {selectedTemplates.length > 0 && matchedTemplateClasses.length > 0 && (
-                  <div className="rounded-lg border p-3 space-y-2">
-                    <p className="text-sm font-medium">
-                      Classes included ({form.watch('selectedClassIds').length})
-                    </p>
-                    <p className="text-xs text-muted-foreground">Tap a class to remove it</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {matchedTemplateClasses.map((cd) => {
-                        const isSelected = form.watch('selectedClassIds').includes(cd.id);
-                        return (
-                          <button
-                            key={cd.id}
-                            type="button"
-                            onClick={() => {
-                              const current = form.getValues('selectedClassIds');
-                              form.setValue(
-                                'selectedClassIds',
-                                isSelected
-                                  ? current.filter((id) => id !== cd.id)
-                                  : [...current, cd.id]
-                              );
-                            }}
-                            className={cn(
-                              'rounded-full px-3 py-1 text-xs font-medium border transition-colors inline-flex items-center gap-1',
-                              isSelected
-                                ? 'bg-primary text-primary-foreground border-primary'
-                                : 'bg-muted/50 text-muted-foreground border-transparent'
-                            )}
-                          >
-                            {cd.name}
-                            {isSelected && <X className="size-3" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <ClassChipPicker
+                    classes={matchedTemplateClasses}
+                    selectedIds={form.watch('selectedClassIds')}
+                    onChange={(ids) => form.setValue('selectedClassIds', ids)}
+                  />
                 )}
 
                 {selectedTemplates.length === 0 && (
@@ -1631,6 +1638,10 @@ export default function NewShowPage() {
                         toast.error('Please fill in the required fields marked with *');
                         return;
                       }
+                    }
+                    if (step === 3 && scheduleWaiting) {
+                      toast.error('Press "Use these classes" first, or choose a different file.');
+                      return;
                     }
                     const missing = getMissingFields();
                     if (missing.length === 0) {
@@ -1969,6 +1980,11 @@ function ReviewStep({
           </div>
           {isRegional ? (
             <RegionalClassesSummary classDefinitions={classDefinitions} />
+          ) : isAllBreed && allBreedData.classification ? (
+            <p className="text-sm">
+              {planCounts(allBreedData.classification.plan).breeds} breeds and{' '}
+              {planCounts(allBreedData.classification.plan).classes.toLocaleString('en-GB')} classes, copied from {allBreedData.classification.sourceName}
+            </p>
           ) : isAllBreed ? (
             allBreedData.selectedBreedIds.length > 0 && allBreedClasses.length > 0 ? (
               <div className="space-y-3">
@@ -1983,7 +1999,7 @@ function ReviewStep({
                   </div>
                   <div className="rounded-md bg-background p-2.5 text-center">
                     <p className="text-lg font-bold">
-                      {allBreedData.selectedBreedIds.length * allBreedClasses.length}
+                      {perBreedClassTotal(allBreedData.selectedBreedIds.length, allBreedClasses.length, values.classSexArrangement === 'separate_sex')}
                     </p>
                     <p className="text-xs text-muted-foreground">Total</p>
                   </div>

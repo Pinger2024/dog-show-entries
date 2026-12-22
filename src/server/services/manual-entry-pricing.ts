@@ -13,15 +13,17 @@
  */
 import type { db as Database } from '@/server/db';
 import type { shows } from '@/server/db/schema';
-import { computeOrderFees, type FeeContext } from '@/lib/fee-calc';
+import { computeOrderFees, buildFeeContext, classPricingInputs, LATE_ENTRY_EXEMPT } from '@/lib/fee-calc';
 import { computeRegionalOrderFees, regionalClassFlatFee } from '@/lib/regional-fee-calc';
-import { specialAwardClassFee } from '@/lib/class-labels';
+import { feeBandShow } from './show-cc-breeds';
 import { countPriorRegionalPayingDogs } from './regional-pricing';
 import { priorPackageStanding } from './package-pricing';
 import { NO_MEMBERSHIP, type ResolvedMembership } from './entry-membership';
 
 export type ManualEntryClass = {
   entryFee: number;
+  /** For the first-entry fee band (CC breed / other breed / stakes-AV). */
+  breedId: string | null;
   classDefinition?: { type: string | null; name: string | null } | null;
 };
 
@@ -49,13 +51,9 @@ export async function priceManualEntry(
   // subsequent — overcharging the exhibitor and inflating club revenue
   // reports (bug hunt #2). Legacy shows with no show-level fee keep the
   // per-class fallback, matching orders.checkout.
-  const feeCtx: FeeContext = {
-    firstEntryFeePence: show.firstEntryFee,
-    subsequentEntryFeePence: show.subsequentEntryFee,
-    nfcEntryFeePence: show.nfcEntryFee,
-    juniorHandlerFeePence: show.juniorHandlerFee,
-    multiDogThreshold: show.multiDogThreshold,
-    multiDogPackagePence: show.multiDogPackagePence,
+  // ONE owner for the fee context: buildFeeContext (lib/fee-calc).
+  const feeCtx = buildFeeContext({
+    show,
     discountGroup: membership.discountGroup,
     // The exhibitor's dogs already at this show count toward the multi-dog
     // package, same as checkout (Mandy 2026-09-28). ONE owner:
@@ -63,7 +61,13 @@ export async function priceManualEntry(
     prior: exhibitorId
       ? await priorPackageStanding(database, { showId: show.id, exhibitorId, show })
       : null,
-  };
+    // A manual entry is a POSTAL (or cash / direct-to-club) entry, and postal
+    // entries never pay the late online entry surcharge — both real schedules
+    // charge it on entries made ONLINE only (National Terrier, UK Toydog).
+    // Exempt by name, not by omission; no "charge it anyway" tick box yet
+    // (Mandy, 27 Nov 2026).
+    lateEntry: LATE_ENTRY_EXEMPT.postalManualEntry,
+  });
   // Regional (SV/WUSV) shows price on the tiered per-dog scale, NOT the RKC
   // first/subsequent-class fees — and until 2026-09-16 this path used the RKC
   // engine regardless, so a manually-keyed regional dog was charged full
@@ -117,10 +121,11 @@ export async function priceManualEntry(
             key: 'manual',
             kind: params.isNfc ? 'nfc' : 'standard',
             classCount: selectedClasses.length,
-            // Special Award Classes charge their own fee (Mandy 2026-07-19).
-            // ONE owner: specialAwardClassFee. Aligned to selectedClasses
-            // order (perClassFees[i] matches it).
-            specialClassFees: selectedClasses.map((sc) => specialAwardClassFee(sc)),
+            // Special Award Classes charge their own fee, every other class
+            // its first-entry band — the same as checkout. ONE owner:
+            // classPricingInputs. Aligned to selectedClasses order
+            // (perClassFees[i] matches it).
+            classPricing: classPricingInputs(selectedClasses, await feeBandShow(database, show)),
           }],
           feeCtx,
         );

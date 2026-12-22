@@ -35,6 +35,9 @@ import {
   showStatusEnum,
 } from '@/server/db/schema';
 import { randomUUID } from 'crypto';
+import { assignmentValues } from '@/lib/judging/assignment-values';
+import type { JudgeAssignmentKind } from '@/lib/judging/kinds';
+import { kindForUnstatedRow, legacyKindFor } from '@/lib/judging/legacy-kind';
 
 type UserRole = (typeof userRoleEnum.enumValues)[number];
 type MembershipStatus = (typeof membershipStatusEnum.enumValues)[number];
@@ -307,24 +310,57 @@ export async function makeJudge(opts: Partial<typeof judges.$inferInsert> = {}) 
   return row;
 }
 
+/** A judge assignment, built by assignmentValues (the only writer). Say the
+ *  `kind`. Omitted, it is read from the show's classes AS THEY ARE NOW by the
+ *  backfill's classifier, the way an unstated row is written in the app
+ *  (src/lib/judging/legacy-kind.ts kindForUnstatedRow: no breed, no sex and no
+ *  breed classes to judge = Junior Handling). `isSpecialAwardsClassesJudge:
+ *  true` is shorthand for that kind. */
 export async function makeJudgeAssignment(opts: {
   showId: string;
   judgeId: string;
-  breedId?: string;
+  kind?: JudgeAssignmentKind;
+  breedId?: string | null;
   sex?: 'dog' | 'bitch' | null;
   ringId?: string;
+  breedGroupId?: string | null;
+  judgeRoleId?: string | null;
+  showClassId?: string | null;
   isSpecialAwardsClassesJudge?: boolean;
+  subjectToRkcApproval?: boolean;
 }) {
+  let kind = opts.kind ?? (opts.isSpecialAwardsClassesJudge ? 'special_awards_classes' : undefined);
+  if (!kind) {
+    const classes = await testDb.query.showClasses.findMany({
+      where: eq(showClasses.showId, opts.showId),
+      columns: { breedId: true, sex: true },
+      with: { classDefinition: { columns: { type: true, name: true } } },
+    });
+    const verdict = legacyKindFor({
+      breedId: opts.breedId ?? null,
+      sex: opts.sex ?? null,
+      breedGroupId: opts.breedGroupId ?? null,
+      judgeRoleId: opts.judgeRoleId ?? null,
+      isSpecialAwardsClassesJudge: false,
+    }, classes, null);
+    const read = kindForUnstatedRow(verdict);
+    if (!read) throw new Error(`makeJudgeAssignment: pass a kind — the show's classes make this row ${verdict.verdict}`);
+    kind = read;
+  }
   const [row] = await testDb
     .insert(judgeAssignments)
-    .values({
+    .values(assignmentValues({
       showId: opts.showId,
       judgeId: opts.judgeId,
-      breedId: opts.breedId,
-      sex: opts.sex,
-      ringId: opts.ringId,
-      isSpecialAwardsClassesJudge: opts.isSpecialAwardsClassesJudge,
-    })
+      kind,
+      breedId: opts.breedId ?? null,
+      sex: opts.sex ?? null,
+      ringId: opts.ringId ?? null,
+      breedGroupId: opts.breedGroupId ?? null,
+      judgeRoleId: opts.judgeRoleId ?? null,
+      showClassId: opts.showClassId ?? null,
+      subjectToRkcApproval: opts.subjectToRkcApproval,
+    }))
     .returning();
   return row;
 }

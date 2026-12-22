@@ -12,13 +12,12 @@ describe('buildWusvClassRows', () => {
       ['age2', 'bitch', 'long_stock'], ['age2', 'bitch', 'stock'], ['age2', 'dog', 'long_stock'], ['age2', 'dog', 'stock'],
       ['jh1', null, null], ['jh2', null, null],
     ]);
-    expect(rows.map((r) => r.classNumber)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(rows.slice(8).map((r) => r.entryFee)).toEqual([0, 0]);
   });
 
-  it('numbers and sorts after the classes the show keeps, and uses the Junior Handling fee', () => {
-    const rows = buildWusvClassRows({ showId: 's', defs: { ...defs, ageDefs: [] }, entryFee: 2000, juniorHandlerFee: 100, includeJh6_11: true, includeJh12_16: false, keptClassCount: 3, keptMaxClassNumber: 7 });
-    expect(rows).toEqual([{ showId: 's', classDefinitionId: 'jh1', sex: null, svCoatType: null, entryFee: 100, sortOrder: 3, classNumber: 8 }]);
+  it('uses the Junior Handling fee and leaves numbering to the class order owner', () => {
+    const rows = buildWusvClassRows({ showId: 's', defs: { ...defs, ageDefs: [] }, entryFee: 2000, juniorHandlerFee: 100, includeJh6_11: true, includeJh12_16: false });
+    expect(rows).toEqual([{ showId: 's', classDefinitionId: 'jh1', sex: null, svCoatType: null, entryFee: 100, sortOrder: 0 }]);
   });
 });
 

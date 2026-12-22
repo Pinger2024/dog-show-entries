@@ -27,6 +27,7 @@
 import 'dotenv/config';
 import { db } from '@/server/db/index.js';
 import { eq, and, sql } from 'drizzle-orm';
+import { assignmentValues } from '@/lib/judging/assignment-values';
 import * as s from '@/server/db/schema/index.js';
 import { writeFileSync, mkdirSync, existsSync } from 'fs';
 import { execFileSync } from 'child_process';
@@ -262,7 +263,7 @@ async function main() {
   });
   await db
     .insert(s.judgeAssignments)
-    .values({ showId, judgeId, breedId: GSD_BREED_ID, ringId });
+    .values(assignmentValues({ showId, judgeId, kind: 'breed', breedId: GSD_BREED_ID, ringId }));
   ok('judges', '1 SV breed specialist assigned to ring 1');
 
   // ── 4. SEED EXHIBITORS + DOGS ─────────────────────────

@@ -59,8 +59,21 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import type { RouterOutputs } from '@/server/trpc/router';
+import { BreedClassesCard } from './breed-classes-card';
 import { ClassManager, BulkClassCreator } from './class-manager';
 import { DiscountsSection } from './discounts-section';
+import {
+  FirstEntryFeeBands,
+  useFirstEntryBandBoxes,
+  poundsInputToPence,
+  penceToPoundsInput,
+} from './first-entry-fee-bands';
+import { bandBlankHelp } from '@/lib/fee-wording';
+import {
+  LateEntrySurchargeSettings,
+  lateEntrySurchargeFormFromShow,
+  lateEntrySurchargeToSave,
+} from './late-entry-surcharge';
 import { RegionalFeesEditor, type RegionalFeePayload } from './regional-fees-editor';
 import { SectionHeading, InlineHelp } from './section-help';
 import { JudgesSection } from './judge-section';
@@ -443,6 +456,7 @@ function StepClasses({ showId, show }: { showId: string; show: Show }) {
   return (
     <>
       {help}
+      {show.showScope === 'general' && show.showRuleset !== 'wusv' && <BreedClassesCard showId={showId} status={show.status} />}
       <ClassManager
         showId={showId}
         showType={show.showType}
@@ -707,6 +721,12 @@ function StepDetails({
       ? penceToPoundsString(show.subsequentEntryFee)
       : '',
   );
+  // First-entry fee bands (group / general shows) — hidden on single-breed.
+  const [firstEntryFeeCc, setFirstEntryFeeCc] = useState(penceToPoundsInput(show.firstEntryFeeCc));
+  const [firstEntryFeeVariety, setFirstEntryFeeVariety] = useState(penceToPoundsInput(show.firstEntryFeeVariety));
+  const bandBoxes = useFirstEntryBandBoxes(showId, show);
+  // Late online entry surcharge (group / general shows) — hidden on single-breed.
+  const [lateEntry, setLateEntry] = useState(lateEntrySurchargeFormFromShow(show));
   const [nfcEntryFee, setNfcEntryFee] = useState(
     show.nfcEntryFee != null ? penceToPoundsString(show.nfcEntryFee) : '',
   );
@@ -793,12 +813,19 @@ function StepDetails({
       toast.error(postalClose.message);
       return;
     }
+    const lateEntrySave = lateEntrySurchargeToSave(lateEntry);
+    if (!isWusv && !lateEntrySave.ok) {
+      toast.error(lateEntrySave.message);
+      return;
+    }
 
     updateMutation.mutate({
       id: showId,
       // Regional (SV/WUSV) shows price via regionalFeeConfig (reported up by the
       // embedded RegionalFeesEditor); their RKC fee fields stay untouched.
       firstEntryFee: isWusv ? undefined : firstEntryFee ? poundsToPence(Number(firstEntryFee)) : null,
+      firstEntryFeeCc: isWusv ? undefined : poundsInputToPence(firstEntryFeeCc),
+      firstEntryFeeVariety: isWusv ? undefined : poundsInputToPence(firstEntryFeeVariety),
       subsequentEntryFee: isWusv
         ? undefined
         : subsequentEntryFee
@@ -811,6 +838,8 @@ function StepDetails({
       regionalFeeConfig: isWusv ? regionalPayload?.config ?? undefined : undefined,
       multiDogThreshold: isWusv ? undefined : multiDog.threshold ? Number(multiDog.threshold) : null,
       multiDogPackagePence: isWusv ? undefined : multiDog.packagePence ? poundsToPence(Number(multiDog.packagePence)) : null,
+      lateEntrySurchargePence: isWusv || !lateEntrySave.ok ? undefined : lateEntrySave.lateEntrySurchargePence,
+      lateEntrySurchargeFrom: isWusv || !lateEntrySave.ok ? undefined : lateEntrySave.lateEntrySurchargeFrom,
       entryCloseDate: entryClose.instant,
       postalCloseDate: postalClose.instant,
       secretaryName: secretaryName || null,
@@ -955,11 +984,30 @@ function StepDetails({
           </div>
         </div>
 
+        <FirstEntryFeeBands
+          idPrefix="wiz-band"
+          boxes={bandBoxes}
+          cc={firstEntryFeeCc}
+          variety={firstEntryFeeVariety}
+          onCcChange={setFirstEntryFeeCc}
+          onVarietyChange={setFirstEntryFeeVariety}
+          ccHelp={bandBlankHelp('cc', { firstEntryFee: poundsInputToPence(firstEntryFee) })}
+          varietyHelp={bandBlankHelp('variety', { firstEntryFee: poundsInputToPence(firstEntryFee) })}
+        />
+
         <DiscountsSection
           showId={showId}
           multiDog={multiDog}
           onMultiDogChange={setMultiDog}
+          bandBoxes={bandBoxes}
+          bandShow={{
+            firstEntryFee: poundsInputToPence(firstEntryFee),
+            firstEntryFeeCc: poundsInputToPence(firstEntryFeeCc),
+            firstEntryFeeVariety: poundsInputToPence(firstEntryFeeVariety),
+          }}
         />
+
+        <LateEntrySurchargeSettings show={show} firstEntryFeePence={poundsInputToPence(firstEntryFee)} value={lateEntry} onChange={setLateEntry} />
           </>
         )}
       </div>

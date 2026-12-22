@@ -45,6 +45,8 @@ import { comparePlacing } from './placements';
 import { formatRegNumber } from '@/components/catalogue/catalogue-utils';
 import { REGIONAL_BEST_AWARDS } from './best-awards';
 import { awardNameToType } from './top-awards';
+import { type JudgeAssignmentKind } from './judging/kinds';
+import { judgesForShow, reportJudgeNames } from './judging/roster';
 
 export type SvCoat = 'stock' | 'long_stock';
 
@@ -134,9 +136,9 @@ export interface SvJudgeRowInput {
   judge?: { id?: string | null; name?: string | null } | null;
   breed?: { name?: string | null } | null;
   sex?: string | null;
-  isSpecialAwardsClassesJudge?: boolean | null;
+  /** What the row is (src/lib/judging/kinds.ts). */
+  kind: JudgeAssignmentKind;
   subjectToRkcApproval?: boolean | null;
-  judgeRoleId?: string | null;
 }
 
 export interface SvResultsReportInput {
@@ -449,20 +451,11 @@ function computeSvAgeClasses(input: SvResultsReportInput): SvComputedClass[] {
     });
 }
 
+/** The results reports' judge lines — the roster's reportJudgeNames
+ *  (src/lib/judging/roster.ts): breed (and referee/class) judges, and the
+ *  Junior Handling judges, each person once. */
 export function judgeNames(judges: SvJudgeRowInput[]): { breed: string[]; jh: string[] } {
-  const breed = new Map<string, string>();
-  const jh = new Map<string, string>();
-  for (const ja of judges) {
-    const id = ja.judge?.id;
-    const name = ja.judge?.name;
-    if (!id || !name) continue;
-    if (ja.isSpecialAwardsClassesJudge) continue;
-    if (ja.judgeRoleId) continue; // panel/group judges handled elsewhere
-    const isJh = !ja.breed?.name && !ja.sex;
-    if (isJh) jh.set(id, name);
-    else breed.set(id, name);
-  }
-  return { breed: [...breed.values()], jh: [...jh.values()] };
+  return reportJudgeNames(judgesForShow(judges, []));
 }
 
 // ── Public builders ─────────────────────────────────────────────────

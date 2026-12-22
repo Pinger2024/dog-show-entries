@@ -10,6 +10,7 @@
  *   npx tsx scripts/e2e-mandy-fulltest.ts           # 95 entries
  *   npx tsx scripts/e2e-mandy-fulltest.ts --entries=190
  */
+import { assignmentValues } from '../src/lib/judging/assignment-values';
 import 'dotenv/config';
 import { db } from '@/server/db/index.js';
 import { eq, and, sql, asc } from 'drizzle-orm';
@@ -267,9 +268,9 @@ async function seedShow(targetEntries: number) {
   // Junior Handling judge. No per-breed "overall" assignment (that was
   // the rogue row Amanda flagged in the first pass).
   await db.insert(s.judgeAssignments).values([
-    { showId, judgeId: judgeMandyId, breedId: GSD_BREED_ID, sex: 'dog', ringId: ringDogsId },
-    { showId, judgeId: judgeMikeId, breedId: GSD_BREED_ID, sex: 'bitch', ringId: ringBitchesId },
-    { showId, judgeId: judgeJhId, ringId: ringBitchesId }, // JH = no breed, no sex
+    assignmentValues({ showId, judgeId: judgeMandyId, kind: 'breed', breedId: GSD_BREED_ID, sex: 'dog', ringId: ringDogsId }),
+    assignmentValues({ showId, judgeId: judgeMikeId, kind: 'breed', breedId: GSD_BREED_ID, sex: 'bitch', ringId: ringBitchesId }),
+    assignmentValues({ showId, judgeId: judgeJhId, kind: 'junior_handling', ringId: ringBitchesId }),
   ]);
   console.log('  ✓ 3 judges assigned (Dogs=Mandy, Bitches=Michael Stewart, JH=Patricia Ingham) — all with bios + photos');
 

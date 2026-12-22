@@ -12,6 +12,8 @@
  * render — they just won't be RKC-verbatim.
  */
 
+import { parseVarietyClassName, type VarietyKind } from './variety-class';
+
 export interface RkcClassDefinition {
   /** Display name shown in the schedule definition list (uppercased). */
   label: string;
@@ -228,3 +230,26 @@ export function lookupRkcDefinition(className: string): RkcClassDefinition | nul
   const key = className.trim().toLowerCase();
   return RKC_CLASS_DEFINITIONS[key] ?? null;
 }
+
+/**
+ * Every definition the schedule prints for a class — both schedule layouts call
+ * this. "AVNSC Puppy" needs two: what AVNSC means, and what Puppy means. A
+ * class the RKC does not define (Special Beginners, a club's own special) uses
+ * its database description, or its name alone.
+ */
+export function scheduleDefinitionsFor(cls: { className: string; classDescription?: string | null }): RkcClassDefinition[] {
+  const variety = parseVarietyClassName(cls.className);
+  const level = variety?.level ?? cls.className;
+  return [
+    ...(variety ? [lookupRkcDefinition(VARIETY_DEFINITION[variety.kind])!] : []),
+    lookupRkcDefinition(level) ?? { label: level.toUpperCase(), sortOrder: 500, text: cls.classDescription ?? '' },
+  ];
+}
+
+const VARIETY_DEFINITION: Record<VarietyKind, string> = {
+  nsc: 'avnsc',
+  imported: 'avibr',
+  rare: 'rare breeds',
+  any: 'variety class',
+  stakes: 'variety class',
+};

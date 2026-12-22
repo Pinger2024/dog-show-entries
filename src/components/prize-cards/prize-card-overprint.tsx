@@ -3,6 +3,7 @@ import path from 'path';
 import { formatLondonLongDate } from '@/lib/date-utils';
 import '@/lib/pdf-hyphenation';
 import { displayShowTypeTitle } from '@/lib/show-types';
+import { judgeDisplayName } from '@/lib/judging/display-name';
 
 /**
  * Prize Card OVERPRINT layer — text/logo-only PDF designed to be
@@ -115,8 +116,7 @@ export function PrizeCardOverprint({ show }: OverprintProps) {
   const showDate = formatLondonLongDate(show.date);
   const showTypeLabel = displayShowTypeTitle(show.showType, show.showRuleset);
 
-  const formatJudge = (j: { name: string; affix?: string | null }) =>
-    j.affix ? `${j.name} (${j.affix})` : j.name;
+  const formatJudge = (j: { name: string; affix?: string | null }) => judgeDisplayName(j);
 
   // When a show has multiple judges, each judge needs their OWN set
   // of cards (dog winners are judged by the dog judge, bitch winners

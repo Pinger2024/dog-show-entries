@@ -1,0 +1,191 @@
+{
+  "offers": [
+    {
+      "judge": "Dbc K Fpyl",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [
+          "The Judge confirms that they are at Level 4 or above of the Royal Kennel Club Judges Education Programme (JEP) for this breed (German Shepherd Dog). This does not apply to a judge who lives overseas.",
+          "From accepting this offer, the Judge will not accept any other appointment to judge this breed (German Shepherd Dog) before the date of this show.",
+          "The Judge must tell the Society of every appointment to judge this breed (German Shepherd Dog) that they have already agreed to. The Judge does this when accepting."
+        ],
+        "alreadyAgreedQuestion": "Have you already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show?",
+        "alreadyAgreedNotice": "When you accept, you will be asked whether you have already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show."
+      }
+    },
+    {
+      "judge": "Ofudgh Wbrypmnz",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "Junior Handling",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [],
+        "alreadyAgreedQuestion": null,
+        "alreadyAgreedNotice": null
+      }
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "4b2de6fcac321c4ba3f04eaad627a88a2e6af1f3fe0213f29febc60eb4afb86f",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Dbc K Fpyl (Mygwkgmi)",
+      "Junior Handling — Ofudgh Wbrypmnz"
+    ],
+    "judgeList": [
+      {
+        "name": "Dbc K Fpyl",
+        "displayName": "Dbc K Fpyl (Mygwkgmi)",
+        "roles": [
+          "Dogs & Bitches"
+        ]
+      },
+      {
+        "name": "Ofudgh Wbrypmnz",
+        "displayName": "Ofudgh Wbrypmnz",
+        "roles": [
+          "Junior Handling"
+        ]
+      }
+    ],
+    "judgesByBreedName": {
+      "German Shepherd Dog": "Dbc K Fpyl"
+    },
+    "judgeRingNumbers": null
+  },
+  "scheduleJudges": [
+    {
+      "name": "Dbc K Fpyl",
+      "affix": "Mygwkgmi",
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Dbc K Fpyl (Mygwkgmi)"
+    },
+    {
+      "name": "Ofudgh Wbrypmnz",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — Ofudgh Wbrypmnz"
+    }
+  ],
+  "classJudges": [
+    "2 Minor Puppy dog => Dbc K Fpyl",
+    "3 Puppy dog => Dbc K Fpyl",
+    "4 Junior dog => Dbc K Fpyl",
+    "5 Special Long Coat Junior dog => Dbc K Fpyl",
+    "6 Yearling dog => Dbc K Fpyl",
+    "7 Post Graduate dog => Dbc K Fpyl",
+    "8 Limit dog => Dbc K Fpyl",
+    "9 Open dog => Dbc K Fpyl",
+    "10 Special Long Coat Open dog => Dbc K Fpyl",
+    "11 Minor Puppy bitch => Dbc K Fpyl",
+    "12 Puppy bitch => Dbc K Fpyl",
+    "13 Junior bitch => Dbc K Fpyl",
+    "14 Special Long Coat Junior bitch => Dbc K Fpyl",
+    "15 Yearling bitch => Dbc K Fpyl",
+    "16 Post Graduate bitch => Dbc K Fpyl",
+    "17 Limit bitch => Dbc K Fpyl",
+    "18 Open bitch => Dbc K Fpyl",
+    "19 Special Long Coat Open bitch => Dbc K Fpyl",
+    "- JHA Handling (6-11) mixed => Ofudgh Wbrypmnz",
+    "- JHA Handling (12-16) mixed => Ofudgh Wbrypmnz",
+    "1 Veteran mixed => Dbc K Fpyl"
+  ],
+  "coverage": {
+    "coveredCount": 4,
+    "totalCount": 4,
+    "allCovered": true,
+    "items": [
+      {
+        "label": "Breed Classes",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 9,
+        "judges": [
+          "Dbc K Fpyl"
+        ]
+      },
+      {
+        "label": "Breed Classes",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 9,
+        "judges": [
+          "Dbc K Fpyl"
+        ]
+      },
+      {
+        "label": "German Shepherd Dog",
+        "sex": null,
+        "isSpecialAwards": false,
+        "classCount": 1,
+        "judges": [
+          "Dbc K Fpyl"
+        ]
+      },
+      {
+        "label": "Junior Handling",
+        "sex": null,
+        "isSpecialAwards": false,
+        "classCount": 2,
+        "judges": [
+          "Ofudgh Wbrypmnz"
+        ]
+      }
+    ]
+  },
+  "critique": [
+    "Dbc K Fpyl"
+  ],
+  "conflicts": [
+    {
+      "judge": "Dbc K Fpyl",
+      "conflict": true
+    },
+    {
+      "judge": "Ofudgh Wbrypmnz",
+      "conflict": false
+    }
+  ],
+  "awards": {
+    "best_dog": null,
+    "reserve_best_dog": null,
+    "best_bitch": null,
+    "reserve_best_bitch": null,
+    "dog_cc": null,
+    "bitch_cc": null,
+    "best_of_breed": null,
+    "best_puppy_in_breed": null,
+    "best_veteran_in_breed": null
+  },
+  "resultsSheet": {
+    "judges": [
+      "Dbc K Fpyl"
+    ],
+    "jhJudges": [
+      "Ofudgh Wbrypmnz"
+    ]
+  },
+  "svResults": {
+    "breed": [
+      "Dbc K Fpyl"
+    ],
+    "jh": [
+      "Ofudgh Wbrypmnz"
+    ]
+  }
+}

@@ -53,7 +53,7 @@ describe('a mixed class on a single-breed show carries the show breed (Mandy 835
     expect(cls).toHaveLength(2);
 
     // The Add Judge wizard offers one line per breed + sex found on the classes
-    // (add-judge-wizard.tsx showBreedSexCombos) and saves the judge with them.
+    // (wizardChoices, src/lib/judging/wizard-choices.ts) and saves the judge with them.
     const combos = [...new Map(cls.map((c) => [`${c.breedId}:${c.sex}`, { breedId: c.breedId, sex: c.sex as 'dog' | 'bitch' | null }])).values()];
     await caller.secretary.addAndAssignJudge({
       showId: created.id,

@@ -78,9 +78,22 @@ import { useShowId } from './_lib/show-context';
 import { PhaseActionPanel } from './_components/phase-action-panel';
 import { ProgenyReadyReminder } from './_components/progeny-ready-reminder';
 import { SetupWizard } from './_components/setup-wizard';
+import { BreedClassesCard } from './_components/breed-classes-card';
 import { ClassManager, BulkClassCreator, AddIndividualClass, VarietyClassQuickAdd } from './_components/class-manager';
 import { SundryItemManager } from './_components/sundry-item-manager';
 import { DiscountsSection } from './_components/discounts-section';
+import {
+  FirstEntryFeeBands,
+  useFirstEntryBandBoxes,
+  poundsInputToPence,
+  penceToPoundsInput,
+} from './_components/first-entry-fee-bands';
+import { bandBlankHelp } from '@/lib/fee-wording';
+import {
+  LateEntrySurchargeSettings,
+  lateEntrySurchargeFormFromShow,
+  lateEntrySurchargeToSave,
+} from './_components/late-entry-surcharge';
 import { RegionalFeesEditor, type RegionalFeePayload } from './_components/regional-fees-editor';
 import type { RegionalFeeConfig } from '@/server/db/schema/shows';
 
@@ -281,6 +294,7 @@ export default function OverviewPage() {
       <div>
         <SecLabel>Classes</SecLabel>
         <div className="space-y-6">
+          {show.showScope === 'general' && show.showRuleset !== 'wusv' && <BreedClassesCard showId={showId} status={show.status} />}
           <ClassManager showId={showId} showType={show.showType} showScope={show.showScope} showRuleset={show.showRuleset} classes={show.showClasses ?? []} />
 
           {/* Add classes — prominent when empty, folded into ClassManager when classes exist */}
@@ -504,11 +518,15 @@ function EditShowDetailsDialog({
     bannerImageUrl: string | null;
     bannerImageStorageKey: string | null;
     firstEntryFee: number | null;
+    firstEntryFeeCc: number | null;
+    firstEntryFeeVariety: number | null;
     subsequentEntryFee: number | null;
     nfcEntryFee: number | null;
     juniorHandlerFee: number | null;
     multiDogThreshold: number | null;
     multiDogPackagePence: number | null;
+    lateEntrySurchargePence: number | null;
+    lateEntrySurchargeFrom: Date | string | null;
     regionalFeeConfig: RegionalFeeConfig | null;
   };
   showId: string;
@@ -546,6 +564,12 @@ function EditShowDetailsDialog({
   const [bannerDragOver, setBannerDragOver] = useState(false);
   const bannerFileRef = useRef<HTMLInputElement>(null);
   const [firstEntryFee, setFirstEntryFee] = useState(show.firstEntryFee != null ? (show.firstEntryFee / 100).toFixed(2) : '');
+  // First-entry fee bands (group / general shows) — hidden on single-breed.
+  const [firstEntryFeeCc, setFirstEntryFeeCc] = useState(penceToPoundsInput(show.firstEntryFeeCc));
+  const [firstEntryFeeVariety, setFirstEntryFeeVariety] = useState(penceToPoundsInput(show.firstEntryFeeVariety));
+  // Late online entry surcharge (group / general shows) — hidden on single-breed.
+  const [lateEntry, setLateEntry] = useState(lateEntrySurchargeFormFromShow(show));
+  const bandBoxes = useFirstEntryBandBoxes(showId, show);
   const [subsequentEntryFee, setSubsequentEntryFee] = useState(show.subsequentEntryFee != null ? (show.subsequentEntryFee / 100).toFixed(2) : '');
   const [nfcEntryFee, setNfcEntryFee] = useState(show.nfcEntryFee != null ? (show.nfcEntryFee / 100).toFixed(2) : '');
   const [juniorHandlerFee, setJuniorHandlerFee] = useState(show.juniorHandlerFee != null ? (show.juniorHandlerFee / 100).toFixed(2) : '');
@@ -594,6 +618,11 @@ function EditShowDetailsDialog({
       toast.error(postalClose.message);
       return;
     }
+    const lateEntrySave = lateEntrySurchargeToSave(lateEntry);
+    if (!isWusv && !lateEntrySave.ok) {
+      toast.error(lateEntrySave.message);
+      return;
+    }
     updateMutation.mutate({
       id: showId,
       name,
@@ -618,6 +647,8 @@ function EditShowDetailsDialog({
       // embedded RegionalFeesEditor); their RKC fee fields are left untouched
       // (undefined) so the single Save never clobbers the regional config.
       firstEntryFee: isWusv ? undefined : firstEntryFee ? poundsToPence(Number(firstEntryFee)) : null,
+      firstEntryFeeCc: isWusv ? undefined : poundsInputToPence(firstEntryFeeCc),
+      firstEntryFeeVariety: isWusv ? undefined : poundsInputToPence(firstEntryFeeVariety),
       subsequentEntryFee: isWusv ? undefined : subsequentEntryFee ? poundsToPence(Number(subsequentEntryFee)) : null,
       nfcEntryFee: isWusv ? undefined : nfcEntryFee ? poundsToPence(Number(nfcEntryFee)) : null,
       juniorHandlerFee: isWusv
@@ -626,6 +657,8 @@ function EditShowDetailsDialog({
       regionalFeeConfig: isWusv ? regionalPayload?.config ?? undefined : undefined,
       multiDogThreshold: isWusv ? undefined : multiDog.threshold ? Number(multiDog.threshold) : null,
       multiDogPackagePence: isWusv ? undefined : multiDog.packagePence ? poundsToPence(Number(multiDog.packagePence)) : null,
+      lateEntrySurchargePence: isWusv || !lateEntrySave.ok ? undefined : lateEntrySave.lateEntrySurchargePence,
+      lateEntrySurchargeFrom: isWusv || !lateEntrySave.ok ? undefined : lateEntrySave.lateEntrySurchargeFrom,
       startTime: startTime || null,
     });
   }
@@ -652,6 +685,9 @@ function EditShowDetailsDialog({
     setOnCallVet(show.onCallVet ?? '');
     setBannerImageUrl(show.bannerImageUrl ?? '');
     setFirstEntryFee(show.firstEntryFee != null ? (show.firstEntryFee / 100).toFixed(2) : '');
+    setFirstEntryFeeCc(penceToPoundsInput(show.firstEntryFeeCc));
+    setFirstEntryFeeVariety(penceToPoundsInput(show.firstEntryFeeVariety));
+    setLateEntry(lateEntrySurchargeFormFromShow(show));
     setSubsequentEntryFee(show.subsequentEntryFee != null ? (show.subsequentEntryFee / 100).toFixed(2) : '');
     setNfcEntryFee(show.nfcEntryFee != null ? (show.nfcEntryFee / 100).toFixed(2) : '');
     setJuniorHandlerFee(show.juniorHandlerFee != null ? (show.juniorHandlerFee / 100).toFixed(2) : '');
@@ -1089,11 +1125,30 @@ function EditShowDetailsDialog({
               </div>
             </div>
 
+            <FirstEntryFeeBands
+              idPrefix="edit-band"
+              boxes={bandBoxes}
+              cc={firstEntryFeeCc}
+              variety={firstEntryFeeVariety}
+              onCcChange={setFirstEntryFeeCc}
+              onVarietyChange={setFirstEntryFeeVariety}
+              ccHelp={bandBlankHelp('cc', { firstEntryFee: poundsInputToPence(firstEntryFee) })}
+              varietyHelp={bandBlankHelp('variety', { firstEntryFee: poundsInputToPence(firstEntryFee) })}
+            />
+
             <DiscountsSection
               showId={showId}
               multiDog={multiDog}
               onMultiDogChange={setMultiDog}
+              bandBoxes={bandBoxes}
+              bandShow={{
+                firstEntryFee: poundsInputToPence(firstEntryFee),
+                firstEntryFeeCc: poundsInputToPence(firstEntryFeeCc),
+                firstEntryFeeVariety: poundsInputToPence(firstEntryFeeVariety),
+              }}
             />
+
+            <LateEntrySurchargeSettings show={{ ...show, showScope }} firstEntryFeePence={poundsInputToPence(firstEntryFee)} value={lateEntry} onChange={setLateEntry} />
               </>
             )}
 

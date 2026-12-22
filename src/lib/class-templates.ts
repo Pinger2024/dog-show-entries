@@ -3,6 +3,8 @@
  * Each template defines which class definition names to include.
  */
 
+import { classNameAllowedAtShow } from './baby-puppy-rule';
+
 /** "Special Long Coat" classes are restricted to German Shepherd Dogs only. */
 const GSD_ONLY_CLASS_RE = /^Special Long Coat/i;
 const GSD_BREED_RE = /german shepherd/i;
@@ -31,7 +33,9 @@ export interface ClassTemplate {
  *  GSD-only templates are shown for single-breed shows (user picks if relevant).
  *  WUSV/SV shows have their own class management UI (/wusv-classes) — the
  *  RKC class templates don't apply, so for SV shows we only surface the
- *  handling add-ons. */
+ *  handling add-ons.
+ *  Classes the show may not schedule (Baby Puppy outside a breed club show) are
+ *  left out of each template, so read classNames from HERE, not CLASS_TEMPLATES. */
 export function getRelevantTemplates(
   showType?: string,
   showScope?: string,
@@ -48,7 +52,23 @@ export function getRelevantTemplates(
     if (t.showTypes && showType && !t.showTypes.includes(showType)) return false;
     if (t.showScopes && showScope && !t.showScopes.includes(showScope)) return false;
     return true;
-  });
+  }).map((t) =>
+    showScope
+      ? { ...t, classNames: t.classNames.filter((n) => classNameAllowedAtShow(n, { showScope, showRuleset })) }
+      : t,
+  );
+}
+
+/** The templates that can be set up once per breed at a multi-breed show.
+ *  Handling classes belong to the show, not to each breed, so they are left
+ *  out: picking one here used to create it for every breed ticked. */
+export function getPerBreedTemplates(showType: string, showScope: string): ClassTemplate[] {
+  return getRelevantTemplates(showType, showScope, 'rkc').filter((t) => !t.isHandling);
+}
+
+/** How many classes a per-breed setup creates: Dog and Bitch count separately. */
+export function perBreedClassTotal(breeds: number, classesPerBreed: number, splitBySex: boolean): number {
+  return breeds * classesPerBreed * (splitBySex ? 2 : 1);
 }
 
 export const CLASS_TEMPLATES: ClassTemplate[] = [

@@ -32,6 +32,7 @@
  * single-breed show carries a breed at all, breedless rows are grouped under
  * a single implicit-breed bucket with no name.
  */
+import { isMultiBreedShow, showBreedFold } from './class-order';
 
 export type ChampionshipClassSex = 'dog' | 'bitch';
 
@@ -61,8 +62,6 @@ export interface ChampionshipClassRequirementsInput {
   classes: ChampionshipClassInput[];
 }
 
-const SINGLE_BREED_FALLBACK_KEY = '__single_breed_fallback__';
-
 function classKind(name: string | null | undefined): 'open' | 'limit' | null {
   const normalised = name?.trim().toLowerCase() ?? '';
   if (normalised === 'open') return 'open';
@@ -85,10 +84,10 @@ export function missingChampionshipClasses({
 }: ChampionshipClassRequirementsInput): MissingChampionshipClass[] {
   if (showType !== 'championship' || showRuleset === 'wusv') return [];
 
-  const isSingleBreed = showScope === 'single_breed';
-  const fallbackBreed = isSingleBreed
-    ? classes.find((c) => c.breedId && c.breedName)
-    : undefined;
+  // Which breed each class counts for — the fold, ONE owner (showBreedFold,
+  // lib/class-order.ts): a single-breed show is one breed whatever each row
+  // carries; on a multi-breed show a class with no breed counts for none.
+  const breedOf = showBreedFold({ showScope }, classes, (c) => ({ breedId: c.breedId, breedName: c.breedName }));
 
   type Entry = {
     breedId: string | null;
@@ -101,33 +100,11 @@ export function missingChampionshipClasses({
   const breedMap = new Map<string, Entry>();
 
   for (const sc of classes) {
-    let key: string | null;
-    let breedId: string | null;
-    let breedName: string;
-    if (isSingleBreed) {
-      // A single-breed show IS one breed, whatever each row carries. Rows are
-      // allowed to have no breed FK, and a show can hold a MIX of rows with
-      // and without one — keyed by id those split into two half-empty groups
-      // that both read as incomplete (the old client merged them by name).
-      key = SINGLE_BREED_FALLBACK_KEY;
-      breedId = fallbackBreed?.breedId ?? sc.breedId ?? null;
-      breedName = fallbackBreed?.breedName?.trim() || sc.breedName?.trim() || 'the breed';
-    } else if (sc.breedId) {
-      key = sc.breedId;
-      breedId = sc.breedId;
-      breedName = sc.breedName?.trim() || 'the breed';
-    } else if (sc.breedName) {
-      // Multi-breed show, class row with no breed FK but a breed name to
-      // hand — the client's class shape has no id at all, only a name, so
-      // name is the only key it can group by. Server rows always carry the
-      // real id and take the branch above instead.
-      key = sc.breedName.trim();
-      breedId = null;
-      breedName = sc.breedName.trim();
-    } else {
-      // No breed FK and no breed name — nothing to attribute this class to.
-      continue;
-    }
+    const folded = breedOf(sc);
+    if (!folded) continue; // no breed FK and no breed name — nothing to attribute this class to
+    const key = folded.key;
+    const breedId = folded.breedId;
+    const breedName = folded.breedName || 'the breed';
 
     if (!breedMap.has(key)) {
       breedMap.set(key, { breedId, breedName, hasOpenDog: false, hasOpenBitch: false, hasLimitDog: false, hasLimitBitch: false });
@@ -172,6 +149,6 @@ export function championshipClassesComplete(input: ChampionshipClassRequirements
   if (input.showType !== 'championship' || input.showRuleset === 'wusv') return true;
   if (input.classes.length === 0) return true;
   const hasABreedGroup =
-    input.showScope === 'single_breed' || input.classes.some((c) => c.breedId || c.breedName);
+    !isMultiBreedShow(input) || input.classes.some((c) => c.breedId || c.breedName);
   return hasABreedGroup && missingChampionshipClasses(input).length === 0;
 }

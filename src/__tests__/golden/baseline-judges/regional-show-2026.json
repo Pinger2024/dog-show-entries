@@ -1,0 +1,165 @@
+{
+  "offers": [
+    {
+      "judge": "It Lphrz",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "Junior Handling",
+      "terms": null
+    },
+    {
+      "judge": "Zohoao Uklsjwtavrygtz",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes",
+      "terms": null
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "54b46e0eb7dd96d9c62904af54a8d16e021890b343d6547e9b90d063cc18e0e6",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Zohoao Uklsjwtavrygtz",
+      "Junior Handling — It Lphrz (Inqbchk)"
+    ],
+    "judgeList": [
+      {
+        "name": "Zohoao Uklsjwtavrygtz",
+        "displayName": "Zohoao Uklsjwtavrygtz",
+        "roles": [
+          "Dogs & Bitches"
+        ]
+      },
+      {
+        "name": "It Lphrz",
+        "displayName": "It Lphrz (Inqbchk)",
+        "roles": [
+          "Junior Handling"
+        ]
+      }
+    ],
+    "judgesByBreedName": {},
+    "judgeRingNumbers": null
+  },
+  "scheduleJudges": [
+    {
+      "name": "Zohoao Uklsjwtavrygtz",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Zohoao Uklsjwtavrygtz"
+    },
+    {
+      "name": "It Lphrz",
+      "affix": "Inqbchk",
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — It Lphrz (Inqbchk)"
+    }
+  ],
+  "classJudges": [
+    "1 Baby Puppy dog => Zohoao Uklsjwtavrygtz",
+    "2 Baby Puppy dog => Zohoao Uklsjwtavrygtz",
+    "3 SV Minor Puppy dog => Zohoao Uklsjwtavrygtz",
+    "4 SV Minor Puppy dog => Zohoao Uklsjwtavrygtz",
+    "5 SV Puppy dog => Zohoao Uklsjwtavrygtz",
+    "6 SV Puppy dog => Zohoao Uklsjwtavrygtz",
+    "7 SV Junior dog => Zohoao Uklsjwtavrygtz",
+    "8 SV Junior dog => Zohoao Uklsjwtavrygtz",
+    "9 SV Yearling dog => Zohoao Uklsjwtavrygtz",
+    "10 SV Yearling dog => Zohoao Uklsjwtavrygtz",
+    "11 Adult dog => Zohoao Uklsjwtavrygtz",
+    "12 Adult dog => Zohoao Uklsjwtavrygtz",
+    "13 Working dog => Zohoao Uklsjwtavrygtz",
+    "14 Working dog => Zohoao Uklsjwtavrygtz",
+    "15 Baby Puppy bitch => Zohoao Uklsjwtavrygtz",
+    "16 Baby Puppy bitch => Zohoao Uklsjwtavrygtz",
+    "17 SV Minor Puppy bitch => Zohoao Uklsjwtavrygtz",
+    "18 SV Minor Puppy bitch => Zohoao Uklsjwtavrygtz",
+    "19 SV Puppy bitch => Zohoao Uklsjwtavrygtz",
+    "20 SV Puppy bitch => Zohoao Uklsjwtavrygtz",
+    "21 SV Junior bitch => Zohoao Uklsjwtavrygtz",
+    "22 SV Junior bitch => Zohoao Uklsjwtavrygtz",
+    "23 SV Yearling bitch => Zohoao Uklsjwtavrygtz",
+    "24 SV Yearling bitch => Zohoao Uklsjwtavrygtz",
+    "25 Adult bitch => Zohoao Uklsjwtavrygtz",
+    "26 Adult bitch => Zohoao Uklsjwtavrygtz",
+    "27 Working bitch => Zohoao Uklsjwtavrygtz",
+    "28 Working bitch => Zohoao Uklsjwtavrygtz",
+    "- Junior Handler (6-11) mixed => It Lphrz",
+    "- Junior Handler (12-16) mixed => It Lphrz"
+  ],
+  "coverage": {
+    "coveredCount": 3,
+    "totalCount": 3,
+    "allCovered": true,
+    "items": [
+      {
+        "label": "Breed Classes",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 14,
+        "judges": [
+          "Zohoao Uklsjwtavrygtz"
+        ]
+      },
+      {
+        "label": "Breed Classes",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 14,
+        "judges": [
+          "Zohoao Uklsjwtavrygtz"
+        ]
+      },
+      {
+        "label": "Junior Handling",
+        "sex": null,
+        "isSpecialAwards": false,
+        "classCount": 2,
+        "judges": [
+          "It Lphrz"
+        ]
+      }
+    ]
+  },
+  "critique": [
+    "Zohoao Uklsjwtavrygtz"
+  ],
+  "conflicts": [
+    {
+      "judge": "It Lphrz",
+      "conflict": false
+    },
+    {
+      "judge": "Zohoao Uklsjwtavrygtz",
+      "conflict": true
+    }
+  ],
+  "awards": {
+    "best_dog": null,
+    "reserve_best_dog": null,
+    "best_bitch": null,
+    "reserve_best_bitch": null,
+    "dog_cc": null,
+    "bitch_cc": null,
+    "best_of_breed": null,
+    "best_puppy_in_breed": null,
+    "best_veteran_in_breed": null
+  },
+  "resultsSheet": {
+    "judges": [
+      "Zohoao Uklsjwtavrygtz"
+    ],
+    "jhJudges": [
+      "It Lphrz"
+    ]
+  },
+  "svResults": {
+    "breed": [
+      "Zohoao Uklsjwtavrygtz"
+    ],
+    "jh": [
+      "It Lphrz"
+    ]
+  }
+}

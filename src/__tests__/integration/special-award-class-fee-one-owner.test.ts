@@ -73,11 +73,22 @@ describe('special award class fee — one owner', () => {
   for (const rel of FEE_SITES) {
     it(`${rel} prices Special Award Classes through the one owner`, () => {
       const src = readFileSync(join(SRC, rel), 'utf8');
+      // Since 27 Nov 2026 (fee bands) the pricing paths build the engine's
+      // per-class input with classPricingInputs (lib/fee-calc.ts), which
+      // asks specialAwardClassFee — checked below.
       const usesOwner =
-        src.includes('specialAwardClassFee(') || src.includes('isSpecialAwardClass(');
+        src.includes('specialAwardClassFee(') ||
+        src.includes('isSpecialAwardClass(') ||
+        src.includes('classPricingInputs(');
       expect(usesOwner).toBe(true);
     });
   }
+
+  it('classPricingInputs (the per-class pricing owner) asks specialAwardClassFee', () => {
+    const src = readFileSync(join(SRC, 'lib', 'fee-calc.ts'), 'utf8');
+    const body = src.slice(src.indexOf('export function classPricingInputs('));
+    expect(body.slice(0, body.indexOf('\n}\n'))).toContain('specialAwardClassFee(');
+  });
 
   it('the predicate + fee helper live in exactly one file', () => {
     const owners = sourceFiles(SRC).filter((f) =>

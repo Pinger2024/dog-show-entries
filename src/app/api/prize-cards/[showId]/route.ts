@@ -10,7 +10,7 @@ import type { CompositeShowInfo } from '@/components/prize-cards/prize-card-comp
 import React from 'react';
 import { sanitizeFilename } from '@/lib/slugify';
 import { authenticatePdfRequest, makePdfResponse } from '@/lib/pdf-utils';
-import { resolveJudgeForClass } from '@/lib/judge-resolution';
+import { judgeForClass as judgeForClassOwner } from '@/lib/judging/class-judge';
 import { buildPrizeCardPages, type PrizeCardClassInput } from '@/lib/prize-card-pages';
 import { sectionClasses, buildClassLabelMap } from '@/lib/class-labels';
 import { fetchClubImage } from '@/lib/safe-image-fetch';
@@ -36,8 +36,8 @@ const LARGE_PDF_BYTES = 10 * 1024 * 1024;
  * etc" — each class's own placements in sequence, before the next class).
  * Per show_class: count CONFIRMED (non-deleted) entries — same filter as
  * secretary.getPrizeCardCounts — and resolve that class's OWN judge via
- * resolveJudgeForClass (Special Award Classes and Junior Handling must NOT
- * inherit the breed judge — see judge-resolution.ts). Classes are queried
+ * judgeForClass (Special Award Classes and Junior Handling must NOT
+ * inherit the breed judge — see src/lib/judging/class-judge.ts). Classes are queried
  * in sortOrder/classNumber order (same as the Judge's Book) and rebucketed
  * Mixed → Dog → Bitch → Special Awards → Junior Handling via the shared
  * `sectionClasses` helper (class-labels.ts) — the SAME running order every
@@ -110,11 +110,11 @@ export async function GET(
   const classLabelMap = buildClassLabelMap(showClassesRaw, show.showRuleset);
 
   // Per-class judge — Special Award Classes and Junior Handling classes get
-  // their OWN judge here, never the breed judge (the documented trap in
-  // judge-resolution.ts). Affix isn't part of resolveJudgeForClass's
-  // JudgeRef (the Judge's Book doesn't print it), so it's looked up
-  // separately by judge id from the same assignments query.
-  const judgeForClass = resolveJudgeForClass(judgeAssignments);
+  // their OWN judge here, never the breed judge: the one matcher
+  // (src/lib/judging/class-judge.ts). Affix isn't part of its ClassJudgeRef
+  // (the Judge's Book doesn't print it), so it's looked up separately by
+  // judge id from the same assignments query.
+  const judgeForClass = judgeForClassOwner(show, judgeAssignments);
   const affixByJudgeId = new Map<string, string | null>();
   for (const ja of judgeAssignments) {
     if (ja.judge?.id) affixByJudgeId.set(ja.judge.id, ja.judge.kennelClubAffix ?? null);

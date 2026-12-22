@@ -16,6 +16,7 @@ import { invitationsRouter } from './routers/invitations';
 import { adminRouter } from './routers/admin';
 import { adminDashboardRouter } from './routers/admin-dashboard';
 import { adminInvoicesRouter } from './routers/admin-invoices';
+import { adminProspectsRouter } from './routers/admin-prospects';
 import { secretaryApplicationsRouter } from './routers/secretary-applications';
 import { proRouter } from './routers/pro';
 import { backlogRouter } from './routers/backlog';
@@ -44,6 +45,7 @@ export const appRouter = createTRPCRouter({
   admin: adminRouter,
   adminDashboard: adminDashboardRouter,
   adminInvoices: adminInvoicesRouter,
+  adminProspects: adminProspectsRouter,
   applications: secretaryApplicationsRouter,
   pro: proRouter,
   backlog: backlogRouter,

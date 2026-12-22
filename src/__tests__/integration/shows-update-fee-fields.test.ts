@@ -12,6 +12,27 @@ import { makeSecretaryWithOrg, makeShow } from '../helpers/factories';
  * these fields again.
  */
 describe('shows.update — fee + multi-dog persistence', () => {
+  it('persists and clears the first-entry band prices, on the show and on a discount group', async () => {
+    const { user: secretary, org } = await makeSecretaryWithOrg();
+    const show = await makeShow({ organisationId: org.id, status: 'draft', showScope: 'group' });
+    const caller = createTestCaller(secretary);
+
+    await caller.shows.update({ id: show.id, firstEntryFee: 1900, firstEntryFeeCc: 3100, firstEntryFeeVariety: 1500 });
+    let reloaded = await testDb.query.shows.findFirst({ where: eq(shows.id, show.id) });
+    expect([reloaded?.firstEntryFeeCc, reloaded?.firstEntryFeeVariety]).toEqual([3100, 1500]);
+
+    await caller.shows.update({ id: show.id, firstEntryFeeCc: null, firstEntryFeeVariety: null });
+    reloaded = await testDb.query.shows.findFirst({ where: eq(shows.id, show.id) });
+    expect([reloaded?.firstEntryFee, reloaded?.firstEntryFeeCc, reloaded?.firstEntryFeeVariety]).toEqual([1900, null, null]);
+
+    const group = await caller.secretary.createDiscountGroup({
+      showId: show.id, label: 'Members', firstEntryFeePence: 2800, firstEntryFeeVarietyPence: 1200,
+    });
+    expect([group.firstEntryFeeCcPence, group.firstEntryFeeVarietyPence]).toEqual([null, 1200]);
+    const updated = await caller.secretary.updateDiscountGroup({ id: group.id, firstEntryFeeCcPence: 2900, firstEntryFeeVarietyPence: null });
+    expect([updated.firstEntryFeeCcPence, updated.firstEntryFeeVarietyPence]).toEqual([2900, null]);
+  });
+
   it('persists multi-dog threshold + package price', async () => {
     const { user: secretary, org } = await makeSecretaryWithOrg();
     const show = await makeShow({
