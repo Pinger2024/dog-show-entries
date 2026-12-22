@@ -8,6 +8,8 @@
 import path from 'node:path';
 import sharp from 'sharp';
 import { db } from '@/server/db';
+import { breedGroupRank } from '@/lib/class-order';
+import { loadBreedGroupOrder } from './class-order';
 import { and, eq, isNull, asc, sql } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
 import { formatLondonLongDateNoComma } from '@/lib/date-utils';
@@ -27,13 +29,15 @@ import { uploadToR2, getPublicUrl } from '@/server/services/storage';
 import type { RegionalFeeConfig } from '@/server/db/schema/shows';
 import { buildClassLabelMap, isSpecialAwardClass } from '@/lib/class-labels';
 import { stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
-import { resolveJudgeForClass } from '@/lib/judge-resolution';
+import { judgeForClass as judgeForClassOwner } from '@/lib/judging/class-judge';
+import { ringBoardRings } from '@/lib/judging/ring-board';
 import {
   buildCatalogueSnapshot,
   renderCatalogueFromSnapshot,
   type CatalogueFormat,
 } from '@/server/services/catalogue-snapshot';
 import { isCatalogueFormat, UnsupportedCatalogueFormatError } from '@/server/services/catalogue-jobs';
+import { isPanelRow, isSpecialAwardsClassesRow } from '@/lib/judging/kinds';
 
 // ── Catalogue PDF ──
 
@@ -122,8 +126,9 @@ export async function generatePrizeCardsPdf(
   // on a single-breed show, where every assignment carries breed_id = null.
   // The grading cards were written by copying THIS block, and inherited the bug
   // with it — Mandy caught it on North East's cards, 2026-08-21. Converged so
-  // there is one implementation to be right rather than three to keep in step.
-  const judgeForClass = resolveJudgeForClass(judgeAssignments);
+  // there is one implementation to be right rather than three to keep in step
+  // (now src/lib/judging/class-judge.ts).
+  const judgeForClass = judgeForClassOwner(show, judgeAssignments);
 
   const prizeCardLabelMap = buildClassLabelMap(showClasses, show.showRuleset);
   const filteredShowClasses = onlySac
@@ -167,7 +172,7 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
 
   if (!show) throw new Error(`Show ${showId} not found`);
 
-  const [showClasses, judgeAssignments, showSponsors, discountGroups, advertRows, sundryItemRows, showBreedRows] = await Promise.all([
+  const [showClasses, judgeAssignments, showSponsors, discountGroups, advertRows, sundryItemRows, showBreedRows, groupOrder] = await Promise.all([
     db.query.showClasses.findMany({
       where: eq(schema.showClasses.showId, showId),
       with: {
@@ -201,6 +206,7 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
       where: eq(schema.showBreeds.showId, showId),
       columns: { breedId: true, ccOffered: true },
     }),
+    loadBreedGroupOrder(db),
   ]);
 
   const adverts = advertRows.map((ad) => ({
@@ -230,11 +236,11 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
   for (const ja of judgeAssignments) {
     if (!ja.judge?.id || !ja.judge?.name) continue;
     const subjectToRkcApproval = (ja as { subjectToRkcApproval?: boolean }).subjectToRkcApproval === true;
-    if (ja.isSpecialAwardsClassesJudge) {
+    if (isSpecialAwardsClassesRow(ja)) {
       specialAwardsJudges.push({ name: ja.judge.name, subjectToRkcApproval });
       continue;
     }
-    if (ja.judgeRoleId) continue;
+    if (isPanelRow(ja)) continue;
     const key = ja.judge.id;
     const existing = judgeEntries.get(key);
     if (existing) {
@@ -257,7 +263,7 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
 
   // Multi-breed panel judges (group-level + show-level). Empty for single-breed.
   const panelJudges: SchedulePanelJudge[] = judgeAssignments
-    .filter((ja) => ja.judgeRoleId && ja.judge?.name && ja.judgeRole)
+    .filter((ja) => isPanelRow(ja) && ja.judge?.name && ja.judgeRole)
     .map((ja) => {
       const subjectToRkcApproval = (ja as { subjectToRkcApproval?: boolean }).subjectToRkcApproval === true;
       const baseName = ja.judge!.kennelClubAffix
@@ -338,9 +344,8 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
     classType: sc.classDefinition?.type ?? null,
     svCoatType: (sc as { svCoatType?: 'stock' | 'long_stock' | null }).svCoatType ?? null,
     breedGroupName: sc.breed?.group?.name ?? sc.classGroup ?? null,
-    breedGroupSortOrder: sc.breed?.group?.sortOrder ?? (sc.classGroup
-      ? ['Gundog', 'Hound', 'Pastoral', 'Terrier', 'Toy', 'Utility', 'Working'].indexOf(sc.classGroup) + 1
-      : null),
+    // RKC group order from breed_groups (lib/class-order.ts), never typed out.
+    breedGroupSortOrder: sc.breed?.group?.sortOrder ?? breedGroupRank(sc.classGroup, groupOrder),
     classGroup: sc.classGroup,
     entryFee: sc.entryFee ?? null,
     ccOffered: sc.breedId ? ccOfferedByBreed.get(sc.breedId) === true : false,
@@ -398,16 +403,22 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
     onCallVet: show.onCallVet,
     description: show.description,
     firstEntryFee: show.firstEntryFee,
+    firstEntryFeeCc: show.firstEntryFeeCc ?? null,
+    firstEntryFeeVariety: show.firstEntryFeeVariety ?? null,
     subsequentEntryFee: show.subsequentEntryFee,
     nfcEntryFee: show.nfcEntryFee,
     juniorHandlerFee: show.juniorHandlerFee ?? null,
     multiDogThreshold: show.multiDogThreshold ?? null,
     multiDogPackagePence: show.multiDogPackagePence ?? null,
+    lateEntrySurchargePence: show.lateEntrySurchargePence ?? null,
+    lateEntrySurchargeFrom: show.lateEntrySurchargeFrom ?? null,
     regionalFeeConfig:
       (show as { regionalFeeConfig?: RegionalFeeConfig | null }).regionalFeeConfig ?? null,
     discountGroups: discountGroups.map((g) => ({
       label: g.label,
       firstEntryFeePence: g.firstEntryFeePence,
+      firstEntryFeeCcPence: g.firstEntryFeeCcPence ?? null,
+      firstEntryFeeVarietyPence: g.firstEntryFeeVarietyPence ?? null,
       multiDogPackagePence: g.multiDogPackagePence,
     })),
     acceptsPostalEntries: show.acceptsPostalEntries ?? false,
@@ -528,54 +539,17 @@ export async function generateRingBoardPdf(showId: string): Promise<Buffer> {
     entryCountMap.set(row.showClassId, Number(row.count));
   }
 
-  // Build ring→judge, breed→ring maps
-  const breedRingMap = new Map<string | null, string>();
-  const ringJudgeMap = new Map<string, string>();
-  for (const ja of judgeAssignments) {
-    if (ja.breedId && ja.ringId) breedRingMap.set(ja.breedId, ja.ringId);
-    if (ja.ringId && ja.judge?.name) ringJudgeMap.set(ja.ringId, ja.judge.name);
-  }
-
+  // Which ring each class is in, and who judges there: the one owner
+  // (src/lib/judging/ring-board.ts) — the same as the ring-board route.
   const ringBoardLabelMap = buildClassLabelMap(showClasses, show.showRuleset);
-
-  const ringData: RingBoardRing[] = rings.map((ring) => {
-    const ringClasses = showClasses.filter((sc) => {
-      const assignedRingId = sc.breedId ? breedRingMap.get(sc.breedId) : null;
-      return assignedRingId === ring.id;
-    });
-
-    // Group classes by breed to match RingBoardRing.breeds shape
-    const breedMap = new Map<string, {
-      breedName: string | null;
-      classes: { classLabel: string; className: string; sex: string | null; entryCount: number }[];
-      totalEntries: number;
-    }>();
-    for (const sc of ringClasses) {
-      const breedKey = sc.breed?.name ?? '__unspecified__';
-      if (!breedMap.has(breedKey)) {
-        breedMap.set(breedKey, {
-          breedName: sc.breed?.name ?? null,
-          classes: [],
-          totalEntries: 0,
-        });
-      }
-      const entryCount = entryCountMap.get(sc.id) ?? 0;
-      const grp = breedMap.get(breedKey)!;
-      grp.classes.push({
-        classLabel: ringBoardLabelMap.get(sc.id) ?? '',
-        className: sc.classDefinition?.name ?? '',
-        sex: sc.sex,
-        entryCount,
-      });
-      grp.totalEntries += entryCount;
-    }
-
-    return {
-      ringNumber: ring.ringNumber,
-      judgeName: ringJudgeMap.get(ring.id) ?? null,
-      breeds: Array.from(breedMap.values()),
-    };
-  });
+  const ringData: RingBoardRing[] = ringBoardRings(
+    show,
+    rings,
+    judgeAssignments,
+    showClasses,
+    (sc) => ringBoardLabelMap.get(sc.id) ?? '',
+    (sc) => entryCountMap.get(sc.id) ?? 0,
+  );
 
   const showInfo: RingBoardShowInfo = {
     name: show.name,

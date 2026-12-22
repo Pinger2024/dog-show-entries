@@ -3,17 +3,21 @@ import { Text, View } from '@react-pdf/renderer';
 import { formatCurrency, NFC_MIN_AGE_WEEKS } from '@/lib/date-utils';
 import { getRkcScheduleProfile, type RkcRegulationYear } from '@/lib/rkc-schedule-profile';
 import { RKC_JUDGES_WELFARE_STATEMENT } from '@/lib/rkc-statements';
+import { firstEntryFeePhrase, lateEntrySurchargeSentence } from '@/lib/fee-wording';
 import type { ScheduleShowInfo } from './types';
 import { C, formatTime, s } from './styles';
 import { Rule } from './elements';
 
 function entryFees(show: ScheduleShowInfo): string {
   const parts = [
-    show.firstEntryFee != null ? formatCurrency(show.firstEntryFee) + ' first entry' : null,
+    // ONE owner for first-entry wording (fee bands): lib/fee-wording.
+    firstEntryFeePhrase(show, show.discountGroups),
     show.subsequentEntryFee != null ? formatCurrency(show.subsequentEntryFee) + ' each subsequent entry with the same dog' : null,
-    ...show.discountGroups.map((group) => group.label + ': ' + formatCurrency(group.firstEntryFeePence) + ' first entry'),
+    ...show.discountGroups.map((group) => group.label + ': ' + firstEntryFeePhrase(show, show.discountGroups, group)),
     show.nfcEntryFee != null ? 'NFC: ' + formatCurrency(show.nfcEntryFee) : null,
     show.juniorHandlerFee != null ? 'Junior Handling: ' + formatCurrency(show.juniorHandlerFee) : null,
+    // Late online entry surcharge — ONE owner for its words: lib/fee-wording.
+    lateEntrySurchargeSentence(show),
   ].filter(Boolean);
   return parts.length > 0 ? parts.join('; ') : 'See the entry form';
 }

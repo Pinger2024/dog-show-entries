@@ -1,5 +1,6 @@
 import { pgEnum } from 'drizzle-orm/pg-core';
 import { ACHIEVEMENT_TYPES } from '@/lib/placements';
+import { JUDGE_ASSIGNMENT_KINDS } from '@/lib/judging/kinds';
 
 export const showTypeEnum = pgEnum('show_type', [
   'companion',
@@ -372,3 +373,46 @@ export const svGradeEnum = pgEnum('sv_grade', [
   'p',
   'wv',
 ]);
+
+// ── Clubs to contact (admin prospect list). Values are mirrored by the startup
+// migration `migrateProspectClubs`; keep both in step. ──
+export const prospectClubTypeEnum = pgEnum('prospect_club_type', [
+  'breed_club',
+  'regional_group',
+  'breed_council',
+  'general_society',
+  'other',
+]);
+
+export const prospectEntrySystemEnum = pgEnum('prospect_entry_system', [
+  'unknown',
+  'fossedata',
+  'higham_press',
+  'mbj_zooza',
+  'online_show_entry',
+  'dog_biz',
+  'arena',
+  'postal_only',
+  'remi',
+  'other',
+]);
+
+export const prospectContactDirectionEnum = pgEnum('prospect_contact_direction', ['out', 'in']);
+
+export const prospectContactChannelEnum = pgEnum('prospect_contact_channel', [
+  'phone',
+  'letter',
+  'email',
+  'facebook',
+  'in_person',
+  'other',
+]);
+
+export const prospectContactOutcomeEnum = pgEnum('prospect_contact_outcome', [
+  'interested',
+  'not_now',
+  'not_interested',
+]);
+// What a judge-assignment row is (judge-assignment redesign, 27 Nov 2026).
+// JUDGE_ASSIGNMENT_KINDS is the canonical list — see src/lib/judging/kinds.ts.
+export const judgeAssignmentKindEnum = pgEnum('judge_assignment_kind', JUDGE_ASSIGNMENT_KINDS);

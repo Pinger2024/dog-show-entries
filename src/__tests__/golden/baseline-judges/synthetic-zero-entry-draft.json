@@ -1,0 +1,121 @@
+{
+  "offers": [
+    {
+      "judge": "Hlzv Weleg Sawoi",
+      "breedLine": "Rottweiler",
+      "classificationLine": "Rottweiler Dogs & Bitches classes",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [
+          "The Judge confirms that they are at Level 2 or above of the Royal Kennel Club Judges Education Programme (JEP) for this breed (Rottweiler). This does not apply to a judge who lives overseas.",
+          "From accepting this offer, the Judge will not accept any other appointment to judge this breed (Rottweiler) before the date of this show.",
+          "The Judge must tell the Society of every appointment to judge this breed (Rottweiler) that they have already agreed to. The Judge does this when accepting."
+        ],
+        "alreadyAgreedQuestion": "Have you already agreed to judge this breed (Rottweiler) anywhere before the date of this show?",
+        "alreadyAgreedNotice": "When you accept, you will be asked whether you have already agreed to judge this breed (Rottweiler) anywhere before the date of this show."
+      }
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "e98514c9373955f7e60bff0abaebe74f41e5677173d3ab97ce72e52dd9d6e493",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Hlzv Weleg Sawoi"
+    ],
+    "judgeList": [
+      {
+        "name": "Hlzv Weleg Sawoi",
+        "displayName": "Hlzv Weleg Sawoi",
+        "roles": [
+          "Dogs & Bitches"
+        ]
+      }
+    ],
+    "judgesByBreedName": {
+      "Rottweiler": "Hlzv Weleg Sawoi"
+    },
+    "judgeRingNumbers": {
+      "Rottweiler": "1"
+    }
+  },
+  "scheduleJudges": [
+    {
+      "name": "Hlzv Weleg Sawoi",
+      "affix": null,
+      "breeds": [
+        "Rottweiler"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Hlzv Weleg Sawoi"
+    }
+  ],
+  "classJudges": [
+    "1 Puppy dog => Hlzv Weleg Sawoi",
+    "2 Puppy bitch => Hlzv Weleg Sawoi",
+    "3 Junior dog => Hlzv Weleg Sawoi",
+    "4 Junior bitch => Hlzv Weleg Sawoi",
+    "5 Open dog => Hlzv Weleg Sawoi",
+    "6 Open bitch => Hlzv Weleg Sawoi"
+  ],
+  "coverage": {
+    "coveredCount": 2,
+    "totalCount": 2,
+    "allCovered": true,
+    "items": [
+      {
+        "label": "Rottweiler",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 3,
+        "judges": [
+          "Hlzv Weleg Sawoi"
+        ]
+      },
+      {
+        "label": "Rottweiler",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 3,
+        "judges": [
+          "Hlzv Weleg Sawoi"
+        ]
+      }
+    ]
+  },
+  "critique": [
+    "Hlzv Weleg Sawoi"
+  ],
+  "conflicts": [
+    {
+      "judge": "Hlzv Weleg Sawoi",
+      "conflict": true
+    }
+  ],
+  "awards": {
+    "best_dog": "Hlzv Weleg Sawoi",
+    "reserve_best_dog": "Hlzv Weleg Sawoi",
+    "best_bitch": "Hlzv Weleg Sawoi",
+    "reserve_best_bitch": "Hlzv Weleg Sawoi",
+    "dog_cc": "Hlzv Weleg Sawoi",
+    "bitch_cc": "Hlzv Weleg Sawoi",
+    "best_of_breed": "Hlzv Weleg Sawoi",
+    "best_puppy_in_breed": "Hlzv Weleg Sawoi",
+    "best_veteran_in_breed": "Hlzv Weleg Sawoi"
+  },
+  "resultsSheet": {
+    "judges": [
+      "Hlzv Weleg Sawoi"
+    ],
+    "jhJudges": []
+  },
+  "svResults": {
+    "breed": [
+      "Hlzv Weleg Sawoi"
+    ],
+    "jh": []
+  }
+}

@@ -35,10 +35,13 @@ import { verifyOrgAccess } from '../verify-org-access';
 import { fetchClubImage } from '@/lib/safe-image-fetch';
 import { getBaseUrl } from '@/server/lib/utils';
 import { ACHIEVEMENT_TYPES } from '@/lib/placements';
+import { JUDGE_ASSIGNMENT_KINDS, isBreedRow, isRefereeRow } from '@/lib/judging/kinds';
+import { judgeForClass } from '@/lib/judging/class-judge';
+import { assignmentValuesOrBadRequest, kindForJudgeRole, kindOfUnstatedRow } from '@/server/services/judge-assignment-kind';
+import { JUDGE_ASSIGNMENT_KEY_COLUMNS } from '@/server/db/schema/judge-assignments';
 import { findClearedPedigreeFields, pedigreeClearMessage } from '@/lib/dog-pedigree';
 import { findDogRegistrationClash, dogRegistrationClashMessage } from '@/lib/dog-registration-clash';
 import { entryRequirements } from '@/lib/entry-requirements';
-import { computeOrderFees, type FeeContext } from '@/lib/fee-calc';
 import { computeRegionalOrderFees, regionalClassFlatFee } from '@/lib/regional-fee-calc';
 import { countPriorRegionalPayingDogs } from '@/server/services/regional-pricing';
 import { validateSundrySelection } from '@/server/services/sundry-selection';
@@ -67,8 +70,13 @@ import {
 } from '@/lib/show-setup-requirements';
 import { wizardStepPath, wizardStepLabel, type WizardStepKey } from '@/lib/show-setup-steps';
 import { isUnnumberedClassDef, looksLikeJuniorHandlingName, JUNIOR_HANDLING_USE_STANDARD_MESSAGE } from '@/lib/class-labels';
+import { compareClassDefinitionDefault } from '@/lib/class-order';
+import { applyShowClassOrder, insertClassesInOrder } from '@/server/services/class-order';
+import { BABY_PUPPY_NOT_ALLOWED_MESSAGE, classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
 import { buildWusvClassRows, loadWusvClassDefs } from '@/server/services/wusv-class-setup';
 import { newShowClassBreed } from '@/lib/show-class-breed';
+import { VARIETY_GROUP_NEEDED_MESSAGE, parseVarietyClassName, varietyNeedsGroup } from '@/lib/variety-class';
+import { changeClassification, loadClassification, planChangeInput, removeShowClasses } from '@/server/services/classification';
 import {
   shows,
   entries,
@@ -213,7 +221,7 @@ function buildJudgeBreedText(
   return [...new Set(parts)].join(', ') || 'All breeds';
 }
 
-import { buildJudgeBreedAndClassification } from '@/lib/judge-breed-classification';
+import { buildJudgeBreedAndClassification, judgeClassificationWith } from '@/lib/judge-breed-classification';
 import { judgeOfferDetails, judgeOfferShowWith, renderJudgeOfferEmail } from '@/server/services/judge-offer-email';
 
 /**
@@ -690,10 +698,13 @@ export const secretaryRouter = createTRPCRouter({
       return { deleted: true };
     }),
 
+  // For picking a breed's classes, so without the group and stakes classes
+  // ("AVNSC Puppy"): those are added by group, in the breed-by-breed editor.
   listClassDefinitions: publicProcedure.query(async ({ ctx }) => {
-    return ctx.db.query.classDefinitions.findMany({
+    const all = await ctx.db.query.classDefinitions.findMany({
       orderBy: (cd, { asc }) => [asc(cd.sortOrder), asc(cd.name)],
     });
+    return all.filter((cd) => !parseVarietyClassName(cd.name));
   }),
 
   updateOrganisation: secretaryProcedure
@@ -2135,28 +2146,15 @@ export const secretaryRouter = createTRPCRouter({
         }),
       ]);
       if (!targetShow || !classDefinition) throw new TRPCError({ code: 'NOT_FOUND' });
-      if (
-        targetShow.showRuleset !== 'wusv' &&
-        targetShow.showScope !== 'single_breed' &&
-        classDefinition.name.trim().toLowerCase() === 'baby puppy'
-      ) {
+      if (!classNameAllowedAtShow(classDefinition.name, targetShow)) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Baby Puppy classes may only be scheduled at breed club shows under RKC rules.',
+          message: BABY_PUPPY_NOT_ALLOWED_MESSAGE,
         });
       }
-      const isGroupVarietyClass = /^(avnsc|avibr|any variety not separately classified|any variety imported breed register)$/i.test(classDefinition.name.trim());
-      if (isGroupVarietyClass && input.classGroup == null) {
-        if (targetShow.scheduleData?.judgedOnGroupSystem) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: 'Choose the RKC breed group for this AVNSC or AVIBR class.' });
-        }
+      if (varietyNeedsGroup(classDefinition.name) && input.classGroup == null && targetShow.scheduleData?.judgedOnGroupSystem) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: VARIETY_GROUP_NEEDED_MESSAGE });
       }
-
-      // Get max sort order for this show
-      const [maxSort] = await ctx.db
-        .select({ max: sql<number>`coalesce(max(${showClasses.sortOrder}), -1)` })
-        .from(showClasses)
-        .where(eq(showClasses.showId, input.showId));
 
       // Which breed the class is saved with — one owner (lib/show-class-breed.ts):
       // "Any breed" + Combined on a single-breed show takes the show's breed, or
@@ -2167,19 +2165,19 @@ export const secretaryRouter = createTRPCRouter({
         breedId: input.breedId,
       });
 
-      const [created] = await ctx.db
-        .insert(showClasses)
-        .values({
-          showId: input.showId,
-          classDefinitionId: input.classDefinitionId,
-          breedId: breed.breedId,
-          classGroup: input.classGroup ?? null,
-          sex: input.sex ?? null,
-          entryFee: input.entryFee,
-          sortOrder: (Number(maxSort?.max) ?? -1) + 1,
-          isBreedSpecific: breed.isBreedSpecific,
-        })
-        .returning();
+      // Where it goes, one owner (lib/class-order.ts): into its breed (or its
+      // group's variety classes) and section, by class_definitions.sortOrder.
+      // Existing class numbers stay; the new class has none until the secretary
+      // presses Auto-number — as it always has.
+      const [created] = await insertClassesInOrder(ctx.db, input.showId, [{
+        showId: input.showId,
+        classDefinitionId: input.classDefinitionId,
+        breedId: breed.breedId,
+        classGroup: input.classGroup ?? null,
+        sex: input.sex ?? null,
+        entryFee: input.entryFee,
+        isBreedSpecific: breed.isBreedSpecific,
+      }], { numbers: false });
       return created!;
     }),
 
@@ -2198,64 +2196,31 @@ export const secretaryRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
-      // Sort class definition IDs in proper RKC show order:
-      // 1. Age classes (youngest first, Veteran last)
-      // 2. Achievement classes (Maiden through Open)
-      // 3. Special classes
-      // 4. Junior Handler classes
+      // The classes start in class_definitions.sortOrder — the ONE default
+      // (compareClassDefinitionDefault, lib/class-order.ts); insertClassesInOrder
+      // then puts each one in its breed and section.
       const classDefRows = await ctx.db.query.classDefinitions.findMany({
         where: inArray(classDefinitions.id, input.classDefinitionIds),
         columns: { id: true, sortOrder: true, type: true, name: true },
       });
+      classDefRows.sort(compareClassDefinitionDefault);
 
       const targetShow = await ctx.db.query.shows.findFirst({
         where: eq(shows.id, input.showId),
         columns: { showScope: true, showRuleset: true, breedId: true },
       });
       if (!targetShow) throw new TRPCError({ code: 'NOT_FOUND' });
-      if (
-        targetShow.showRuleset !== 'wusv' &&
-        targetShow.showScope !== 'single_breed' &&
-        classDefRows.some((row) => row.name.trim().toLowerCase() === 'baby puppy')
-      ) {
+      if (classDefRows.some((row) => !classNameAllowedAtShow(row.name, targetShow))) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Baby Puppy classes may only be scheduled at breed club shows under RKC rules.',
+          message: BABY_PUPPY_NOT_ALLOWED_MESSAGE,
         });
       }
 
-      // RKC type ordering: age first (but Veteran last), then achievement, special, junior_handler
-      const typeOrder: Record<string, number> = {
-        age: 0,
-        achievement: 1,
-        special: 2,
-        junior_handler: 3,
-      };
-
-      classDefRows.sort((a, b) => {
-        const isVeteranA = a.name.toLowerCase().includes('veteran');
-        const isVeteranB = b.name.toLowerCase().includes('veteran');
-
-        // Veteran always sorts after all standard age + achievement classes
-        if (isVeteranA && !isVeteranB) return 1;
-        if (!isVeteranA && isVeteranB) return -1;
-        if (isVeteranA && isVeteranB) return a.sortOrder - b.sortOrder;
-
-        // Sort by type group, then by sortOrder within each type
-        const typeA = typeOrder[a.type] ?? 99;
-        const typeB = typeOrder[b.type] ?? 99;
-        if (typeA !== typeB) return typeA - typeB;
-        return a.sortOrder - b.sortOrder;
-      });
-
       const sortedClassDefIds = classDefRows.map((cd) => cd.id);
 
-      // Start from max existing sortOrder so we don't collide with existing classes
-      const [maxSort] = await ctx.db
-        .select({ max: sql<number>`coalesce(max(${showClasses.sortOrder}), -1)` })
-        .from(showClasses)
-        .where(eq(showClasses.showId, input.showId));
-      let sortOrder = (Number(maxSort?.max) ?? -1) + 1;
+      // Placeholder running order — insertClassesInOrder writes the real one.
+      let sortOrder = 0;
 
       const values: Array<{
         showId: string;
@@ -2356,7 +2321,12 @@ export const secretaryRouter = createTRPCRouter({
       }
 
       if (values.length > 0) {
-        await ctx.db.insert(showClasses).values(values);
+        // Insert in place and renumber the whole show down THE order, in one
+        // transaction — one INSERT, one UPDATE (lib/class-order.ts). It used to
+        // append at the end and renumber in raw sortOrder, which moved a mixed
+        // Veteran stored last from class 1 to the end (BAGSD's live classes).
+        // Junior Handler + Special Award Classes stay unnumbered (bug hunt #5).
+        await insertClassesInOrder(ctx.db, input.showId, values, { numbers: true });
 
         // Keep the explicit per-show breed configuration in step when a
         // secretary adds breeds after initial show creation. Championship
@@ -2373,23 +2343,6 @@ export const secretaryRouter = createTRPCRouter({
               displayOrder,
             })),
           ).onConflictDoNothing();
-        }
-
-        // Auto-number breed classes in sort order. Junior Handler + Special
-        // Award Classes stay unnumbered (classNumber=null) — they sit outside
-        // the RKC-licensed count and render as JHA/JHB and A/B/C (bug hunt #5).
-        const allClasses = await ctx.db.query.showClasses.findMany({
-          where: eq(showClasses.showId, input.showId),
-          with: { classDefinition: true },
-          orderBy: [asc(showClasses.sortOrder)],
-        });
-        let numbered = 0;
-        for (let i = 0; i < allClasses.length; i++) {
-          const classNumber = isUnnumberedClassDef(allClasses[i]!.classDefinition) ? null : ++numbered;
-          await ctx.db
-            .update(showClasses)
-            .set({ classNumber })
-            .where(eq(showClasses.id, allClasses[i]!.id));
         }
       }
 
@@ -2504,12 +2457,8 @@ export const secretaryRouter = createTRPCRouter({
       if (!sc) throw new TRPCError({ code: 'NOT_FOUND', message: 'Class not found' });
       await verifyShowAccess(ctx.db, ctx.session.user.id, sc.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
-      const [deleted] = await ctx.db
-        .delete(showClasses)
-        .where(eq(showClasses.id, input.showClassId))
-        .returning({ id: showClasses.id });
-
-      return deleted!;
+      await removeShowClasses(ctx.db, sc.showId, [input.showClassId]);
+      return { id: input.showClassId };
     }),
 
   bulkDeleteShowClasses: secretaryProcedure
@@ -2522,29 +2471,57 @@ export const secretaryRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
-      // Check for existing entries on any of these classes
-      const existingEntries = await ctx.db.query.entryClasses.findFirst({
-        where: inArray(entryClasses.showClassId, input.showClassIds),
-        columns: { id: true },
+      return { deleted: await removeShowClasses(ctx.db, input.showId, input.showClassIds) };
+    }),
+
+  // ── Breed-by-breed classes of an all-breed show ─────────
+
+  /** A show's classes as a plan: the editor's starting point, and "same as last year". */
+  getClassification: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const { plan, ccBreedIds } = await loadClassification(ctx.db, input.showId);
+      return { plan, ccBreedIds };
+    }),
+
+  /** The club's earlier all-breed shows that have classes, latest first. */
+  previousClassifications: secretaryProcedure
+    .input(z.object({ organisationId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyOrgAccess(ctx.db, ctx.session.user.id, input.organisationId, { callerIsAdmin: ctx.callerIsAdmin });
+      const rows = await ctx.db.query.shows.findMany({
+        where: and(eq(shows.organisationId, input.organisationId), eq(shows.showScope, 'general'), eq(shows.showRuleset, 'rkc')),
+        columns: { id: true, name: true, startDate: true },
+        with: { showClasses: { columns: { breedId: true } } },
+        orderBy: [desc(shows.startDate)],
+        limit: 10,
       });
-      if (existingEntries) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message: 'Cannot delete — one or more of these classes already has entries. Remove the entries first.',
-        });
-      }
+      return rows
+        .filter((s) => s.showClasses.length > 0)
+        .map((s) => ({
+          id: s.id,
+          name: s.name,
+          startDate: s.startDate,
+          breeds: new Set(s.showClasses.flatMap((c) => c.breedId ?? [])).size,
+          classes: s.showClasses.length,
+        }));
+    }),
 
-      const deleted = await ctx.db
-        .delete(showClasses)
-        .where(
-          and(
-            inArray(showClasses.id, input.showClassIds),
-            eq(showClasses.showId, input.showId)
-          )
-        )
-        .returning({ id: showClasses.id });
-
-      return { deleted: deleted.length };
+  saveClassification: secretaryProcedure
+    .input(z.object({
+      showId: z.string().uuid(),
+      add: z.array(planChangeInput).max(6000),
+      remove: z.array(planChangeInput).max(6000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const show = await ctx.db.query.shows.findFirst({
+        where: eq(shows.id, input.showId),
+        columns: { id: true, status: true, showScope: true, showRuleset: true, breedId: true, firstEntryFee: true, juniorHandlerFee: true },
+      });
+      if (!show) throw new TRPCError({ code: 'NOT_FOUND' });
+      return changeClassification(ctx.db, show, input);
     }),
 
   reorderClasses: secretaryProcedure
@@ -2557,32 +2534,11 @@ export const secretaryRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
-      // Load class types so Junior Handler + Special Award Classes stay
-      // UNnumbered (classNumber=null) — only RKC-licensed breed classes get a
-      // running number, matching autoAssignClassNumbers (bug hunt #5).
-      const classDefs = await ctx.db.query.showClasses.findMany({
-        where: and(inArray(showClasses.id, input.classIds), eq(showClasses.showId, input.showId)),
-        with: { classDefinition: true },
-      });
-      const defById = new Map(classDefs.map((c) => [c.id, c.classDefinition]));
-
-      await ctx.db.transaction(async (tx) => {
-        let numbered = 0;
-        await Promise.all(
-          input.classIds.map((id, i) => {
-            const classNumber = isUnnumberedClassDef(defById.get(id)) ? null : ++numbered;
-            return tx
-              .update(showClasses)
-              .set({ sortOrder: i, classNumber })
-              .where(
-                and(
-                  eq(showClasses.id, id),
-                  eq(showClasses.showId, input.showId)
-                )
-              );
-          })
-        );
-      });
+      // The secretary's drag is kept within each section; a move across a
+      // section or a breed lands back where THE order puts it (lib/class-order.ts).
+      // Then the show is renumbered down that order — Junior Handler + Special
+      // Award Classes unnumbered (bug hunt #5) — in one statement.
+      await applyShowClassOrder(ctx.db, input.showId, { numbers: true, secretaryOrder: input.classIds });
       return { updated: input.classIds.length };
     }),
 
@@ -2593,84 +2549,13 @@ export const secretaryRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
-      // Fetch all classes with breed group info for ordering
-      const classes = await ctx.db.query.showClasses.findMany({
-        where: eq(showClasses.showId, input.showId),
-        with: {
-          classDefinition: true,
-          breed: {
-            with: { group: true },
-          },
-        },
-        orderBy: [asc(showClasses.sortOrder)],
-      });
-
-      // Single-breed shows often have breed_id set inconsistently across
-      // classes. Skip breed in the sort unless there are genuinely ≥3
-      // distinct breeds — otherwise a "German Shepherd Dog" value sorts
-      // before the "ZZZ" null-breed fallback and bubbles mixed-breed
-      // classes to the wrong position.
-      const distinctBreeds = new Set(classes.filter((c) => c.breed).map((c) => c.breed!.name));
-      const isMultiBreed = distinctBreeds.size >= 3;
-
-      // Sex tier for numbering order:
-      //   0 = non-JH Mixed (Veteran etc.) — class 1, rendered at the top
-      //   1 = Dog
-      //   2 = Bitch
-      //   3 = JH (excluded from numbering below)
-      // Non-JH Mixed classes go first because RKC ordering places Veteran
-      // before the per-sex classes — a Veteran-winning dog must still be
-      // eligible for the Dog Challenge, which hasn't been judged yet.
-      const sexTier = (cls: (typeof classes)[number]): number => {
-        if (cls.classDefinition?.type === 'junior_handler') return 3;
-        if (cls.sex === 'dog') return 1;
-        if (cls.sex === 'bitch') return 2;
-        return 0;
-      };
-
-      const sorted = [...classes].sort((a, b) => {
-        if (isMultiBreed) {
-          const groupA = a.breed?.group?.name ?? 'ZZZ';
-          const groupB = b.breed?.group?.name ?? 'ZZZ';
-          if (groupA !== groupB) return groupA.localeCompare(groupB);
-
-          const breedA = a.breed?.name ?? 'ZZZ';
-          const breedB = b.breed?.name ?? 'ZZZ';
-          if (breedA !== breedB) return breedA.localeCompare(breedB);
-        }
-
-        const tierA = sexTier(a);
-        const tierB = sexTier(b);
-        if (tierA !== tierB) return tierA - tierB;
-
-        return a.sortOrder - b.sortOrder;
-      });
-
-      // RKC show licences count only breed classes — Junior Handler and
-      // Special Award Classes sit outside the licensed count. JH classes
-      // render as JHA, JHB, … and SAC classes as A, B, C, … at display time,
-      // both with classNumber = null in the DB. Numbered sequence is
-      // reserved for the RKC-licensed breed classes.
-      const isUnnumbered = (cls: (typeof sorted)[number]) =>
-        isUnnumberedClassDef(cls.classDefinition);
-
-      let numbered = 0;
-      let skipped = 0;
-      for (const cls of sorted) {
-        if (isUnnumbered(cls)) {
-          await ctx.db
-            .update(showClasses)
-            .set({ classNumber: null })
-            .where(eq(showClasses.id, cls.id));
-          skipped++;
-        } else {
-          numbered++;
-          await ctx.db
-            .update(showClasses)
-            .set({ classNumber: numbered })
-            .where(eq(showClasses.id, cls.id));
-        }
-      }
+      // THE order and its numbers — one owner (lib/class-order.ts), written
+      // in one statement. RKC show licences count only breed classes: Junior
+      // Handler and Special Award Classes stay unnumbered (classNumber null)
+      // and render as JHA/JHB and A/B/C.
+      const rows = await applyShowClassOrder(ctx.db, input.showId, { numbers: true });
+      const numbered = rows.filter((r) => r.classNumber != null).length;
+      const skipped = rows.length - numbered;
 
       return { assigned: numbered, jhSkipped: skipped };
     }),
@@ -2738,81 +2623,19 @@ export const secretaryRouter = createTRPCRouter({
         deletedCount = deleted.length;
       }
 
-      // Fix JH classes to have sex=null, breedId=null
-      for (const id of toFixSex) {
+      // Fix JH classes to have sex=null, breedId=null — one statement.
+      if (toFixSex.length > 0) {
         await ctx.db
           .update(showClasses)
           .set({ sex: null, breedId: null })
-          .where(and(eq(showClasses.id, id), eq(showClasses.showId, input.showId)));
+          .where(and(inArray(showClasses.id, toFixSex), eq(showClasses.showId, input.showId)));
       }
 
-      // 2. Re-fetch surviving classes for sorting
-      const remaining = await ctx.db.query.showClasses.findMany({
-        where: eq(showClasses.showId, input.showId),
-        with: {
-          classDefinition: true,
-          breed: { with: { group: true } },
-        },
-      });
-
-      // 3. Sort using correct RKC order
-      // For single-breed shows: Dog first, then Bitch, then Any Sex
-      //   Within each sex: age classes first (by sortOrder), achievement (by sortOrder),
-      //   Veteran last within age, then special, then junior_handler
-      // For multi-breed: group by breed group → breed → sex → class type → sortOrder
-      const distinctBreeds = new Set(remaining.filter((c) => c.breed).map((c) => c.breed!.name));
-      const isMultiBreed = distinctBreeds.size >= 3;
-
-      const classTypeRank = (type: string | null) => {
-        switch (type) {
-          case 'age': return 0;
-          case 'achievement': return 1;
-          case 'special': return 2;
-          case 'junior_handler': return 3;
-          default: return 4;
-        }
-      };
-
-      const sexRank = (s: string | null) => (s === 'dog' ? 0 : s === 'bitch' ? 1 : 2);
-
-      const sorted = [...remaining].sort((a, b) => {
-        if (isMultiBreed) {
-          // Multi-breed: group → breed → sex → class type → sort order
-          const groupA = a.breed?.group?.sortOrder ?? 999;
-          const groupB = b.breed?.group?.sortOrder ?? 999;
-          if (groupA !== groupB) return groupA - groupB;
-
-          const breedA = a.breed?.name ?? 'ZZZ';
-          const breedB = b.breed?.name ?? 'ZZZ';
-          if (breedA !== breedB) return breedA.localeCompare(breedB);
-        }
-
-        // Sex: Dog first, Bitch second, null (any sex / JH) last
-        const sa = sexRank(a.sex), sb = sexRank(b.sex);
-        if (sa !== sb) return sa - sb;
-
-        // Class type: age → achievement → special → junior_handler
-        const ta = classTypeRank(a.classDefinition?.type ?? null);
-        const tb = classTypeRank(b.classDefinition?.type ?? null);
-        if (ta !== tb) return ta - tb;
-
-        // Within the same type, sort by class definition sortOrder
-        const soA = a.classDefinition?.sortOrder ?? 999;
-        const soB = b.classDefinition?.sortOrder ?? 999;
-        return soA - soB;
-      });
-
-      // 4. Update sortOrder sequentially; number only RKC-licensed breed
-      // classes. Junior Handler + Special Award Classes stay unnumbered
-      // (classNumber=null) — they render as JHA/JHB and A/B/C (bug hunt #5).
-      let numbered = 0;
-      for (let i = 0; i < sorted.length; i++) {
-        const classNumber = isUnnumberedClassDef(sorted[i]!.classDefinition) ? null : ++numbered;
-        await ctx.db
-          .update(showClasses)
-          .set({ sortOrder: i, classNumber })
-          .where(eq(showClasses.id, sorted[i]!.id));
-      }
+      // 2. THE order and its numbers (lib/class-order.ts): blocks, sections,
+      // and the secretary's own order within each section — never re-derived
+      // from class types, which undid a secretary's order and put a mixed
+      // Veteran LAST while the renumber put it FIRST (SW Open, Nov 2026).
+      const sorted = await applyShowClassOrder(ctx.db, input.showId, { numbers: true });
 
       return { deleted: deletedCount, resorted: sorted.length };
     }),
@@ -3183,6 +3006,8 @@ export const secretaryRouter = createTRPCRouter({
           ring: true,
           breedGroup: true,
           judgeRole: true,
+          // A class judge's class (stakes, handling, AV) names their line.
+          showClass: { with: { classDefinition: true } },
         },
       });
     }),
@@ -3203,23 +3028,41 @@ export const secretaryRouter = createTRPCRouter({
         judgeId: z.string().uuid(),
         breedGroupId: z.string().uuid().nullable().optional(),
         judgeRoleId: z.string().uuid().nullable().optional(),
-      }).refine((d) => d.breedGroupId || d.judgeRoleId, {
-        message: 'At least one of breedGroupId or judgeRoleId must be provided',
+        /** What the row is (src/lib/judging/kinds.ts). The panel sends it
+         *  (slice 2); omitted = the stock kind of the judge_roles row picked. */
+        kind: z.enum(JUDGE_ASSIGNMENT_KINDS).optional(),
+        /** "Change": the row this judge takes over. It is replaced, not
+         *  joined — the panel used to add a second holder of the role. */
+        replaceAssignmentId: z.string().uuid().optional(),
+      }).refine((d) => d.kind || d.judgeRoleId, {
+        message: 'Say which role this judge fills',
       })
     )
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
-      const [assignment] = await ctx.db
-        .insert(judgeAssignments)
-        .values({
-          showId: input.showId,
-          judgeId: input.judgeId,
-          breedGroupId: input.breedGroupId ?? null,
-          judgeRoleId: input.judgeRoleId ?? null,
-        })
-        .returning();
-      return assignment!;
+      const kind = input.kind ?? (await kindForJudgeRole(ctx.db, input.judgeRoleId!));
+      const values = assignmentValuesOrBadRequest({
+        showId: input.showId,
+        judgeId: input.judgeId,
+        kind,
+        breedGroupId: input.breedGroupId ?? null,
+        judgeRoleId: input.judgeRoleId ?? null,
+      });
+      return ctx.db.transaction(async (tx) => {
+        if (input.replaceAssignmentId) {
+          const old = await tx.query.judgeAssignments.findFirst({
+            where: and(eq(judgeAssignments.id, input.replaceAssignmentId), eq(judgeAssignments.showId, input.showId)),
+            columns: { id: true, kind: true, breedGroupId: true },
+          });
+          if (!old || old.kind !== kind || (old.breedGroupId ?? null) !== (input.breedGroupId ?? null)) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: 'That is not the role being changed' });
+          }
+          await tx.delete(judgeAssignments).where(eq(judgeAssignments.id, old.id));
+        }
+        const [assignment] = await tx.insert(judgeAssignments).values(values).returning();
+        return assignment!;
+      });
     }),
 
   assignJudge: secretaryProcedure
@@ -3230,20 +3073,29 @@ export const secretaryRouter = createTRPCRouter({
         breedId: z.string().uuid().nullable().optional(),
         ringId: z.string().uuid().nullable().optional(),
         sex: z.enum(['dog', 'bitch']).nullable().optional(),
+        /** What the row is. Omitted (an older client; the checklist's quick
+         *  add) = read from the show's classes, as the backfill does. */
+        kind: z.enum(JUDGE_ASSIGNMENT_KINDS).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
+      const kind = input.kind ?? (await kindOfUnstatedRow(ctx.db, input.showId, {
+        breedId: input.breedId ?? null,
+        sex: input.sex ?? null,
+        isSpecialAwardsClassesJudge: false,
+      }));
       const [assignment] = await ctx.db
         .insert(judgeAssignments)
-        .values({
+        .values(assignmentValuesOrBadRequest({
           showId: input.showId,
           judgeId: input.judgeId,
+          kind,
           breedId: input.breedId ?? null,
           ringId: input.ringId ?? null,
           sex: input.sex ?? null,
-        })
+        }))
         .returning();
 
       return assignment!;
@@ -3265,9 +3117,11 @@ export const secretaryRouter = createTRPCRouter({
 
       if (input.breedIds.length === 0) return { count: 0 };
 
-      const values = input.breedIds.map((breedId) => ({
+      // One breed judge per breed named — the kind is always 'breed' here.
+      const values = input.breedIds.map((breedId) => assignmentValuesOrBadRequest({
         showId: input.showId,
         judgeId: input.judgeId,
+        kind: 'breed',
         breedId,
         ringId: input.ringId ?? null,
         sex: input.sex ?? null,
@@ -3433,9 +3287,16 @@ export const secretaryRouter = createTRPCRouter({
       assignments: z.array(z.object({
         breedId: z.string().uuid().nullable(),
         sex: z.enum(['dog', 'bitch']).nullable(),
-        /** True for the lunchtime Special Awards Classes judge — breedId/sex ignored
-         *  on the schedule and they render as "Special Awards Classes" instead. */
+        /** What the row is — the wizard sends it for every combo, which is what
+         *  keeps Junior Handling and a both-sexes breed judge (both no breed,
+         *  no sex) apart. */
+        kind: z.enum(JUDGE_ASSIGNMENT_KINDS).optional(),
+        /** LEGACY: what a browser still holding the pre-kind bundle sends for
+         *  the Special Awards Classes combo. Read only when `kind` is absent. */
         isSpecialAwardsClassesJudge: z.boolean().optional(),
+        /** A `class` judge's one class (stakes, handling, AV on a multi-breed
+         *  show). The class must be on this show. */
+        showClassId: z.string().uuid().nullable().optional(),
       })).min(1),
       ringId: z.string().uuid().nullable().optional(),
     }))
@@ -3495,26 +3356,38 @@ export const secretaryRouter = createTRPCRouter({
         }
       }
 
-      // Create assignments (skip duplicates via onConflictDoNothing)
-      const assignmentValues = input.assignments.map((a) => ({
-        showId: input.showId,
-        judgeId: judge!.id,
-        breedId: a.breedId,
-        ringId: input.ringId ?? null,
-        sex: a.sex,
-        isSpecialAwardsClassesJudge: a.isSpecialAwardsClassesJudge ?? false,
-      }));
+      // Create assignments (skip duplicates via onConflictDoNothing on the
+      // kind key — a Junior Handling row and a breed row are different rows).
+      const classIds = input.assignments.map((a) => a.showClassId).filter((id): id is string => !!id);
+      if (classIds.length > 0) {
+        const onShow = await ctx.db.query.showClasses.findMany({
+          where: and(eq(showClasses.showId, input.showId), inArray(showClasses.id, classIds)),
+          columns: { id: true },
+        });
+        if (onShow.length !== new Set(classIds).size) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'That class is not on this show' });
+        }
+      }
+      const values = [];
+      for (const a of input.assignments) {
+        const kind = a.kind
+          ?? (a.isSpecialAwardsClassesJudge
+            ? 'special_awards_classes' as const
+            : await kindOfUnstatedRow(ctx.db, input.showId, { breedId: a.breedId, sex: a.sex, isSpecialAwardsClassesJudge: false }));
+        values.push(assignmentValuesOrBadRequest({
+          showId: input.showId,
+          judgeId: judge!.id,
+          kind,
+          breedId: a.breedId,
+          ringId: input.ringId ?? null,
+          sex: a.sex,
+          showClassId: a.showClassId ?? null,
+        }));
+      }
 
       const rows = await ctx.db.insert(judgeAssignments)
-        .values(assignmentValues)
-        .onConflictDoNothing({
-          target: [
-            judgeAssignments.showId,
-            judgeAssignments.judgeId,
-            judgeAssignments.breedId,
-            judgeAssignments.sex,
-          ],
-        })
+        .values(values)
+        .onConflictDoNothing({ target: JUDGE_ASSIGNMENT_KEY_COLUMNS })
         .returning();
 
       return { judge, assignmentCount: rows.length };
@@ -3740,6 +3613,11 @@ export const secretaryRouter = createTRPCRouter({
         });
       }
 
+      // One dog's refund is that dog's ENTRY FEE. The late online entry
+      // surcharge is on the order (orders.late_entry_surcharge_total_pence),
+      // never in entry.totalFee, so it stays with the club here — like the
+      // extras and the booking fee. Refund entire order (refundOrder) gives it
+      // back. Chosen 27 Nov 2026, pending Mandy (late-entry-surcharge test).
       const refundAmount = input.amount ?? entry.totalFee;
       const alreadyRefunded = originalPayment.refundAmount ?? 0;
       const maxRefundable = originalPayment.amount - alreadyRefunded;
@@ -5036,7 +4914,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeAssignments.showId, input.showId),
           eq(judgeAssignments.judgeId, input.judgeId)
         ),
-        with: { breed: true, ring: true },
+        with: { ...judgeClassificationWith, ring: true },
       });
 
       // Breed + classification lines and the standard terms — one owner each
@@ -5136,7 +5014,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeAssignments.showId, contract.showId),
           eq(judgeAssignments.judgeId, contract.judgeId)
         ),
-        with: { breed: true },
+        with: judgeClassificationWith,
       });
 
       const show = contract.show;
@@ -5225,7 +5103,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeAssignments.showId, contract.showId),
           eq(judgeAssignments.judgeId, contract.judgeId)
         ),
-        with: { breed: true, ring: true },
+        with: { ...judgeClassificationWith, ring: true },
       });
 
       const show = contract.show;
@@ -5648,7 +5526,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeAssignments.showId, input.showId),
           inArray(judgeAssignments.judgeId, input.judgeIds)
         ),
-        with: { breed: true },
+        with: judgeClassificationWith,
       });
       const assignmentsByJudge = new Map<string, typeof allAssignments>();
       for (const a of allAssignments) {
@@ -5741,7 +5619,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeContracts.stage, 'offer_accepted')
         ),
         with: {
-          show: { with: { venue: true, organisation: true } },
+          show: { with: { venue: true, organisation: true, breed: true } },
           judge: true,
         },
       });
@@ -5757,7 +5635,7 @@ export const secretaryRouter = createTRPCRouter({
               eq(judgeAssignments.showId, input.showId),
               inArray(judgeAssignments.judgeId, judgeIds)
             ),
-            with: { breed: true, ring: true },
+            with: { ...judgeClassificationWith, ring: true },
           })
         : [];
       const assignmentsByJudge = new Map<string, typeof allAssignments>();
@@ -5775,9 +5653,17 @@ export const secretaryRouter = createTRPCRouter({
         try {
           const assignments = assignmentsByJudge.get(contract.judgeId) ?? [];
 
-          const breedsText = assignments.filter((a) => a.breed).map((a) => a.breed!.name).join(', ') || 'All breeds';
-          const ringsText = assignments.filter((a) => a.ring).map((a) => `Ring ${a.ring!.number}`).join(', ') || 'TBC';
+          // The same Breed / Classification lines as the single confirmation and
+          // the offer (buildJudgeBreedAndClassification). This used to list the
+          // rows' breeds, or "All breeds" — a single-breed show's judge, and
+          // every Junior Handling judge, read "All breeds".
           const show = contract.show;
+          const { breedLine, classificationLine } = buildJudgeBreedAndClassification(
+            assignments,
+            show.breed ? [show.breed.name] : [],
+            show.name,
+          );
+          const ringsText = assignments.filter((a) => a.ring).map((a) => `Ring ${a.ring!.number}`).join(', ') || 'TBC';
           const orgName = show.organisation?.name ?? 'the Show Society';
           const showDate = new Date(show.startDate).toLocaleDateString('en-GB', {
             weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
@@ -5824,7 +5710,8 @@ export const secretaryRouter = createTRPCRouter({
         <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};width:120px;">Show</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${show.name}</td></tr>
         <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Date</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${showDate}</td></tr>
         <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Venue</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${venue}</td></tr>
-        <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Breeds</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${breedsText}</td></tr>
+        <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Breed</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${breedLine}</td></tr>
+        <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Classification</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${classificationLine}</td></tr>
         <tr><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};font-weight:600;color:${BRAND.ink};">Ring(s)</td><td style="padding:10px 12px;border-bottom:1px solid ${BRAND.line};">${ringsText}</td></tr>
       </table>
       <p style="font-size:15px;color:${BRAND.ink};line-height:1.6;">Further details regarding entry numbers will be sent closer to the show date. We look forward to welcoming you.</p>
@@ -5860,7 +5747,7 @@ export const secretaryRouter = createTRPCRouter({
 
       const show = await ctx.db.query.shows.findFirst({
         where: eq(shows.id, input.showId),
-        with: { venue: true, organisation: true },
+        with: { venue: true, organisation: true, breed: true },
       });
       if (!show) throw new TRPCError({ code: 'NOT_FOUND' });
 
@@ -5871,46 +5758,51 @@ export const secretaryRouter = createTRPCRouter({
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Judge has no contact email' });
       }
 
-      // Get judge's breed assignments
-      const assignments = await ctx.db.query.judgeAssignments.findMany({
-        where: and(
-          eq(judgeAssignments.showId, input.showId),
-          eq(judgeAssignments.judgeId, input.judgeId)
-        ),
-        with: { breed: true, ring: true },
-      });
-
-      // Get entry counts per class for the judge's assigned breeds
-      const breedIds = assignments.filter((a) => a.breedId).map((a) => a.breedId!);
-      let classEntries: { className: string; breedName: string | null; entryCount: number }[] = [];
-
-      if (breedIds.length > 0) {
-        const classes = await ctx.db.query.showClasses.findMany({
+      // The judge's appointment rows, every row on the show and every class:
+      // the classes are the ones judgeForClass gives this judge — never
+      // "classes carrying a breed their rows name", which found NO classes on
+      // a single-breed show (its rows and Dog/Bitch classes name no breed)
+      // and gave a Junior Handling judge whose row names the breed the
+      // breed's classes.
+      const [assignments, showRows, showClassRows] = await Promise.all([
+        ctx.db.query.judgeAssignments.findMany({
           where: and(
-            eq(showClasses.showId, input.showId),
-            inArray(showClasses.breedId, breedIds)
+            eq(judgeAssignments.showId, input.showId),
+            eq(judgeAssignments.judgeId, input.judgeId)
           ),
+          with: { ...judgeClassificationWith, ring: true },
+        }),
+        ctx.db.query.judgeAssignments.findMany({
+          where: eq(judgeAssignments.showId, input.showId),
+          with: { judge: { columns: { id: true, name: true } } },
+        }),
+        ctx.db.query.showClasses.findMany({
+          where: eq(showClasses.showId, input.showId),
           with: { breed: true, classDefinition: true },
-        });
+          orderBy: [asc(showClasses.sortOrder)],
+        }),
+      ]);
+      const whoJudges = judgeForClass(show, showRows);
+      const classes = showClassRows.filter((sc) => whoJudges(sc)?.id === input.judgeId);
 
+      const classEntries: { className: string; breedName: string | null; entryCount: number }[] = [];
+      if (classes.length > 0) {
         // Single GROUP BY query for all class entry counts (instead of N+1)
         const classIds = classes.map((c) => c.id);
-        const entryCounts = classIds.length > 0
-          ? await ctx.db
-              .select({
-                showClassId: entryClasses.showClassId,
-                count: sql<number>`count(*)`,
-              })
-              .from(entryClasses)
-              .innerJoin(entries, eq(entryClasses.entryId, entries.id))
-              .where(
-                and(
-                  inArray(entryClasses.showClassId, classIds),
-                  eq(entries.status, 'confirmed')
-                )
-              )
-              .groupBy(entryClasses.showClassId)
-          : [];
+        const entryCounts = await ctx.db
+          .select({
+            showClassId: entryClasses.showClassId,
+            count: sql<number>`count(*)`,
+          })
+          .from(entryClasses)
+          .innerJoin(entries, eq(entryClasses.entryId, entries.id))
+          .where(
+            and(
+              inArray(entryClasses.showClassId, classIds),
+              eq(entries.status, 'confirmed')
+            )
+          )
+          .groupBy(entryClasses.showClassId);
         const countMap = new Map(entryCounts.map((r) => [r.showClassId, Number(r.count)]));
 
         for (const cls of classes) {
@@ -5927,7 +5819,10 @@ export const secretaryRouter = createTRPCRouter({
         weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
       });
 
-      const breedsText = assignments.filter((a) => a.breed).map((a) => a.breed!.name).join(', ') || 'All breeds';
+      // What they judge, in the offer's words (buildJudgeBreedAndClassification).
+      const judging = buildJudgeBreedAndClassification(assignments, show.breed ? [show.breed.name] : [], show.name);
+      const judgesTheBreed = assignments.some((a) => isBreedRow(a) || isRefereeRow(a));
+      const breedsText = judgesTheBreed ? judging.breedLine : judging.classificationLine;
       const totalEntries = classEntries.reduce((sum, c) => sum + c.entryCount, 0);
 
       const classRows = classEntries.length > 0
@@ -7321,7 +7216,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeAssignments.showId, input.showId),
           eq(judgeAssignments.judgeId, input.judgeId)
         ),
-        with: { breed: true },
+        with: judgeClassificationWith,
       });
 
       if (assignments.length === 0) {
@@ -7627,8 +7522,9 @@ export const secretaryRouter = createTRPCRouter({
         });
       }
       // One owner for a regional show's class rows (also used by shows.create).
-      // Junior Handling rows carry the show's own Junior Handling fee, so
-      // saving this page never resets a £1 fee to free.
+      // Junior Handling rows carry the show's own Junior Handling fee, so saving
+      // this page never resets a £1 fee to free. Order and numbers come from the
+      // class order owner (insertClassesInOrder).
       const values = buildWusvClassRows({
         showId: input.showId,
         defs,
@@ -7636,8 +7532,6 @@ export const secretaryRouter = createTRPCRouter({
         juniorHandlerFee: showRow?.juniorHandlerFee,
         includeJh6_11: input.includeJh6_11,
         includeJh12_16: input.includeJh12_16,
-        keptClassCount: nonManaged.length,
-        keptMaxClassNumber: nonManaged.reduce((max, sc) => Math.max(max, sc.classNumber ?? 0), 0),
       });
 
       await ctx.db.transaction(async (tx) => {
@@ -7646,7 +7540,9 @@ export const secretaryRouter = createTRPCRouter({
         }
 
         if (hasClasses && values.length > 0) {
-          await tx.insert(showClasses).values(values);
+          await insertClassesInOrder(tx, input.showId, values, { numbers: true });
+        } else if (managedIds.length > 0) {
+          await applyShowClassOrder(tx, input.showId, { numbers: true });
         }
       });
 
@@ -7743,6 +7639,9 @@ export const secretaryRouter = createTRPCRouter({
       showId: z.string().uuid(),
       label: z.string().min(1).max(100),
       firstEntryFeePence: z.number().int().min(0),
+      // The group's own CC-breed / stakes-only first fee; null = the show's.
+      firstEntryFeeCcPence: z.number().int().min(0).nullable().optional(),
+      firstEntryFeeVarietyPence: z.number().int().min(0).nullable().optional(),
       multiDogPackagePence: z.number().int().min(0).nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -7757,6 +7656,8 @@ export const secretaryRouter = createTRPCRouter({
           showId: input.showId,
           label: input.label,
           firstEntryFeePence: input.firstEntryFeePence,
+          firstEntryFeeCcPence: input.firstEntryFeeCcPence ?? null,
+          firstEntryFeeVarietyPence: input.firstEntryFeeVarietyPence ?? null,
           multiDogPackagePence: input.multiDogPackagePence ?? null,
           displayOrder: (maxOrder?.max ?? -1) + 1,
         })
@@ -7769,6 +7670,8 @@ export const secretaryRouter = createTRPCRouter({
       id: z.string().uuid(),
       label: z.string().min(1).max(100).optional(),
       firstEntryFeePence: z.number().int().min(0).optional(),
+      firstEntryFeeCcPence: z.number().int().min(0).nullable().optional(),
+      firstEntryFeeVarietyPence: z.number().int().min(0).nullable().optional(),
       multiDogPackagePence: z.number().int().min(0).nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -7781,6 +7684,8 @@ export const secretaryRouter = createTRPCRouter({
       const updates: Record<string, unknown> = {};
       if (input.label !== undefined) updates.label = input.label;
       if (input.firstEntryFeePence !== undefined) updates.firstEntryFeePence = input.firstEntryFeePence;
+      if (input.firstEntryFeeCcPence !== undefined) updates.firstEntryFeeCcPence = input.firstEntryFeeCcPence;
+      if (input.firstEntryFeeVarietyPence !== undefined) updates.firstEntryFeeVarietyPence = input.firstEntryFeeVarietyPence;
       if (input.multiDogPackagePence !== undefined) updates.multiDogPackagePence = input.multiDogPackagePence;
       if (Object.keys(updates).length === 0) return existing;
 

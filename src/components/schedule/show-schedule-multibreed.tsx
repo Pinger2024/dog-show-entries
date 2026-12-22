@@ -1,9 +1,11 @@
 import { showHref } from '@/lib/show-status';
 import { canonicalUrl } from '@/lib/app-url';
+import { firstEntryFeePhrase, firstEntryFeeRows, lateEntrySurchargeRow } from '@/lib/fee-wording';
 import { Document, Page, Text, View, Image, Link } from '@react-pdf/renderer';
 import { sponsorLogoSrc } from '@/lib/sponsor-logo';
 import { formatCurrency } from '@/lib/date-utils';
-import { lookupRkcDefinition, RKC_NFC_DEFINITION } from '@/lib/rkc-class-definitions';
+import { classRuns } from './shared/class-pages';
+import { scheduleDefinitionsFor, RKC_NFC_DEFINITION } from '@/lib/rkc-class-definitions';
 import React from 'react';
 import type {
   ScheduleShowInfo,
@@ -34,6 +36,7 @@ import { getRkcScheduleProfile } from '@/lib/rkc-schedule-profile';
 import { entryDeclaration } from '@/lib/rkc-entry-declaration';
 import { isRkcJudgesWelfareStatement } from '@/lib/rkc-statements';
 import { what3wordsAddress } from '@/lib/what3words';
+import { judgeDisplayName } from '@/lib/judging/display-name';
 
 // ── Main Component ─────────────────────────────────────────────────────────────
 //
@@ -362,24 +365,27 @@ export function ShowScheduleMultibreed({
         {/* Fees */}
         {(show.firstEntryFee != null || show.subsequentEntryFee != null || show.nfcEntryFee != null) && (
           <InfoCard title="Entry Fees">
-            {show.firstEntryFee != null && (
-              <View style={s.infoRow}>
-                <Text style={s.infoLabel}>First entry</Text>
-                <Text style={s.infoValue}>{formatCurrency(show.firstEntryFee)}</Text>
+            {/* ONE owner for first-entry wording (fee bands): lib/fee-wording. */}
+            {firstEntryFeeRows(show, show.discountGroups).map((row) => (
+              <View key={row.label} style={s.infoRow}>
+                <Text style={s.infoLabel}>{row.label}</Text>
+                <Text style={s.infoValue}>{formatCurrency(row.pence)}</Text>
               </View>
-            )}
+            ))}
             {show.subsequentEntryFee != null && (
               <View style={s.infoRow}>
                 <Text style={s.infoLabel}>Subsequent entry (same dog)</Text>
                 <Text style={s.infoValue}>{formatCurrency(show.subsequentEntryFee)}</Text>
               </View>
             )}
-            {show.discountGroups.map((g) => (
-              <View key={g.label} style={s.infoRow}>
-                <Text style={s.infoLabel}>{g.label} (first entry)</Text>
-                <Text style={s.infoValue}>{formatCurrency(g.firstEntryFeePence)}</Text>
-              </View>
-            ))}
+            {show.discountGroups.flatMap((g) =>
+              firstEntryFeeRows(show, show.discountGroups, g).map((row) => (
+                <View key={row.label} style={s.infoRow}>
+                  <Text style={s.infoLabel}>{row.label}</Text>
+                  <Text style={s.infoValue}>{formatCurrency(row.pence)}</Text>
+                </View>
+              )),
+            )}
             {show.multiDogThreshold != null && show.multiDogPackagePence != null && (
               <View style={s.infoRow}>
                 <Text style={s.infoLabel}>{show.multiDogThreshold}+ dog package</Text>
@@ -394,6 +400,17 @@ export function ShowScheduleMultibreed({
                   <Text style={s.infoValue}>{formatCurrency(g.multiDogPackagePence!)}</Text>
                 </View>
               ))}
+            {/* Late online entry surcharge — ONE owner for its wording: lib/fee-wording. */}
+            {(() => {
+              const late = lateEntrySurchargeRow(show);
+              if (!late) return null;
+              return (
+                <View style={s.infoRow}>
+                  <Text style={s.infoLabel}>{late.label}</Text>
+                  <Text style={s.infoValue}>{late.value}</Text>
+                </View>
+              );
+            })()}
             {show.nfcEntryFee != null && (
               <View style={s.infoRow}>
                 <Text style={s.infoLabel}>Not for Competition</Text>
@@ -509,7 +526,7 @@ export function ShowScheduleMultibreed({
               // "Dogs & Bitches" etc.); fall back to breed list for multi-breed shows.
               const roleLabel = judge.role
                 ?? (judge.breeds.length > 0 ? judge.breeds.join(', ') : 'Breed Classes');
-              const nameWithAffix = judge.affix ? `${judge.name} (${judge.affix})` : judge.name;
+              const nameWithAffix = judgeDisplayName({ name: judge.name, affix: judge.affix });
               return (
                 <View key={i} style={s.judgeRow}>
                   <Text style={s.judgeName}>{nameWithAffix}</Text>
@@ -830,7 +847,9 @@ export function ShowScheduleMultibreed({
       {/* ════════════════════════════════════════════════════════════════════════
           SCHEDULE OF CLASSES
           ════════════════════════════════════════════════════════════════════ */}
-      <Page size="A5" style={s.page}>
+      {(() => {
+          const intro = (
+            <>
         <SectionBand title="Schedule of Classes" />
 
         {/* "Alphabetical order within group — not in ring order" disclaimer.
@@ -863,8 +882,9 @@ export function ShowScheduleMultibreed({
             <Text style={s.classTableHeaderText}>Breed</Text>
           </View>
         </View>
+            </>
+          );
 
-        {(() => {
           const isSac = (c: ScheduleClass) =>
             c.classType === 'special' && c.className.startsWith('Special Award Class');
           const sacDisplayName = (c: ScheduleClass) => {
@@ -985,7 +1005,7 @@ export function ShowScheduleMultibreed({
                   wrap={false}
                 >
                   {sacJudges.map((j, ji) => {
-                    const namePart = j.affix ? `${j.name} (${j.affix})` : j.name;
+                    const namePart = judgeDisplayName({ name: j.name, affix: j.affix });
                     return (
                       <Text key={ji} style={{ fontFamily: 'Inter', fontSize: 7.5, color: C.textDark, marginVertical: 0.5 }}>
                         <Text style={{ fontWeight: 'bold', color: C.primary }}>Judge:</Text> {namePart}
@@ -1010,22 +1030,17 @@ export function ShowScheduleMultibreed({
 
           // Single-group multi-breed shows (e.g. a tiny group champ within
           // one RKC group) skip the heading band to avoid visual noise.
-          if (sections.length === 1 && ungrouped.length === 0) {
-            return (
-              <>
-                {renderCcNotices(sections[0].classes)}
-                {sections[0].classes.map(renderRow)}
-                {sacSection}
-              </>
-            );
-          }
+          const showHeadings = !(sections.length === 1 && ungrouped.length === 0);
+          // One <Page> per run of classes: too many rows in one fails (classRuns).
+          const runs = classRuns<ScheduleClass, (typeof sections)[number]>(sections);
 
-          return (
-            <>
-              {sections.map((section, si) => (
+          return runs.map((run, ri) => (
+            <Page key={`classes-${ri}`} size="A5" style={s.page}>
+              {ri === 0 && intro}
+              {run.map((section, si) => (
                 <View key={`section-${si}`}>
-                  <TwoColSectionHeader title={section.heading} />
-                  {section.judges && section.judges.length > 0 && (
+                  {showHeadings && <TwoColSectionHeader title={section.continued ? `${section.heading} (continued)` : section.heading} />}
+                  {showHeadings && !section.continued && section.judges && section.judges.length > 0 && (
                     <View
                       style={{
                         paddingVertical: 4,
@@ -1053,13 +1068,11 @@ export function ShowScheduleMultibreed({
                   {section.classes.map((cls, i) => renderRow(cls, i))}
                 </View>
               ))}
-              {sacSection}
-            </>
-          );
-        })()}
-
-        <Text style={s.footer} render={footerRender} fixed />
-      </Page>
+              {ri === runs.length - 1 && sacSection}
+              <Text style={s.footer} render={footerRender} fixed />
+            </Page>
+          ));
+      })()}
 
       {/* ════════════════════════════════════════════════════════════════════════
           DEFINITIONS OF CLASSES
@@ -1110,20 +1123,8 @@ export function ShowScheduleMultibreed({
           type Def = { label: string; sortOrder: number; text: string };
           const seen = new Map<string, Def>();
           for (const cls of deduplicatedClasses) {
-            const rkc = lookupRkcDefinition(cls.className);
-            if (rkc) {
-              if (!seen.has(rkc.label)) seen.set(rkc.label, rkc);
-              continue;
-            }
-            // Non-RKC class (e.g. "Special Long Coat Open") — use DB description
-            // if present, otherwise label-only.
-            const label = cls.className.toUpperCase();
-            if (!seen.has(label)) {
-              seen.set(label, {
-                label,
-                sortOrder: 500,
-                text: cls.classDescription ?? '',
-              });
+            for (const def of scheduleDefinitionsFor(cls)) {
+              if (!seen.has(def.label)) seen.set(def.label, def);
             }
           }
           if (sd?.acceptsNfc !== false) {
@@ -1313,7 +1314,7 @@ export function ShowScheduleMultibreed({
               {rkcProfile.title} · Held under Royal Kennel Club Limited Rules &amp; Regulations
             </Text>
             <Text style={{ fontFamily: 'Inter', fontSize: 7, color: C.textDark }}>
-              Entries close: {show.postalCloseDate ? formatShortDate(show.postalCloseDate) : show.entryCloseDate ? formatShortDate(show.entryCloseDate) : 'date to be confirmed'} · Entry fees: {show.firstEntryFee != null ? formatCurrency(show.firstEntryFee) + ' first entry' : 'see schedule'}{show.subsequentEntryFee != null ? ', ' + formatCurrency(show.subsequentEntryFee) + ' subsequent entries with the same dog' : ''}.
+              Entries close: {show.postalCloseDate ? formatShortDate(show.postalCloseDate) : show.entryCloseDate ? formatShortDate(show.entryCloseDate) : 'date to be confirmed'} · Entry fees: {firstEntryFeePhrase(show, show.discountGroups) ?? 'see schedule'}{show.subsequentEntryFee != null ? ', ' + formatCurrency(show.subsequentEntryFee) + ' subsequent entries with the same dog' : ''}.
             </Text>
             <RkcPostalEntryInstructions show={show} />
           </View>

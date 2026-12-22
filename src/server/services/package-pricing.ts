@@ -18,7 +18,7 @@
 import { and, eq, type SQL } from 'drizzle-orm';
 import type { db as Database } from '@/server/db';
 import { entries, entryClasses, orders, showClasses, classDefinitions } from '@/server/db/schema';
-import { subsequentClassFee, type PriorPackageStanding } from '@/lib/fee-calc';
+import { buildFeeContext, subsequentClassFee, LATE_ENTRY_EXEMPT, type PriorPackageStanding, type ShowFeeColumns } from '@/lib/fee-calc';
 import { isSpecialAwardClass } from '@/lib/class-labels';
 import { heldPlaceConditions } from './regional-pricing';
 
@@ -47,11 +47,7 @@ export async function priorPackageStanding(
   params: {
     showId: string;
     exhibitorId: string;
-    show: {
-      multiDogThreshold: number | null;
-      firstEntryFee: number | null;
-      subsequentEntryFee: number | null;
-    };
+    show: ShowFeeColumns;
     /** Order being re-priced — its own entries must not count as prior. */
     excludeOrderId?: string | null;
     /** Only baskets placed before this — see `heldPlaceConditions`. */
@@ -61,14 +57,37 @@ export async function priorPackageStanding(
   // No package at this show — nothing earlier can change a price.
   if (params.show.multiDogThreshold == null || params.show.firstEntryFee == null) return NONE;
 
-  const conditions: SQL[] = [
-    ...heldPlaceConditions(params),
-    eq(entries.isNfc, false),
-  ];
+  const held = await heldPayingEntries(database, heldPlaceConditions(params));
 
+  // The show's subsequent rate, read through the ONE fee-context owner.
+  const subsequent = subsequentClassFee(buildFeeContext({ show: params.show, lateEntry: LATE_ENTRY_EXEMPT.notABasket }));
+  let payingDogCount = 0;
+  let firstClassPaidPence = 0;
+  for (const { normalFees: fees } of held.values()) {
+    payingDogCount += 1;
+    const normalTotal = fees.reduce((sum, f) => sum + f, 0);
+    firstClassPaidPence += Math.max(0, normalTotal - (fees.length - 1) * subsequent);
+  }
+  return { payingDogCount, firstClassPaidPence };
+}
+
+/**
+ * THE "paying dog already at the show" rule, shared by the multi-dog package
+ * (above) and the late-entry surcharge (`dogsAlreadyEnteredAtShow`): the
+ * entries matching `placeConditions` (see `heldPlaceConditions` /
+ * `placeHeldAtShowConditions` — they hold a place at the show), minus NFC
+ * entries and dogs entered only in Special Award Classes — neither was ever a
+ * paying dog. Keyed by entry id, with the dog and its normal (tier-priced)
+ * class fees.
+ */
+export async function heldPayingEntries(
+  database: typeof Database,
+  placeConditions: SQL[],
+): Promise<Map<string, { dogId: string | null; normalFees: number[] }>> {
   const rows = await database
     .select({
       entryId: entries.id,
+      dogId: entries.dogId,
       fee: entryClasses.fee,
       classType: classDefinitions.type,
       className: classDefinitions.name,
@@ -78,29 +97,18 @@ export async function priorPackageStanding(
     .innerJoin(entryClasses, eq(entryClasses.entryId, entries.id))
     .innerJoin(showClasses, eq(showClasses.id, entryClasses.showClassId))
     .leftJoin(classDefinitions, eq(classDefinitions.id, showClasses.classDefinitionId))
-    .where(and(...conditions));
+    .where(and(...placeConditions, eq(entries.isNfc, false)));
 
   // A dog's normal (tier-priced) class fees. Special Award Classes sit outside
   // the tier and the package — ONE owner: isSpecialAwardClass, the same rule
   // checkout prices them with (specialAwardClassFee).
-  const normalFeesByEntry = new Map<string, number[]>();
+  const byEntry = new Map<string, { dogId: string | null; normalFees: number[] }>();
   for (const r of rows) {
-    const list = normalFeesByEntry.get(r.entryId) ?? [];
-    if (!isSpecialAwardClass({ classType: r.classType, className: r.className })) list.push(r.fee);
-    normalFeesByEntry.set(r.entryId, list);
+    const e = byEntry.get(r.entryId) ?? { dogId: r.dogId, normalFees: [] };
+    if (!isSpecialAwardClass({ classType: r.classType, className: r.className })) e.normalFees.push(r.fee);
+    byEntry.set(r.entryId, e);
   }
-
-  const subsequent = subsequentClassFee({
-    subsequentEntryFeePence: params.show.subsequentEntryFee,
-    firstEntryFeePence: params.show.firstEntryFee,
-  });
-  let payingDogCount = 0;
-  let firstClassPaidPence = 0;
-  for (const fees of normalFeesByEntry.values()) {
-    if (fees.length === 0) continue; // Special-Award-only dog — not a paying dog
-    payingDogCount += 1;
-    const normalTotal = fees.reduce((sum, f) => sum + f, 0);
-    firstClassPaidPence += Math.max(0, normalTotal - (fees.length - 1) * subsequent);
-  }
-  return { payingDogCount, firstClassPaidPence };
+  // A Special-Award-only dog is not a paying dog.
+  for (const [id, e] of byEntry) if (e.normalFees.length === 0) byEntry.delete(id);
+  return byEntry;
 }

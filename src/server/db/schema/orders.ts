@@ -50,6 +50,15 @@ export const orders = pgTable(
     // Discretionary donation collected at checkout (pence), part of totalAmount.
     // Regional shows can offer this; the club receives it (Mandy 2026-07-05).
     donationPence: integer('donation_pence').notNull().default(0),
+    // Late-entry surcharge this order paid (pence), part of totalAmount — the
+    // club's money, like the entry fees (27 Nov 2026). "£2 per dog entered
+    // online after <date>" (shows.late_entry_surcharge_pence / _from): the
+    // sum over the basket's NEW paying dogs. Decided ONLY by computeOrderFees
+    // (lib/fee-calc.ts) and written ONLY by orders.checkout (placeOrder).
+    // Order-level on purpose: a per-dog refund (secretary.issueRefund,
+    // default entries.total_fee) leaves it with the club like the extras,
+    // and a whole-order refund returns it.
+    lateEntrySurchargeTotalPence: integer('late_entry_surcharge_total_pence').notNull().default(0),
     // Kennel affix the donor wants thanked in the catalogue (optional). Captured
     // now; the catalogue "thanks" rendering is a later pass.
     donationAffix: text('donation_affix'),

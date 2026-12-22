@@ -51,7 +51,8 @@ import { syncCatalogueNumbers } from '@/server/services/catalogue-numbering';
 import { getDockingStatementFromScheduleData } from '@/lib/rkc-compliance';
 import { buildClassLabelMap, buildCatalogueClassDefinitions, sortEntryClassesByShowClassOrder } from '@/lib/class-labels';
 import { isJuniorHandlingClass } from '@/components/catalogue/catalogue-utils';
-import { buildScheduleJudges, aggregateJudgeAssignments, judgeListForCatalogue } from '@/lib/schedule-judges';
+import { judgeListForCatalogue } from '@/lib/schedule-judges';
+import { judgesForShow, toScheduleJudges } from '@/lib/judging/roster';
 import { prepareAdvertsForRender } from '@/lib/advert-orientation';
 import { padPdfToMultiple, stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
 import { getTonalWash } from '@/server/services/sv-tonal-wash';
@@ -375,29 +376,16 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
     orderBy: [asc(schema.showDonations.displayOrder), asc(schema.showDonations.createdAt)],
   });
 
-  // The judges — role, order and naming — come from ONE owner,
-  // lib/schedule-judges.ts (Mandy, 3 Nov 2026: Winter Spectacular printed its
-  // Junior Handling judge first, without affixes, and as the breed judge).
-  const { entries: catJudgeEntries, specialAwardsJudges: catSpecialAwardsJudges } =
-    aggregateJudgeAssignments(judgeAssignmentRows);
-  const catJudges = buildScheduleJudges(catJudgeEntries.values(), catSpecialAwardsJudges, {
-    hasJuniorHandlerClasses: showClassRows.some((sc) => sc.classDefinition?.type === 'junior_handler'),
-    juniorClassBreedIds: new Set(
-      showClassRows.filter((sc) => sc.breedId && sc.classDefinition?.type === 'junior_handler').map((sc) => sc.breedId!),
-    ),
-    breedClassBreedIds: new Set(
-      showClassRows.filter((sc) => sc.breedId && sc.classDefinition?.type !== 'junior_handler').map((sc) => sc.breedId!),
-    ),
-  });
+  // The judges — role, order and naming — come from ONE owner, the roster
+  // (src/lib/judging/roster.ts; Mandy, 3 Nov 2026: Winter Spectacular printed
+  // its Junior Handling judge first, without affixes, and as the breed judge).
+  // Its ScheduleJudge list is part of this snapshot's hash.
+  const roster = judgesForShow(judgeAssignmentRows, showClassRows);
+  const catJudges = toScheduleJudges(roster);
   const judgeDisplayList = catJudges
     .map((j) => j.displayLabel)
     .filter((label): label is string => !!label);
   const judgeList = judgeListForCatalogue(catJudges);
-  // A Junior-Handling-only or Special Awards judge is never "the judge" of a
-  // breed, even when their assignment row names it.
-  const breedJudgeNames = new Set(
-    catJudges.filter((j) => j.role !== 'Junior Handling' && j.role !== 'Special Awards Classes').map((j) => j.name),
-  );
 
   const judgesByBreedName: Record<string, string> = {};
   const judgeBios: Record<string, string> = {};
@@ -407,10 +395,14 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
     if (!ja.judge?.name) continue;
     if (ja.judge.bio && !judgeBios[ja.judge.name]) judgeBios[ja.judge.name] = ja.judge.bio;
     if (ja.judge.photoUrl && !judgePhotos[ja.judge.name]) judgePhotos[ja.judge.name] = ja.judge.photoUrl;
-    if (ja.breed?.name && !ja.isSpecialAwardsClassesJudge && breedJudgeNames.has(ja.judge.name)) {
-      judgesByBreedName[ja.breed.name] = ja.judge.name;
-      if (ja.ring?.number) judgeRingNumbers[ja.breed.name] = String(ja.ring.number);
-    }
+  }
+  // "The judge" of a breed is its breed judge, by kind — never a Junior
+  // Handling, Special Awards or referee row that happens to name the breed.
+  const personName = new Map(roster.judges.map((j) => [j.judgeId, j.name]));
+  for (const line of roster.lines) {
+    if (line.kind !== 'breed' || !line.breedName) continue;
+    judgesByBreedName[line.breedName] = personName.get(line.judgeId)!;
+    if (line.ringNumber) judgeRingNumbers[line.breedName] = String(line.ringNumber);
   }
 
   const classDefinitions = buildCatalogueClassDefinitions(showClassRows);

@@ -12,17 +12,8 @@ import { syncCatalogueNumbers } from '@/server/services/catalogue-numbering';
 import { buildClassLabelMap } from '@/lib/class-labels';
 import { buildBestAwards } from '@/lib/best-awards';
 import { stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
-import { resolveJudgeForClass } from '@/lib/judge-resolution';
-import type { JudgeAssignmentInput, JudgeForClassInput, JudgeRef } from '@/lib/judge-resolution';
+import { judgeForClass as judgeForClassOwner } from '@/lib/judging/class-judge';
 import { isLiveEntry } from '@/lib/entry-counts';
-
-// Moved to src/lib/judge-resolution.ts 2026-07-30 so the Prize Cards PDF
-// could reuse it without importing a route file. Re-exported here so
-// existing imports (this route's own use below, and the SAC regression test
-// at src/__tests__/integration/judges-book-sac-judge.test.ts) keep working
-// unchanged.
-export { resolveJudgeForClass };
-export type { JudgeAssignmentInput, JudgeForClassInput, JudgeRef };
 
 export type JudgesBookClass = {
   classLabel: string;
@@ -112,10 +103,10 @@ export async function GET(
     }),
   ]);
 
-  // Map judges to classes by WHAT THEY JUDGE, not just breed — see
-  // resolveJudgeForClass above for the resolution order and why the SAC
-  // judge needs a dedicated carve-out.
-  const judgeForClass = resolveJudgeForClass(judgeAssignments);
+  // Who judges each class: the one matcher (src/lib/judging/class-judge.ts)
+  // — Junior Handling and Special Award Classes to their own judges, a breed's
+  // classes to its judge by sex, TBC when nobody is assigned.
+  const judgeForClass = judgeForClassOwner(show, judgeAssignments);
 
   const classLabelMap = buildClassLabelMap(showClasses, show.showRuleset);
 
@@ -179,7 +170,7 @@ export async function GET(
   // or bitch class — a Junior-Handling-only book doesn't need them, and
   // neither does a Special-Award-Classes-only book (the SAC judge decides
   // the Special Award classes, not Best of Breed/CCs/etc — see
-  // judge-resolution.ts). Checking `sex` directly rather than `!isJh` closes
+  // src/lib/judging/class-judge.ts). Checking `sex` directly rather than `!isJh` closes
   // that SAC gap: a SAC class is also not JH, so the old `!isJh` check
   // wrongly counted it as a "breed class" and would have handed a
   // SAC-only per-judge book three stray awards pages once the sign-off

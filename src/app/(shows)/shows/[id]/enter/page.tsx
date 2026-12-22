@@ -43,11 +43,12 @@ import { entryDeclaration } from '@/lib/rkc-entry-declaration';
 import { svAgeClassAllowed, hasWorkingTitle } from '@/lib/sv-entry-readiness';
 import { entryRequirements } from '@/lib/entry-requirements';
 import { displayShowTypeLabel } from '@/lib/show-types';
-import { svCoatDisplayName, specialAwardClassFee, isSpecialAwardClass } from '@/lib/class-labels';
+import { svCoatDisplayName } from '@/lib/class-labels';
 import { trpc } from '@/lib/trpc/client';
 import { formatDogName } from '@/lib/utils';
 import { readReferralSource } from '@/lib/referral-source';
-import { computeOrderFees, calculatePlatformFee, amountChargedPence, type DogEntryInput, type FeeContext } from '@/lib/fee-calc';
+import { classPickerFeeHint, discountGroupFeeHint, LATE_ENTRY_CHARGE_LABEL, lateEntryChargeLine, lateEntrySurchargeSentence } from '@/lib/fee-wording';
+import { computeOrderFees, buildFeeContext, classPricingInputs, calculatePlatformFee, amountChargedPence, entriesSubtotalPence, onlineCheckoutLateEntry, showLateEntrySurcharge, type DogEntryInput, type FeeBandShow } from '@/lib/fee-calc';
 import {
   computeRegionalOrderFees,
   regionalClassFlatFee,
@@ -67,9 +68,9 @@ import {
 } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { RegistrationFlagsField } from '@/components/shows/registration-flags-field';
+import { atcAppliesToShow } from '@/lib/registration-flags';
 import { ProgenyConsentCheckbox } from '@/components/progeny-groups/progeny-consent-checkbox';
 import { progenyGroupConsentAsked } from '@/lib/progeny-groups';
-import { atcAppliesToShow } from '@/lib/registration-flags';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
@@ -84,6 +85,7 @@ import {
   useEntryCart,
   getPaymentKey,
   restoreActionForStatus,
+  classCardFeePence,
   computeClassSelectionTotal,
   validateDiscountGroupId,
   isCompleteEntry,
@@ -194,6 +196,8 @@ interface PaymentSnapshot {
   paymentAmount: number;
   subtotalAmount: number;
   platformFeePence: number;
+  /** The late-entry surcharge inside subtotalAmount (server-priced). */
+  lateEntrySurchargePence?: number;
 }
 
 function loadPaymentSnapshot(showId: string): PaymentSnapshot | null {
@@ -242,6 +246,7 @@ export default function EnterShowPage() {
   // Remi gets platformFeePence, exhibitor pays the sum (paymentAmount).
   const [subtotalAmount, setSubtotalAmount] = useState(initialPayment?.subtotalAmount ?? 0);
   const [platformFeePence, setPlatformFeePence] = useState(initialPayment?.platformFeePence ?? 0);
+  const [paidLateSurchargePence, setPaidLateSurchargePence] = useState(initialPayment?.lateEntrySurchargePence ?? 0);
   const [shareCopied, setShareCopied] = useState(false);
   // Discount group declaration (e.g. "I am a Member") at checkout — the
   // group id, or null for the standard rate. Sent to the server with the
@@ -373,6 +378,14 @@ export default function EnterShowPage() {
   );
   // Resolved UUID for tRPC calls that require it
   const showId = show?.id ?? '';
+  // The show as the first-entry fee bands need it — the same CC breed list
+  // checkout loads (ccBreedIdsAtShow, via shows.getById).
+  const bandShow: FeeBandShow = {
+    showScope: show?.showScope ?? null,
+    showType: show?.showType ?? null,
+    showRuleset: show?.showRuleset ?? null,
+    ccBreedIds: show?.ccBreedIds ?? [],
+  };
 
   const { data: dogs, isLoading: dogsLoading } = trpc.dogs.list.useQuery(undefined, { enabled: signedIn });
 
@@ -506,6 +519,16 @@ export default function EnterShowPage() {
     { enabled: signedIn && !!showId && show?.showRuleset !== 'wusv' && show?.multiDogThreshold != null },
   );
 
+  // Late online entry surcharge: which of the basket's dogs are already at the
+  // show (they never pay it twice) — the same owner checkout asks
+  // (dogsAlreadyEnteredAtShow), so the price shown is the price charged.
+  const showChargesLateEntry = show != null && showLateEntrySurcharge(show) != null;
+  const basketDogIds = [...new Set(cart.entries.map((e) => e.dogId).filter((id): id is string => !!id))].sort();
+  const { data: lateEntryStanding } = trpc.entries.lateEntryStanding.useQuery(
+    { showId: showId as string, dogIds: basketDogIds },
+    { enabled: signedIn && !!showId && showChargesLateEntry && basketDogIds.length > 0 },
+  );
+
   // Show's discount groups (Members, Pensioners, etc.) — exhibitor declares
   // one at checkout. Empty list = feature disabled for this show.
   const { data: discountGroups } = trpc.shows.getDiscountGroups.useQuery(
@@ -592,26 +615,24 @@ export default function EnterShowPage() {
         payingDogCount: r.payingDogCount,
         showPayingDogCount: r.payingDogCount + (regionalPriorDogCount ?? 0),
         perEntry: r.perEntry,
+        // Regional shows never charge the late-entry surcharge.
+        lateEntrySurchargePence: 0,
+        lateEntrySurchargeDogCount: 0,
       };
     }
 
     if (!show || show.firstEntryFee == null) return null;
     const selectedGroup = discountGroups?.find((g) => g.id === cart.discountGroupId) ?? null;
-    const feeCtx: FeeContext = {
-      firstEntryFeePence: show.firstEntryFee,
-      subsequentEntryFeePence: show.subsequentEntryFee,
-      nfcEntryFeePence: show.nfcEntryFee,
-      juniorHandlerFeePence: show.juniorHandlerFee,
-      multiDogThreshold: show.multiDogThreshold ?? null,
-      multiDogPackagePence: show.multiDogPackagePence ?? null,
-      discountGroup: selectedGroup
-        ? {
-            firstEntryFeePence: selectedGroup.firstEntryFeePence,
-            multiDogPackagePence: selectedGroup.multiDogPackagePence,
-          }
-        : null,
+    // The SAME fee context the server checkout builds — ONE owner,
+    // buildFeeContext (lib/fee-calc).
+    const feeCtx = buildFeeContext({
+      show,
+      discountGroup: selectedGroup,
       prior: packagePriorStanding ?? null,
-    };
+      // An online basket, priced as if checked out now (the browser's clock —
+      // checkout re-prices on the server's, which is the one that charges).
+      lateEntry: onlineCheckoutLateEntry(show, new Date(), lateEntryStanding?.alreadyEnteredDogIds ?? []),
+    });
     const classTypeById = new Map(
       (allShowClasses ?? []).map((sc) => [sc.id, sc]),
     );
@@ -627,18 +648,16 @@ export default function EnterShowPage() {
               ? 'nfc'
               : 'standard',
         classCount: e.classIds.length,
-        // Special Award Classes charge their own fee, not the tier — mirror the
-        // server so the preview total matches the charge (Mandy 2026-07-19).
-        // ONE owner: specialAwardClassFee.
-        specialClassFees: e.classIds.map((cid) => {
-          const sc = classTypeById.get(cid);
-          return sc ? specialAwardClassFee(sc) : null;
-        }),
+        // Special Award Classes charge their own fee, every other class its
+        // first-entry band — the same function checkout prices with, so the
+        // preview total matches the charge. ONE owner: classPricingInputs.
+        classPricing: classPricingInputs(e.classIds.map((cid) => classTypeById.get(cid)), bandShow),
+        dogId: e.entryType === 'standard' ? e.dogId ?? null : null,
       }));
     if (dogEntries.length === 0) return null;
     return computeOrderFees(dogEntries, feeCtx);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [show, regionalCfg, regionalMembership, regionalFirstTime, regionalPriorDogCount, packagePriorStanding, discountGroups, cart.discountGroupId, cart.entries, allShowClasses]);
+  }, [show, regionalCfg, regionalMembership, regionalFirstTime, regionalPriorDogCount, packagePriorStanding, lateEntryStanding, discountGroups, cart.discountGroupId, cart.entries, allShowClasses]);
 
   // Each dog's own price for its card on the Review step — straight from the
   // engine's per-entry breakdown above, so a card can't show £18 above a total
@@ -650,8 +669,10 @@ export default function EnterShowPage() {
   // donation — the exact base the server charges the platform fee on (orders
   // router), so the Grand Total shown here matches the Stripe charge to the
   // penny. Free entries (subtotal 0) carry no fee and stay free.
+  // Entries + late-entry surcharge through the ONE sum checkout uses
+  // (entriesSubtotalPence), so the two can never be added up differently.
   const previewSubtotal =
-    (feePreview?.total ?? cart.entriesTotal) + cart.sundryTotal + donationPence;
+    (feePreview ? entriesSubtotalPence(feePreview) : cart.entriesTotal) + cart.sundryTotal + donationPence;
   const previewPlatformFee =
     previewSubtotal === 0 ? 0 : calculatePlatformFee(previewSubtotal);
   const previewGrandTotal = amountChargedPence(previewSubtotal, previewPlatformFee);
@@ -751,19 +772,11 @@ export default function EnterShowPage() {
       ? sexFiltered.filter((sc) => !(sc as { svCoatType?: string | null }).svCoatType || (sc as { svCoatType?: string | null }).svCoatType === selectedDogCoatType)
       : sexFiltered;
 
-    // RKC rule: AVNSC classes are hidden when the show has breed-specific classes
-    // for this breed. Check if any classes have the dog's breedId set.
-    const hasBreedClasses = coatFiltered.some((sc) => sc.breedId != null);
-    const isAvnsc = (name: string) =>
-      /avnsc|not separately classified/i.test(name);
-
     // "Special Long Coat" classes only apply to German Shepherd Dogs
     const isGsd = isGsdBreed(selectedDog?.breed?.name ?? '');
 
-    const eligible = (hasBreedClasses
-      ? coatFiltered.filter((sc) => sc.breedId != null || !isAvnsc(sc.classDefinition.name))
-      : coatFiltered
-    ).filter((sc) => !isGsdOnlyClass(sc.classDefinition.name) || isGsd);
+    // AVNSC and other groups' classes are already left out by shows.getClasses.
+    const eligible = coatFiltered.filter((sc) => !isGsdOnlyClass(sc.classDefinition.name) || isGsd);
 
     const byCanonicalOrder = (a: (typeof eligible)[0], b: (typeof eligible)[0]) =>
       (a.classDefinition.sortOrder ?? 0) - (b.classDefinition.sortOrder ?? 0);
@@ -898,24 +911,18 @@ export default function EnterShowPage() {
 
     // Use show-level fee tiers if available, otherwise fall back to per-class fees
     const firstFee = show.firstEntryFee;
-    const subFee = show.subsequentEntryFee;
 
     if (firstFee != null) {
-      // Special Award Classes charge their own fee, not the tier — mirror the
-      // server + checkout preview so this running total matches the charge
-      // (Mandy 2026-07-21: was showing the £20 tier rate for a £3 special).
-      // `isSpecial` feeds `computeClassSelectionTotal`'s fee calc, so it must
-      // be the real Special Award Class predicate, not a type-only check —
-      // ONE owner: isSpecialAwardClass.
+      // Special Award Classes charge their own fee and every other class its
+      // first-entry band (CC breed / other breed / stakes-or-AV) — the same
+      // per-class pricing checkout uses, so this running total matches the
+      // charge (Mandy 2026-07-21: it once showed the £20 tier rate for a £3
+      // special). ONE owner: classPricingInputs.
       const classById = new Map((showClasses ?? []).map((sc) => [sc.id, sc]));
-      const selectedClassesForPricing = selectedClassIds.map((cid) => {
-        const sc = classById.get(cid);
-        return {
-          isSpecial: sc ? isSpecialAwardClass(sc) : false,
-          entryFee: sc?.entryFee ?? 0,
-        };
-      });
-      return computeClassSelectionTotal(selectedClassesForPricing, firstFee, subFee);
+      return computeClassSelectionTotal(
+        classPricingInputs(selectedClassIds.map((cid) => classById.get(cid)), bandShow),
+        { ...show, firstEntryFee: firstFee },
+      );
     }
 
     // Fallback: per-class fees from showClasses
@@ -1066,9 +1073,11 @@ export default function EnterShowPage() {
         totalAmount: number;
         platformFeePence: number;
         grossAmount: number;
+        lateEntrySurchargeTotalPence?: number;
       };
       setSubtotalAmount(paid.totalAmount);
       setPlatformFeePence(paid.platformFeePence);
+      setPaidLateSurchargePence(paid.lateEntrySurchargeTotalPence ?? 0);
       setPaymentAmount(paid.grossAmount);
       // Snapshot everything the payment screen shows, so a reload mid-3DS
       // restores the exact screen and reuses the SAME PaymentIntent (no second
@@ -1080,6 +1089,7 @@ export default function EnterShowPage() {
           paymentAmount: paid.grossAmount,
           subtotalAmount: paid.totalAmount,
           platformFeePence: paid.platformFeePence,
+          lateEntrySurchargePence: paid.lateEntrySurchargeTotalPence ?? 0,
         } satisfies PaymentSnapshot));
       } catch { /* private mode */ }
       cart.setStep('payment');
@@ -1935,6 +1945,7 @@ export default function EnterShowPage() {
                     <ClassGroup
                       title="Age Classes"
                       classes={groupedClasses.age}
+                      feeFor={(sc) => classCardFeePence(sc, bandShow, show)}
                       selectedIds={selectedClassIds}
                       onToggle={toggleClass}
                       getAgeEligibility={getAgeEligibility}
@@ -1946,6 +1957,7 @@ export default function EnterShowPage() {
                     <ClassGroup
                       title="Achievement Classes"
                       classes={groupedClasses.achievement}
+                      feeFor={(sc) => classCardFeePence(sc, bandShow, show)}
                       selectedIds={selectedClassIds}
                       onToggle={toggleClass}
                       getAgeEligibility={getAgeEligibility}
@@ -1957,6 +1969,7 @@ export default function EnterShowPage() {
                     <ClassGroup
                       title="Special Classes"
                       classes={groupedClasses.special}
+                      feeFor={(sc) => classCardFeePence(sc, bandShow, show)}
                       selectedIds={selectedClassIds}
                       onToggle={toggleClass}
                       getAgeEligibility={getAgeEligibility}
@@ -1999,11 +2012,22 @@ export default function EnterShowPage() {
                   per-dog-per-class fee, no first/subsequent tier). */}
               {cart.activeEntry?.entryType === 'standard' &&
                 show?.showRuleset !== 'wusv' &&
-                show?.firstEntryFee != null &&
-                show?.subsequentEntryFee != null && (
-                  <div className="mt-3 flex items-center justify-center gap-2 text-[12.5px] text-se-ink3">
-                    <Info className="size-3.5" />
-                    First class {formatCurrency(show.firstEntryFee)}, each extra {formatCurrency(show.subsequentEntryFee)}
+                show != null &&
+                classPickerFeeHint(show, discountGroups ?? []) != null && (
+                  <div className="mt-3 flex items-center justify-center gap-2 text-center text-[12.5px] text-se-ink3">
+                    <Info className="size-3.5 shrink-0" />
+                    {/* ONE owner for fee wording (fee bands): lib/fee-wording. */}
+                    {classPickerFeeHint(show, discountGroups ?? [])}
+                  </div>
+                )}
+              {/* Late online entry surcharge — said BEFORE the review step so
+                  it is never a surprise (lib/fee-wording). */}
+              {cart.activeEntry?.entryType === 'standard' &&
+                show != null &&
+                lateEntrySurchargeSentence(show) != null && (
+                  <div className="mt-1 flex items-center justify-center gap-2 text-center text-[12.5px] text-se-ink3">
+                    <Info className="size-3.5 shrink-0" />
+                    {lateEntrySurchargeSentence(show)}
                   </div>
                 )}
 
@@ -2361,7 +2385,7 @@ export default function EnterShowPage() {
                     <span className="text-sm">
                       <span className="font-medium text-se-ink">I am a {asRole(g.label)}</span>
                       <span className="ml-2 text-xs text-se-ink3">
-                        {formatCurrency(g.firstEntryFeePence)}/first class
+                        {show && discountGroupFeeHint(show, discountGroups, g)}
                       </span>
                     </span>
                   </label>
@@ -2542,6 +2566,15 @@ export default function EnterShowPage() {
                       Standard rate — tick &quot;I am a member&quot; above if that&apos;s you
                     </span>
                   )}
+                </div>
+              )}
+              {/* Late online entry surcharge — its own line (lib/fee-wording). */}
+              {!isExtrasOnly && (feePreview?.lateEntrySurchargePence ?? 0) > 0 && (
+                <div className="flex justify-between gap-3 text-sm text-se-ink3">
+                  <span className="min-w-0">
+                    {lateEntryChargeLine(feePreview!.lateEntrySurchargePence, feePreview!.lateEntrySurchargeDogCount)}
+                  </span>
+                  <span className="shrink-0">{formatCurrency(feePreview!.lateEntrySurchargePence)}</span>
                 </div>
               )}
               {cart.sundryTotal > 0 && (
@@ -2775,8 +2808,14 @@ export default function EnterShowPage() {
                 <div className="rounded-lg border bg-muted/30 p-3 text-sm">
                   <div className="flex justify-between text-muted-foreground">
                     <span>{isExtrasOnly ? 'Extras' : 'Entry fees'}</span>
-                    <span>{formatCurrency(subtotalAmount)}</span>
+                    <span>{formatCurrency(subtotalAmount - paidLateSurchargePence)}</span>
                   </div>
+                  {paidLateSurchargePence > 0 && (
+                    <div className="mt-1 flex justify-between text-muted-foreground">
+                      <span>{LATE_ENTRY_CHARGE_LABEL}</span>
+                      <span>{formatCurrency(paidLateSurchargePence)}</span>
+                    </div>
+                  )}
                   <div className="mt-1 flex justify-between text-muted-foreground">
                     <span>
                       Platform fee{' '}
@@ -3187,6 +3226,7 @@ function ClassGroup({
   eligibleClassNames,
   suggestedClassName,
   feeOverride,
+  feeFor,
   dogName,
   hideFee,
   regionalTiers,
@@ -3207,6 +3247,9 @@ function ClassGroup({
   eligibleClassNames?: string[];
   suggestedClassName?: string | null;
   feeOverride?: number | null;
+  /** What a class costs this dog when that is not simply the class's own
+   *  price — first-entry fee bands (classCardFeePence). */
+  feeFor?: (sc: ShowClassItem) => number;
   dogName?: string | null;
   /** Hide the per-class price — regional shows charge a tiered per-dog fee, not
    *  a per-class one, so a per-class amount here is misleading (Mandy 2026-07-05).
@@ -3329,7 +3372,7 @@ function ClassGroup({
               </div>
               {(!hideFee || regionalFlatFee != null) && (
                 <span className={cn('shrink-0 text-[14.5px] font-bold transition-colors duration-150', isSelected ? 'text-se-fresh-deep' : 'text-se-ink3')}>
-                  {formatCurrency(regionalFlatFee ?? feeOverride ?? sc.entryFee)}
+                  {formatCurrency(regionalFlatFee ?? feeOverride ?? feeFor?.(sc) ?? sc.entryFee)}
                 </span>
               )}
             </label>

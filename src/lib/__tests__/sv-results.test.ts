@@ -14,6 +14,7 @@ import {
   type SvEntryInput,
   type SvShowClassInput,
   type SvResultsReportInput,
+  type SvJudgeRowInput,
 } from '../sv-results';
 import { REGIONAL_BEST_AWARDS } from '../best-awards';
 import { awardNameToType } from '../top-awards';
@@ -187,9 +188,9 @@ function jhEntry(showClassId: string, handler: string, placement: number, ring: 
   };
 }
 
-const judges = [
-  { judge: { id: 'j1', name: 'Peter Schorling' }, breed: { name: 'German Shepherd Dog' }, sex: null, judgeRoleId: null },
-  { judge: { id: 'j2', name: 'Dovile Svegzdaite' }, breed: null, sex: null, judgeRoleId: null }, // JH judge
+const judges: SvJudgeRowInput[] = [
+  { kind: 'breed', judge: { id: 'j1', name: 'Peter Schorling' }, breed: { name: 'German Shepherd Dog' }, sex: null },
+  { kind: 'junior_handling', judge: { id: 'j2', name: 'Dovile Svegzdaite' }, breed: null, sex: null }, // JH judge
 ];
 
 function buildFixture(): SvResultsReportInput {

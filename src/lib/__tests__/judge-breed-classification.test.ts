@@ -1,12 +1,56 @@
 import { describe, it, expect } from 'vitest';
 import { buildJudgeBreedAndClassification } from '../judge-breed-classification';
 
+// Slice 2 (27 Nov 2026): the multi-breed kinds. A referee judges no classes
+// (it used to read as the breed's Dogs & Bitches judge), a class judge's line
+// is their class, and a group role names its group.
+describe('buildJudgeBreedAndClassification — referee, class and group judges', () => {
+  const SHOW_BREEDS = ['Cavalier King Charles Spaniel', 'Pug'];
+
+  it('a referee is "Pug Referee", never "Pug Dogs & Bitches classes"', () => {
+    const r = buildJudgeBreedAndClassification([{ kind: 'referee', breed: { name: 'Pug' }, sex: null }], SHOW_BREEDS);
+    expect(r.classificationLine).toBe('Pug Referee');
+    expect(r.breedLine).toBe('Pug');
+  });
+
+  it("a class judge's line is their class", () => {
+    const r = buildJudgeBreedAndClassification(
+      [{ kind: 'class', breed: null, sex: null, showClass: { classDefinition: { name: 'Puppy Stakes' } } }],
+      SHOW_BREEDS,
+    );
+    expect(r.classificationLine).toBe('Puppy Stakes');
+  });
+
+  it('a Pug dog judge who also judges the Puppy Stakes', () => {
+    const r = buildJudgeBreedAndClassification(
+      [
+        { kind: 'breed', breed: { name: 'Pug' }, sex: 'dog' },
+        { kind: 'class', breed: null, sex: null, showClass: { classDefinition: { name: 'Puppy Stakes' } } },
+      ],
+      SHOW_BREEDS,
+    );
+    expect(r.classifications).toEqual(['Pug Dogs classes', 'Puppy Stakes']);
+  });
+
+  it('a group role names its group', () => {
+    const r = buildJudgeBreedAndClassification(
+      [
+        { kind: 'group', breed: null, sex: null, breedGroup: { name: 'Toy' } },
+        { kind: 'puppy_group', breed: null, sex: null, breedGroup: { name: 'Toy' } },
+        { kind: 'best_in_show', breed: null, sex: null },
+      ],
+      SHOW_BREEDS,
+    );
+    expect(r.classifications).toEqual(['Toy Group', 'Toy Puppy Group', 'Best in Show']);
+  });
+});
+
 describe('buildJudgeBreedAndClassification', () => {
   it('RKC single-breed: explicit breedId + Dogs + Bitches → "{Breed} Dogs & Bitches classes"', () => {
     const result = buildJudgeBreedAndClassification(
       [
-        { breed: { name: 'German Shepherd Dog' }, sex: 'dog' },
-        { breed: { name: 'German Shepherd Dog' }, sex: 'bitch' },
+        { kind: 'breed', breed: { name: 'German Shepherd Dog' }, sex: 'dog' },
+        { kind: 'breed', breed: { name: 'German Shepherd Dog' }, sex: 'bitch' },
       ],
       ['German Shepherd Dog'],
       'GSD Champ Show',
@@ -17,7 +61,7 @@ describe('buildJudgeBreedAndClassification', () => {
 
   it('JH only: a single sex=null, breed=null row → "Junior Handling"', () => {
     const result = buildJudgeBreedAndClassification(
-      [{ breed: null, sex: null }],
+      [{ kind: 'junior_handling', breed: null, sex: null }],
       ['German Shepherd Dog'],
     );
     expect(result.classificationLine).toBe('Junior Handling');
@@ -30,9 +74,9 @@ describe('buildJudgeBreedAndClassification', () => {
   it('SV fallback: null breedId on single-breed show resolves to the show breed', () => {
     const result = buildJudgeBreedAndClassification(
       [
-        { breed: null, sex: 'dog' },
-        { breed: null, sex: 'bitch' },
-        { breed: null, sex: null }, // separate JH row
+        { kind: 'breed', breed: null, sex: 'dog' },
+        { kind: 'breed', breed: null, sex: 'bitch' },
+        { kind: 'junior_handling', breed: null, sex: null }, // separate JH row
       ],
       ['German Shepherd Dog'],
       'Midland Regional GSD Group',
@@ -48,8 +92,8 @@ describe('buildJudgeBreedAndClassification', () => {
     // guess which breed it refers to. Only fully-specified rows render.
     const result = buildJudgeBreedAndClassification(
       [
-        { breed: null, sex: 'dog' },
-        { breed: { name: 'Labrador' }, sex: 'dog' },
+        { kind: 'breed', breed: null, sex: 'dog' },
+        { kind: 'breed', breed: { name: 'Labrador' }, sex: 'dog' },
       ],
       ['Labrador', 'Poodle'],
     );
@@ -58,7 +102,7 @@ describe('buildJudgeBreedAndClassification', () => {
 
   it('SAC judge across the show breed list', () => {
     const result = buildJudgeBreedAndClassification(
-      [{ breed: null, sex: null, isSpecialAwardsClassesJudge: true }],
+      [{ kind: 'special_awards_classes', breed: null, sex: null }],
       ['German Shepherd Dog'],
     );
     expect(result.classificationLine).toBe('German Shepherd Dog Special Award Classes');
@@ -73,9 +117,9 @@ describe('buildJudgeBreedAndClassification', () => {
   it('exposes the unjoined classifications array alongside the joined line', () => {
     const result = buildJudgeBreedAndClassification(
       [
-        { breed: { name: 'Labrador' }, sex: 'dog' },
-        { breed: null, sex: null, isSpecialAwardsClassesJudge: true },
-        { breed: null, sex: null },
+        { kind: 'breed', breed: { name: 'Labrador' }, sex: 'dog' },
+        { kind: 'special_awards_classes', breed: null, sex: null },
+        { kind: 'junior_handling', breed: null, sex: null },
       ],
       ['Labrador', 'Poodle'],
     );
@@ -105,7 +149,7 @@ describe('buildJudgeBreedAndClassification', () => {
 
   it('general (multi-breed) show: SAC classification is prefixed with a breed name, not bare', () => {
     const result = buildJudgeBreedAndClassification(
-      [{ breed: null, sex: null, isSpecialAwardsClassesJudge: true }],
+      [{ kind: 'special_awards_classes', breed: null, sex: null }],
       ['Labrador', 'Poodle'],
     );
     expect(result.classificationLine).toBe('Labrador Special Award Classes');

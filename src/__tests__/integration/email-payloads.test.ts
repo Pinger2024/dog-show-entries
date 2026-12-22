@@ -16,7 +16,7 @@ import {
   sendJudgeApprovalRequestEmail,
 } from '@/server/services/email';
 import { eq } from 'drizzle-orm';
-import { entries, printOrders } from '@/server/db/schema';
+import { entries, orders, printOrders } from '@/server/db/schema';
 import { testDb } from '../helpers/db';
 import {
   makeUser,
@@ -107,6 +107,15 @@ describe('sendSecretaryNotificationEmail', () => {
     void show;
     const html = String(payload.html ?? '');
     expect(html).toContain('Bonzo Of The Glen');
+    expect(html).not.toContain('Late entry charge');
+  });
+
+  it('a late online entry: the secretary is told the late entry charge on the order', async () => {
+    const { order } = await paidOrder();
+    await testDb.update(orders).set({ lateEntrySurchargeTotalPence: 400 }).where(eq(orders.id, order.id));
+    await sendSecretaryNotificationEmail(order.id);
+    const html = String((resendMocks.send.mock.calls[0]?.[0] as Record<string, unknown>).html ?? '');
+    expect(html).toMatch(/Late entry charge[^<]*— £4\.00/);
   });
 
   // Paula's bug (Clyde Valley, 2026-07-21): the show's named secretary never

@@ -18,7 +18,7 @@ import {
   JudgeContractPdf,
   type JudgeContractPdfData,
 } from '@/components/judge-contract/judge-contract-pdf';
-import { buildJudgeBreedAndClassification } from '@/lib/judge-breed-classification';
+import { buildJudgeBreedAndClassification, judgeClassificationWith } from '@/lib/judge-breed-classification';
 import { readStoredJudgeOfferTerms, alreadyAgreedAnswerText } from '@/lib/judge-offer-terms';
 
 export type GenerateResult =
@@ -54,7 +54,7 @@ export async function generateJudgeContractPdf(
       eq(judgeAssignments.showId, contract.showId),
       eq(judgeAssignments.judgeId, contract.judgeId),
     ),
-    with: { breed: true },
+    with: judgeClassificationWith,
   });
 
   const breedsAssigned = assignments
@@ -76,7 +76,9 @@ export async function generateJudgeContractPdf(
     assignments.map((a) => ({
       breed: a.breed ? { name: a.breed.name } : null,
       sex: a.sex,
-      isSpecialAwardsClassesJudge: a.isSpecialAwardsClassesJudge,
+      kind: a.kind,
+      breedGroup: a.breedGroup,
+      showClass: a.showClass,
     })),
     showBreedNames,
     show.name,

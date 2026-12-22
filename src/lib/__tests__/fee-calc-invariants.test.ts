@@ -20,6 +20,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeOrderFees,
+  firstEntryFeeForBand,
+  type ClassPricing,
+  type FeeBand,
   type FeeContext,
   type DogEntryInput,
   type OrderFeeResult,
@@ -55,13 +58,47 @@ const CONTEXTS: { name: string; ctx: FeeContext }[] = [
   { name: 'member group, no multi', ctx: { ...BASE, discountGroup: MEMBER_GROUP } },
   { name: 'member group + multi', ctx: { ...BASE, multiDogThreshold: 3, multiDogPackagePence: PACKAGE, discountGroup: MEMBER_GROUP } },
   { name: 'member group without own package + multi', ctx: { ...BASE, multiDogThreshold: 3, multiDogPackagePence: PACKAGE, discountGroup: GROUP_NO_PACKAGE } },
+  // A package dearer than the dogs' own firsts (UK Toydog: 5+ dogs £130, a
+  // non-CC breed's first class £19 — 5 × £19 = £95).
+  { name: 'package dearer than the firsts (5+ £130 at £19)', ctx: { ...BASE, firstEntryFeePence: 1900, subsequentEntryFeePence: 500, multiDogThreshold: 5, multiDogPackagePence: 13000 } },
+  // A member package dearer than the member firsts (3 × £17 = £51 < £52).
+  { name: 'member package dearer than member firsts', ctx: { ...BASE, multiDogThreshold: 3, multiDogPackagePence: PACKAGE, discountGroup: { firstEntryFeePence: MEMBER_FIRST, multiDogPackagePence: 5200 } } },
+  // Earlier baskets at the show (per exhibitor per show, Mandy 2026-09-28).
+  { name: 'multi + 2 earlier dogs paid £40', ctx: { ...BASE, multiDogThreshold: 3, multiDogPackagePence: PACKAGE, prior: { payingDogCount: 2, firstClassPaidPence: 4000 } } },
+  { name: 'multi + 2 earlier dogs that cost nothing', ctx: { ...BASE, multiDogThreshold: 3, multiDogPackagePence: PACKAGE, prior: { payingDogCount: 2, firstClassPaidPence: 0 } } },
   // Per-class fallback: no show-wide first fee configured.
   { name: 'first fee null (fallback to 0)', ctx: { ...BASE, firstEntryFeePence: null, subsequentEntryFeePence: null } },
+  // First-entry fee bands (27 Nov 2026). UK Toydog: CC breeds £31, other
+  // breeds and stakes-only £19, subsequent £5, 5+ dogs £130.
+  { name: 'Toydog bands (CC £31 / £19, 5+ £130)', ctx: { ...BASE, firstEntryFeePence: 1900, firstEntryFeeCcPence: 3100, subsequentEntryFeePence: 500, multiDogThreshold: 5, multiDogPackagePence: 13000 } },
+  { name: 'Toydog bands, 3+ package £56', ctx: { ...BASE, firstEntryFeePence: 1900, firstEntryFeeCcPence: 3100, subsequentEntryFeePence: 500, multiDogThreshold: 3, multiDogPackagePence: PACKAGE } },
+  // National Terrier: £30 / members £28, stakes £15 as a first entry.
+  { name: 'NTC bands (£30, stakes £15)', ctx: { ...BASE, firstEntryFeePence: 3000, firstEntryFeeVarietyPence: 1500, subsequentEntryFeePence: 500 } },
+  { name: 'NTC bands + members £28', ctx: { ...BASE, firstEntryFeePence: 3000, firstEntryFeeVarietyPence: 1500, subsequentEntryFeePence: 500, discountGroup: { firstEntryFeePence: 2800, multiDogPackagePence: null } } },
+  { name: 'all three bands + member own bands + multi', ctx: { ...BASE, firstEntryFeePence: 2400, firstEntryFeeCcPence: 3100, firstEntryFeeVarietyPence: 1500, multiDogThreshold: 3, multiDogPackagePence: PACKAGE, discountGroup: { firstEntryFeePence: 2000, firstEntryFeeCcPence: 2700, firstEntryFeeVarietyPence: 1200, multiDogPackagePence: MEMBER_PACKAGE } } },
+  { name: 'bands + earlier dogs paid £62', ctx: { ...BASE, firstEntryFeePence: 1900, firstEntryFeeCcPence: 3100, subsequentEntryFeePence: 500, multiDogThreshold: 5, multiDogPackagePence: 13000, prior: { payingDogCount: 2, firstClassPaidPence: 6200 } } },
 ];
 
 // ── Entry-shape builders ────────────────────────────────────────────────────
-const std = (key: string, classCount = 1, specialClassFees?: (number | null)[]): DogEntryInput =>
-  ({ key, kind: 'standard', classCount, ...(specialClassFees ? { specialClassFees } : {}) });
+/** Per-class pricing from a list of Special Award Class own fees (null = a
+ *  normal class) and, optionally, the bands of the normal classes. */
+const pricing = (specials: (number | null)[], bands?: FeeBand[]): ClassPricing[] =>
+  specials.map((own, i) => (own != null ? { ownFeePence: own } : { band: bands?.[i] ?? 'breed' }));
+const std = (key: string, classCount = 1, specialClassFees?: (number | null)[], bands?: FeeBand[]): DogEntryInput =>
+  ({
+    key,
+    kind: 'standard',
+    classCount,
+    ...(specialClassFees || bands
+      ? { classPricing: pricing(specialClassFees ?? Array(classCount).fill(null), bands) }
+      : {}),
+  });
+/** A dog in normal classes of these bands. */
+const banded = (key: string, ...bands: FeeBand[]): DogEntryInput => std(key, bands.length, undefined, bands);
+const ownFeeAt = (e: DogEntryInput, i: number): number | null => {
+  const p = e.classPricing?.[i];
+  return p != null && 'ownFeePence' in p ? p.ownFeePence : null;
+};
 const jh = (key: string): DogEntryInput => ({ key, kind: 'junior_handler', classCount: 1 });
 const nfc = (key: string, classCount = 1): DogEntryInput => ({ key, kind: 'nfc', classCount });
 
@@ -84,6 +121,14 @@ const SHAPES: { name: string; entries: DogEntryInput[] }[] = [
   { name: 'JH + NFC only', entries: [jh('a'), nfc('b')] },
   { name: 'NFC in 2 classes', entries: [nfc('a', 2)] },
   { name: 'mixed everything', entries: [std('a', 2, [null, SPECIAL]), std('b'), std('c'), jh('d'), nfc('e', 2), std('f', 1, [SPECIAL_B])] },
+  // Fee bands — CC breed / other breed / stakes-or-AV-only.
+  { name: 'CC breed + stakes', entries: [banded('a', 'cc', 'variety')] },
+  { name: 'stakes first, then CC breed', entries: [banded('a', 'variety', 'cc', 'cc')] },
+  { name: 'stakes only', entries: [banded('a', 'variety')] },
+  { name: 'other breed + stakes + special', entries: [std('a', 3, [null, null, SPECIAL], ['breed', 'variety'])] },
+  { name: '5 CC dogs', entries: ['a', 'b', 'c', 'd', 'e'].map((k) => banded(k, 'cc')) },
+  { name: '4 CC + 1 other breed', entries: [banded('a', 'cc', 'variety'), banded('b', 'cc'), banded('c', 'cc'), banded('d', 'cc'), banded('e', 'breed')] },
+  { name: '3 CC + 2 stakes-only + JH', entries: [banded('a', 'cc'), banded('b', 'variety'), banded('c', 'cc'), banded('d', 'variety'), banded('e', 'cc'), jh('j')] },
 ];
 
 // ── The invariants every result must satisfy ────────────────────────────────
@@ -108,11 +153,30 @@ function assertInvariants(entries: DogEntryInput[], ctx: FeeContext, r: OrderFee
 
     // (4) A Special Award Class slot is ALWAYS charged its own fee — never the
     //     first/subsequent tier, never the package. This is THE regression guard.
-    if (src.kind === 'standard' && src.specialClassFees) {
+    if (src.kind === 'standard') {
       for (let i = 0; i < src.classCount; i++) {
-        const own = src.specialClassFees[i];
+        const own = ownFeeAt(src, i);
         if (own != null) expect(e.perClassFees[i]).toBe(own);
       }
+    }
+
+    // (4b) Fee bands: a dog's normal classes are ONE first-entry slot plus
+    //      subsequent fees. Without a package the first slot is exactly the
+    //      dearest band fee among them; with one it is never more than that
+    //      (no dog is shown paying more than its own first fee).
+    if (src.kind === 'standard' && countRegular(src) > 0) {
+      const normal = [...Array(src.classCount).keys()].filter((i) => ownFeeAt(src, i) == null);
+      const dearest = Math.max(
+        ...normal.map((i) => {
+          const p = src.classPricing?.[i];
+          return firstEntryFeeForBand(ctx, p != null && 'band' in p ? p.band : 'breed');
+        }),
+      );
+      const subsequent = ctx.subsequentEntryFeePence ?? ctx.firstEntryFeePence ?? 0;
+      const normalFees = normal.map((i) => e.perClassFees[i]!);
+      const firstSlot = normalFees.reduce((sum, f) => sum + f, 0) - (normal.length - 1) * subsequent;
+      if (!r.multiDogApplied) expect(firstSlot).toBe(dearest);
+      else expect(firstSlot).toBeLessThanOrEqual(dearest);
     }
   }
 
@@ -126,15 +190,50 @@ function assertInvariants(entries: DogEntryInput[], ctx: FeeContext, r: OrderFee
   // (6) The multi-dog package never charges MORE than the individual firsts it
   //     replaces — savings can't be negative.
   expect(r.multiDogSavings).toBeGreaterThanOrEqual(0);
+
+  // (7) …and that is checked against the money, not the savings figure (which
+  //     is clamped at 0, so (6) alone could never fail — the National gap
+  //     check, 26 Nov 2026, found 5 × £19 charged a £130 package). The same
+  //     basket priced with the package switched off is never cheaper, and
+  //     "package applied" means it really saved the exhibitor money.
+  const noPackage = computeOrderFees(entries, { ...ctx, multiDogThreshold: null, multiDogPackagePence: null });
+  expect(r.total).toBeLessThanOrEqual(noPackage.total);
+  expect(r.multiDogApplied).toBe(r.multiDogSavings > 0);
+  expect(r.total).toBe(noPackage.total - r.multiDogSavings);
 }
 
 function countRegular(e: DogEntryInput): number {
   if (e.kind !== 'standard') return 0;
-  if (!e.specialClassFees) return e.classCount;
   let n = 0;
-  for (let i = 0; i < e.classCount; i++) if (e.specialClassFees[i] == null) n++;
+  for (let i = 0; i < e.classCount; i++) if (ownFeeAt(e, i) == null) n++;
   return n;
 }
+
+/** The same entries with every band dropped (every normal class = `breed`). */
+const withoutBands = (entries: DogEntryInput[]): DogEntryInput[] =>
+  entries.map((e) =>
+    e.classPricing
+      ? { ...e, classPricing: e.classPricing.map((p) => (p != null && 'ownFeePence' in p ? p : { band: 'breed' as const })) }
+      : e,
+  );
+const hasBandPrices = (ctx: FeeContext) =>
+  ctx.firstEntryFeeCcPence != null ||
+  ctx.firstEntryFeeVarietyPence != null ||
+  ctx.discountGroup?.firstEntryFeeCcPence != null ||
+  ctx.discountGroup?.firstEntryFeeVarietyPence != null;
+
+// Single-breed regression (27 Nov 2026): a show with NO band prices — every
+// live show — prices every class exactly as before bands existed, whatever
+// band the class is in.
+describe('charging invariants — no band prices set: bands change nothing', () => {
+  for (const { name: cname, ctx } of CONTEXTS.filter((c) => !hasBandPrices(c.ctx))) {
+    for (const { name: sname, entries } of SHAPES) {
+      it(`${sname} @ ${cname}`, () => {
+        expect(computeOrderFees(entries, ctx)).toEqual(computeOrderFees(withoutBands(entries), ctx));
+      });
+    }
+  }
+});
 
 describe('charging invariants — full matrix (every shape × every context)', () => {
   for (const { name: cname, ctx } of CONTEXTS) {

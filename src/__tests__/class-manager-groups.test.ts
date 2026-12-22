@@ -8,6 +8,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { buildClassManagerGroups, type ClassManagerClass } from '@/app/(secretary)/secretary/shows/[id]/_lib/class-manager-groups';
+import { classOrderContext } from '@/lib/class-order';
+
+const singleBreed = classOrderContext({ showScope: 'single_breed' });
+const general = classOrderContext({ showScope: 'general' });
 
 const cls = (
   id: string,
@@ -33,7 +37,7 @@ describe('class manager sections — the show running order, never its own', () 
       cls('Special Award Class A', 30, null, 'special'),
       cls('Veteran', 0, null, 'age'),
       cls('Puppy Bitch', 20, 'bitch', 'age'),
-    ]);
+    ], singleBreed);
     expect(grouped.map((g) => [g.key, g.label, g.classes.map((c) => c.id)])).toEqual([
       ['mixed', 'Mixed Classes', ['Veteran']],
       ['dog', 'Dog Classes', ['Puppy Dog']],
@@ -50,9 +54,38 @@ describe('class manager sections — the show running order, never its own', () 
       cls('Veteran', 1, null, 'age', 'Collie'),
       cls('Beagle Open', 4, null, 'achievement', 'Beagle'),
       cls('Boxer Open', 5, null, 'achievement', 'Boxer'),
-    ]);
+    ], general);
     expect(isMultiBreed).toBe(true);
-    const collie = grouped.find((g) => g.key === 'breed-Collie')!;
+    const collie = grouped.find((g) => g.label === 'Collie')!;
     expect(collie.classes.map((c) => c.id)).toEqual(['Veteran', 'Open Dog', 'Open Bitch']);
+  });
+
+  it('a single-breed show is ONE breed: breed-less and breed-carrying classes are never split into two sections', () => {
+    // Live breed club shows: Dog/Bitch classes carry no breed_id, Veteran and
+    // the Special Award Classes carry the show's breed (BAGSD 2026).
+    const { grouped, isMultiBreed } = buildClassManagerGroups([
+      cls('Puppy Dog', 0, 'dog', 'age'),
+      cls('Puppy Bitch', 1, 'bitch', 'age'),
+      cls('JHA', 2, null, 'junior_handler'),
+      cls('Veteran', 3, null, 'age', 'German Shepherd Dog'),
+      cls('Special Award Class - Open', 4, null, 'special', 'German Shepherd Dog'),
+    ], singleBreed);
+    expect(isMultiBreed).toBe(false);
+    expect(grouped.map((g) => [g.key, g.classes.map((c) => c.id)])).toEqual([
+      ['mixed', ['Veteran']],
+      ['dog', ['Puppy Dog']],
+      ['bitch', ['Puppy Bitch']],
+      ['special', ['Special Award Class - Open']],
+      ['jh', ['JHA']],
+    ]);
+  });
+
+  it('a general show with only two breeds is still multi-breed — the show scope decides, not a breed count', () => {
+    const { isMultiBreed, grouped } = buildClassManagerGroups([
+      cls('Beagle Open', 0, null, 'achievement', 'Beagle'),
+      cls('Boxer Open', 1, null, 'achievement', 'Boxer'),
+    ], general);
+    expect(isMultiBreed).toBe(true);
+    expect(grouped.map((g) => g.label)).toEqual(['Beagle', 'Boxer']);
   });
 });

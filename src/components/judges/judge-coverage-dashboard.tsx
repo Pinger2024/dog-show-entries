@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/card';
 
 import { sexLabel } from './utils';
+import type { ClassNeed } from '@/lib/judging/class-judge';
 
 interface JudgeCoverageDashboardProps {
   showId: string;
@@ -21,6 +22,10 @@ interface JudgeCoverageDashboardProps {
     breedId: string | null,
     sex: string | null,
     isSpecialAwards: boolean,
+    /** The kind of judge the line needs, and its class for a stakes /
+     *  variety line — the wizard ticks that box. */
+    need?: ClassNeed,
+    showClassId?: string | null,
   ) => void;
 }
 
@@ -106,7 +111,7 @@ export function JudgeCoverageDashboard({ showId, onAddJudge }: JudgeCoverageDash
                   </span>
                   <button
                     type="button"
-                    onClick={() => onAddJudge?.(item.breedId, item.sex, item.isSpecialAwards ?? false)}
+                    onClick={() => onAddJudge?.(item.breedId, item.sex, item.isSpecialAwards ?? false, item.need, item.showClassId)}
                     className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
                     title="Change judge"
                   >
@@ -118,7 +123,7 @@ export function JudgeCoverageDashboard({ showId, onAddJudge }: JudgeCoverageDash
                   size="sm"
                   variant="outline"
                   className="h-8 min-h-[2.75rem] text-xs"
-                  onClick={() => onAddJudge?.(item.breedId, item.sex, item.isSpecialAwards ?? false)}
+                  onClick={() => onAddJudge?.(item.breedId, item.sex, item.isSpecialAwards ?? false, item.need, item.showClassId)}
                 >
                   <Plus className="size-3" />
                   Add

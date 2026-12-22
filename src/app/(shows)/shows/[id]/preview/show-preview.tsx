@@ -36,6 +36,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { displayShowTypeLabel } from '@/lib/show-types';
 import { formatCurrency, formatCloseTimeUK } from '@/lib/date-utils';
+import { firstEntryFeeRows, lateEntrySurchargeRow, lowestFirstEntryFee } from '@/lib/fee-wording';
+import { showHasFeeBands } from '@/lib/fee-calc';
 import { buildRegionalFeeDisplay, buildRegionalSpecialClassFees } from '@/lib/regional-fee-calc';
 import { buildEntryFeeGroups } from '@/components/schedule/shared/entry-fee-groups';
 import { ShareKitDialog } from '@/components/show/share-kit-dialog';
@@ -60,6 +62,7 @@ import {
   Wordmark,
 } from '@/components/show-experience/kit';
 import { SE_H } from '@/components/show-experience/tokens';
+import { isSpecialAwardsClassesRow, type HasKind } from '@/lib/judging/kinds';
 
 /* ─── Local keyframes ────────────────────────────────
  * A couple of one-off animations that don't belong in the shared kit
@@ -421,10 +424,10 @@ export function ShowPreviewClient() {
       const sex = (ja as { sex?: string }).sex;
       if (sex) agg.sexes.add(sex);
       else agg.hasNullSex = true;
-      // SAC judge assignments are marked with isSpecialAwardsClassesJudge
-      // — without this check, the SAC judge (whose assignments have no
-      // breed and no sex) falls through to the Junior Handling bucket.
-      if ((ja as { isSpecialAwardsClassesJudge?: boolean }).isSpecialAwardsClassesJudge) {
+      // The SAC judge's row is kind 'special_awards_classes' — without this
+      // check, the SAC judge (whose assignments have no breed and no sex)
+      // falls through to the Junior Handling bucket.
+      if (isSpecialAwardsClassesRow(ja as HasKind)) {
         agg.isSac = true;
       }
     }
@@ -669,11 +672,15 @@ export function ShowPreviewClient() {
   const showAny = show as unknown as {
     bannerImageUrl?: string | null;
     firstEntryFee?: number | null;
+    firstEntryFeeCc?: number | null;
+    firstEntryFeeVariety?: number | null;
     subsequentEntryFee?: number | null;
     nfcEntryFee?: number | null;
     juniorHandlerFee?: number | null;
     multiDogThreshold?: number | null;
     multiDogPackagePence?: number | null;
+    lateEntrySurchargePence?: number | null;
+    lateEntrySurchargeFrom?: Date | string | null;
     showRuleset?: 'rkc' | 'wusv';
     endTime?: string | null;
     startTime?: string | null;
@@ -686,6 +693,8 @@ export function ShowPreviewClient() {
     discountGroups?: Array<{
       label: string;
       firstEntryFeePence: number;
+      firstEntryFeeCcPence?: number | null;
+      firstEntryFeeVarietyPence?: number | null;
       multiDogPackagePence: number | null;
     }>;
     scheduleData?: {
@@ -703,6 +712,19 @@ export function ShowPreviewClient() {
       what3words?: string;
     };
   };
+  // The first-entry columns the fee wording reads (lib/fee-wording).
+  const feeShow = {
+    firstEntryFee: showAny?.firstEntryFee ?? null,
+    firstEntryFeeCc: showAny?.firstEntryFeeCc ?? null,
+    firstEntryFeeVariety: showAny?.firstEntryFeeVariety ?? null,
+  };
+  // Late online entry surcharge, worded by its one owner (lib/fee-wording).
+  const lateEntryRow = lateEntrySurchargeRow({
+    showRuleset: showAny?.showRuleset ?? null,
+    firstEntryFee: showAny?.firstEntryFee ?? null,
+    lateEntrySurchargePence: showAny?.lateEntrySurchargePence ?? null,
+    lateEntrySurchargeFrom: showAny?.lateEntrySurchargeFrom ?? null,
+  });
 
   // Live / results available / none — one rule for every results link on this
   // page and the public Results page (lib/show-status.ts).
@@ -1199,7 +1221,7 @@ export function ShowPreviewClient() {
                       <Link href={enterHref}>
                         <Ticket className="size-[17px]" />
                         Enter
-                        {showAny.firstEntryFee != null ? ` · from ${formatCurrency(showAny.firstEntryFee)}` : ''}
+                        {lowestFirstEntryFee(feeShow) != null ? ` · from ${formatCurrency(lowestFirstEntryFee(feeShow)!)}` : ''}
                       </Link>
                     </SEButton>
                     <SEButton asChild variant="ghost" size="sm" full className="mt-2">
@@ -1282,7 +1304,7 @@ export function ShowPreviewClient() {
                 <Link href={enterHref}>
                   <Flag className="size-[18px]" />
                   Enter this show
-                  {showAny.firstEntryFee != null ? ` · from ${formatCurrency(showAny.firstEntryFee)}` : ''}
+                  {lowestFirstEntryFee(feeShow) != null ? ` · from ${formatCurrency(lowestFirstEntryFee(feeShow)!)}` : ''}
                 </Link>
               </SEButton>
               <SEButton asChild variant="ghost" size="sm" full className="mt-2">
@@ -1569,7 +1591,10 @@ export function ShowPreviewClient() {
                 </>
               ) : (
                 <>
-                  <FeeRow label="First entry" sub="Per dog, first class" value={showAny.firstEntryFee} />
+                  {/* ONE owner for first-entry wording (fee bands): lib/fee-wording. */}
+                  {firstEntryFeeRows(feeShow, showAny.discountGroups ?? []).map((row) => (
+                    <FeeRow key={row.label} label={row.label} sub="Per dog, first class" value={row.pence} />
+                  ))}
                   <FeeRow
                     label="Subsequent entries"
                     sub="Same dog, additional classes"
@@ -1579,14 +1604,16 @@ export function ShowPreviewClient() {
                   {/* Member/discount-group rates + multi-dog package — these
                        appear on the schedule, so they must appear here too.
                        Mirrors the SV branch above and the schedule's order. */}
-                  {(showAny.discountGroups ?? []).map((g) => (
-                    <FeeRow
-                      key={g.label}
-                      label={`${g.label} (first entry)`}
-                      sub="Reduced first-entry rate — claim at checkout"
-                      value={g.firstEntryFeePence}
-                    />
-                  ))}
+                  {(showAny.discountGroups ?? []).flatMap((g) =>
+                    firstEntryFeeRows(feeShow, showAny.discountGroups ?? [], g).map((row) => (
+                      <FeeRow
+                        key={row.label}
+                        label={row.label}
+                        sub="Reduced first-entry rate — claim at checkout"
+                        value={row.pence}
+                      />
+                    )),
+                  )}
                   {showAny.multiDogThreshold != null && showAny.multiDogPackagePence != null && (
                     <FeeRow
                       label={`${showAny.multiDogThreshold}+ dog package`}
@@ -1604,6 +1631,9 @@ export function ShowPreviewClient() {
                         value={g.multiDogPackagePence!}
                       />
                     ))}
+                  {lateEntryRow && (
+                    <FeeRow label={lateEntryRow.label} custom={lateEntryRow.value} />
+                  )}
                   <FeeRow
                     label="NFC entries"
                     sub="Not for competition — socialise and support"
@@ -1856,10 +1886,10 @@ export function ShowPreviewClient() {
           </button>
           <div className="flex items-center gap-3 px-4 pt-3">
             <div className="min-w-0 flex-1">
-              {showAny.firstEntryFee != null && showAny.firstEntryFee > 0 ? (
+              {(lowestFirstEntryFee(feeShow) ?? 0) > 0 ? (
                 <>
-                  <p className="text-xl font-extrabold text-se-green">{formatCurrency(showAny.firstEntryFee)}</p>
-                  <p className="text-xs text-se-ink3">entry fee</p>
+                  <p className="text-xl font-extrabold text-se-green">{formatCurrency(lowestFirstEntryFee(feeShow)!)}</p>
+                  <p className="text-xs text-se-ink3">{showHasFeeBands(feeShow, showAny.discountGroups ?? []) ? 'entry fee, from' : 'entry fee'}</p>
                 </>
               ) : (
                 <p className="text-sm font-semibold text-se-ink">Enter This Show</p>

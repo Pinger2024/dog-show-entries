@@ -1,6 +1,16 @@
 import { useReducer, useCallback, useEffect } from 'react';
 import type { SundryKind } from '@/lib/sundry-kind';
-import { computeOrderFees } from '@/lib/fee-calc';
+import {
+  classPricingInputs,
+  classSelectionFeeContext,
+  computeOrderFees,
+  showHasFeeBands,
+  type ClassForPricing,
+  type ClassPricing,
+  type FeeBandShow,
+  type ShowBandColumns,
+  type ShowFeeColumns,
+} from '@/lib/fee-calc';
 import { groupCheckoutPayload, type GroupBookingDetails, type GroupBookingInput } from '@/lib/group-bookings';
 
 export type EntryType = 'standard' | 'junior_handler';
@@ -59,13 +69,6 @@ export interface CartGroupBooking {
   details: GroupBookingDetails;
 }
 
-export interface SelectedClassForPricing {
-  /** True for a Special Award Class — charged its own `entryFee`, never the tier. */
-  isSpecial: boolean;
-  /** The class's own entry_fee (pence). Only used when `isSpecial` is true. */
-  entryFee: number;
-}
-
 /**
  * Running total for the classes currently selected in the class-picker, for a
  * STANDARD (non-NFC, non-JH, non-regional) show using show-level first/
@@ -77,10 +80,14 @@ export interface SelectedClassForPricing {
  * reported 2026-07-21: a Special Award Class (its own low fee, e.g. £3) was
  * shown at the normal first-class tier rate (e.g. £20) in both the
  * class-picker running total AND the dog's card in the entry cart, because
- * `3d1f4e5` taught the server + checkout preview about `specialClassFees` but
+ * `3d1f4e5` taught the server + checkout preview about Special Award Class fees but
  * not this client running-total calc. Checkout itself was always correct —
  * this was purely a display bug. Never hand-duplicate fee logic again; route
  * new pricing branches through `computeOrderFees`.
+ *
+ * Takes the classes' per-class pricing from `classPricingInputs` (lib/fee-calc)
+ * — the same input checkout prices with — so a CC breed's first class shows
+ * its CC price and a stakes-only dog its stakes price (fee bands, 27 Nov 2026).
  *
  * Deliberately has NO multi-dog-package or discount-group awareness — this
  * mirrors the pre-existing (pre-bug) behaviour: it's a per-dog estimate shown
@@ -89,31 +96,38 @@ export interface SelectedClassForPricing {
  * the checkout preview once all dogs are in the cart.
  */
 export function computeClassSelectionTotal(
-  selectedClasses: SelectedClassForPricing[],
-  firstEntryFeePence: number,
-  subsequentEntryFeePence: number | null,
+  classPricing: ClassPricing[],
+  show: Pick<ShowFeeColumns, 'firstEntryFee' | 'firstEntryFeeCc' | 'firstEntryFeeVariety' | 'subsequentEntryFee'>,
 ): number {
-  if (selectedClasses.length === 0) return 0;
-  const specialClassFees = selectedClasses.map((c) => (c.isSpecial ? c.entryFee : null));
+  if (classPricing.length === 0) return 0;
   const result = computeOrderFees(
     [
       {
         key: 'selection',
         kind: 'standard',
-        classCount: selectedClasses.length,
-        specialClassFees,
+        classCount: classPricing.length,
+        classPricing,
       },
     ],
-    {
-      firstEntryFeePence,
-      subsequentEntryFeePence,
-      nfcEntryFeePence: null,
-      juniorHandlerFeePence: null,
-      multiDogThreshold: null,
-      multiDogPackagePence: null,
-    },
+    // ONE owner: the class-picker context (no package, no discount group).
+    classSelectionFeeContext(show),
   );
   return result.total;
+}
+
+/**
+ * The price beside one class in the picker. A show with first-entry fee bands
+ * (CC breeds, stakes) shows what that class costs this dog, from the same sum
+ * the basket uses; without bands it is the class's own price, as it always was.
+ * Found 22 Dec 2026: every class said £19.00 for a CC breed charged £31.00.
+ */
+export function classCardFeePence(
+  cls: ClassForPricing & { entryFee: number },
+  bandShow: FeeBandShow,
+  show: Parameters<typeof computeClassSelectionTotal>[1] & ShowBandColumns,
+): number {
+  if (show.firstEntryFee == null || !showHasFeeBands(show)) return cls.entryFee;
+  return computeClassSelectionTotal(classPricingInputs([cls], bandShow), show);
 }
 
 export type WizardStep =

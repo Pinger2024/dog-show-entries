@@ -4,6 +4,7 @@ import {
   getPaymentKey,
   restoreActionForStatus,
   cartReducer,
+  classCardFeePence,
   computeClassSelectionTotal,
   validateDiscountGroupId,
   isExtrasOnlyCart,
@@ -208,12 +209,17 @@ describe('computeClassSelectionTotal — Special Award Classes priced at their o
   const FIRST = 2000; // £20 members'/standard first-class fee
   const SUBSEQUENT = 500; // £5 subsequent-class fee
   const SPECIAL = 300; // £3 Special Award Class fee
+  const fees = (first: number, subsequent: number | null) => ({
+    firstEntryFee: first,
+    firstEntryFeeCc: null,
+    firstEntryFeeVariety: null,
+    subsequentEntryFee: subsequent,
+  });
 
   it('a dog entered ONLY in a special class is charged just the special fee, not the £20 tier', () => {
     const total = computeClassSelectionTotal(
-      [{ isSpecial: true, entryFee: SPECIAL }],
-      FIRST,
-      SUBSEQUENT,
+      [{ ownFeePence: SPECIAL }],
+      fees(FIRST, SUBSEQUENT),
     );
     expect(total).toBe(SPECIAL);
     expect(total).not.toBe(FIRST);
@@ -222,11 +228,10 @@ describe('computeClassSelectionTotal — Special Award Classes priced at their o
   it('multiple special classes on one dog sum their own fees, never the tier', () => {
     const total = computeClassSelectionTotal(
       [
-        { isSpecial: true, entryFee: SPECIAL },
-        { isSpecial: true, entryFee: 500 },
+        { ownFeePence: SPECIAL },
+        { ownFeePence: 500 },
       ],
-      FIRST,
-      SUBSEQUENT,
+      fees(FIRST, SUBSEQUENT),
     );
     expect(total).toBe(SPECIAL + 500);
   });
@@ -234,11 +239,10 @@ describe('computeClassSelectionTotal — Special Award Classes priced at their o
   it('one normal class + one special: normal priced at the first-class tier, special adds its own fee', () => {
     const total = computeClassSelectionTotal(
       [
-        { isSpecial: false, entryFee: FIRST },
-        { isSpecial: true, entryFee: SPECIAL },
+        { band: 'breed' },
+        { ownFeePence: SPECIAL },
       ],
-      FIRST,
-      SUBSEQUENT,
+      fees(FIRST, SUBSEQUENT),
     );
     expect(total).toBe(FIRST + SPECIAL);
   });
@@ -246,11 +250,10 @@ describe('computeClassSelectionTotal — Special Award Classes priced at their o
   it('order does not matter: special first then normal still charges the normal class the first-class rate', () => {
     const total = computeClassSelectionTotal(
       [
-        { isSpecial: true, entryFee: SPECIAL },
-        { isSpecial: false, entryFee: FIRST },
+        { ownFeePence: SPECIAL },
+        { band: 'breed' },
       ],
-      FIRST,
-      SUBSEQUENT,
+      fees(FIRST, SUBSEQUENT),
     );
     expect(total).toBe(FIRST + SPECIAL);
   });
@@ -258,12 +261,11 @@ describe('computeClassSelectionTotal — Special Award Classes priced at their o
   it('two normal classes + one special: first + subsequent tier plus the special fee', () => {
     const total = computeClassSelectionTotal(
       [
-        { isSpecial: false, entryFee: FIRST },
-        { isSpecial: false, entryFee: FIRST },
-        { isSpecial: true, entryFee: SPECIAL },
+        { band: 'breed' },
+        { band: 'breed' },
+        { ownFeePence: SPECIAL },
       ],
-      FIRST,
-      SUBSEQUENT,
+      fees(FIRST, SUBSEQUENT),
     );
     expect(total).toBe(FIRST + SUBSEQUENT + SPECIAL);
   });
@@ -271,11 +273,10 @@ describe('computeClassSelectionTotal — Special Award Classes priced at their o
   it('no special classes selected: unaffected, still first + subsequent * (count - 1)', () => {
     const total = computeClassSelectionTotal(
       [
-        { isSpecial: false, entryFee: FIRST },
-        { isSpecial: false, entryFee: FIRST },
+        { band: 'breed' },
+        { band: 'breed' },
       ],
-      FIRST,
-      SUBSEQUENT,
+      fees(FIRST, SUBSEQUENT),
     );
     expect(total).toBe(FIRST + SUBSEQUENT);
   });
@@ -283,17 +284,34 @@ describe('computeClassSelectionTotal — Special Award Classes priced at their o
   it('no subsequentEntryFeePence configured falls back to the first-class rate for extra classes', () => {
     const total = computeClassSelectionTotal(
       [
-        { isSpecial: false, entryFee: FIRST },
-        { isSpecial: false, entryFee: FIRST },
+        { band: 'breed' },
+        { band: 'breed' },
       ],
-      FIRST,
-      null,
+      fees(FIRST, null),
     );
     expect(total).toBe(FIRST + FIRST);
   });
 
   it('no classes selected → 0', () => {
-    expect(computeClassSelectionTotal([], FIRST, SUBSEQUENT)).toBe(0);
+    expect(computeClassSelectionTotal([], fees(FIRST, SUBSEQUENT))).toBe(0);
+  });
+});
+
+// Fee bands (27 Nov 2026): the class-picker total takes the same per-class
+// pricing as checkout, so a CC breed's first class shows its CC price and a
+// dog only in stakes shows the stakes price — UK Toydog £31 / £19 / £5.
+describe('computeClassSelectionTotal — first-entry fee bands', () => {
+  const TOYDOG = { firstEntryFee: 1900, firstEntryFeeCc: 3100, firstEntryFeeVariety: null, subsequentEntryFee: 500 };
+  it('a CC breed class + stakes shows £31 + £5', () => {
+    expect(computeClassSelectionTotal([{ band: 'cc' }, { band: 'variety' }], TOYDOG)).toBe(3600);
+  });
+  it('stakes only shows £19', () => {
+    expect(computeClassSelectionTotal([{ band: 'variety' }], TOYDOG)).toBe(1900);
+  });
+  it('NTC stakes-only at £15', () => {
+    expect(
+      computeClassSelectionTotal([{ band: 'variety' }], { firstEntryFee: 3000, firstEntryFeeCc: null, firstEntryFeeVariety: 1500, subsequentEntryFee: 500 }),
+    ).toBe(1500);
   });
 });
 
@@ -307,6 +325,24 @@ describe('computeClassSelectionTotal — Special Award Classes priced at their o
 // persists to localStorage, page state does not). Moving it into the cart's
 // own reducer state — persisted and restored exactly like every other cart
 // field — closes that gap.
+describe('classCardFeePence — the price beside a class is the price charged', () => {
+  const allBreed = { showScope: 'general', showType: 'championship', showRuleset: 'rkc', ccBreedIds: ['pom'] };
+  const bands = { firstEntryFee: 1900, firstEntryFeeCc: 3100, firstEntryFeeVariety: 1500, subsequentEntryFee: 500 };
+  const cls = (breedId: string | null, type = 'achievement', entryFee = 1900) => ({ breedId, entryFee, classDefinition: { name: 'Open', type } });
+
+  it('a CC breed, another breed and a stakes class each show their own first-entry price', () => {
+    expect(classCardFeePence(cls('pom'), allBreed, bands)).toBe(3100);
+    expect(classCardFeePence(cls('pug'), allBreed, bands)).toBe(1900);
+    expect(classCardFeePence(cls(null), allBreed, bands)).toBe(1500);
+  });
+
+  it("a show without bands shows the class's own price, whatever the show fee says", () => {
+    const plain = { ...bands, firstEntryFeeCc: null, firstEntryFeeVariety: null };
+    expect(classCardFeePence(cls('pom', 'sv_age', 400), allBreed, plain)).toBe(400);
+    expect(classCardFeePence(cls('pom'), allBreed, { ...plain, firstEntryFee: null })).toBe(1900);
+  });
+});
+
 describe('cartReducer — SET_DISCOUNT_GROUP lives IN the cart, not page state', () => {
   const base: CartState = {
     entries: [], sundryItems: [], activeEntryId: null, step: 'cart_review', editingExisting: false,

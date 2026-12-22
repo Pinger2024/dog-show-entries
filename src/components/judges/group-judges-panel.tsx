@@ -43,28 +43,40 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
+import { GROUP_KINDS, KIND_META, SHOW_KINDS, isPanelRow, type JudgeAssignmentKind } from '@/lib/judging/kinds';
 
 interface GroupJudgesPanelProps {
   showId: string;
 }
 
+/** The roles a show runs first; the rest sit behind "More roles" so the
+ *  panel stays short on a phone (progressive disclosure). */
+const FIRST_GROUP_KINDS: readonly JudgeAssignmentKind[] = ['group'];
+const FIRST_SHOW_KINDS: readonly JudgeAssignmentKind[] = ['best_in_show', 'best_puppy_in_show', 'best_veteran_in_show'];
+
 interface AssignDialogState {
+  kind: JudgeAssignmentKind;
   breedGroupId: string | null;
-  judgeRoleId: string;
   groupName: string | null;
   roleName: string;
+  /** "Change": the row being handed to someone else. */
+  replaceAssignmentId?: string;
 }
+
+/** A role's words, from the kind (src/lib/judging/kinds.ts): "Group Judge",
+ *  "Best in Show Judge", "Best Special Beginner in Show". */
+const roleName = (kind: JudgeAssignmentKind) => KIND_META[kind].stockRoleName ?? KIND_META[kind].label;
 
 export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
   const [dialogState, setDialogState] = useState<AssignDialogState | null>(null);
   const [judgePopoverOpen, setJudgePopoverOpen] = useState(false);
   const [judgeSearch, setJudgeSearch] = useState('');
   const [selectedJudgeId, setSelectedJudgeId] = useState('');
+  const [showMoreRoles, setShowMoreRoles] = useState(false);
   const utils = trpc.useUtils();
 
   const { data: showData } = trpc.shows.getById.useQuery({ id: showId });
   const { data: assignments } = trpc.secretary.getShowJudges.useQuery({ showId });
-  const { data: judgeRoles } = trpc.secretary.getJudgeRoles.useQuery({ showId });
   const { data: searchResults, isLoading: searching } = trpc.secretary.searchJudges.useQuery(
     { query: judgeSearch, limit: 10 },
     { enabled: judgeSearch.trim().length >= 2 }
@@ -102,27 +114,20 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
     return [...map.values()].sort((a, b) => a.sortOrder - b.sortOrder);
   }, [showData]);
 
-  // Index group-level assignments by (breedGroupId|null, judgeRoleId) for quick lookup
+  // Panel rows by what they ARE — kind and group — never by a judge_roles row.
   const assignmentIndex = useMemo(() => {
     const idx = new Map<string, { id: string; judgeName: string; judgeId: string }>();
     for (const a of assignments ?? []) {
-      if (!a.judgeRole) continue;
-      const key = `${a.breedGroupId ?? 'show'}::${a.judgeRoleId}`;
-      idx.set(key, { id: a.id, judgeName: a.judge.name, judgeId: a.judgeId });
+      if (!isPanelRow(a) || a.kind === 'custom') continue;
+      idx.set(`${a.breedGroupId ?? 'show'}::${a.kind}`, { id: a.id, judgeName: a.judge.name, judgeId: a.judgeId });
     }
     return idx;
   }, [assignments]);
 
-  const showLevelRoles = useMemo(
-    () => (judgeRoles ?? []).filter((r) => !r.isGroupLevel),
-    [judgeRoles]
-  );
-  const groupLevelRoles = useMemo(
-    () => (judgeRoles ?? []).filter((r) => r.isGroupLevel),
-    [judgeRoles]
-  );
-
-  if (!judgeRoles || (!breedGroups.length && !showLevelRoles.length)) return null;
+  const judgeOptions = useMemo(() => {
+    if (judgeSearch.trim().length >= 2) return searchResults ?? [];
+    return (allJudges ?? []).slice(0, 20);
+  }, [judgeSearch, searchResults, allJudges]);
 
   function openDialog(state: AssignDialogState) {
     setDialogState(state);
@@ -135,19 +140,49 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
     assignMutation.mutate({
       showId,
       judgeId: selectedJudgeId,
+      kind: dialogState.kind,
       breedGroupId: dialogState.breedGroupId,
-      judgeRoleId: dialogState.judgeRoleId,
+      replaceAssignmentId: dialogState.replaceAssignmentId,
     });
   }
 
-  function getAssignment(breedGroupId: string | null, judgeRoleId: string) {
-    return assignmentIndex.get(`${breedGroupId ?? 'show'}::${judgeRoleId}`);
+  function getAssignment(breedGroupId: string | null, kind: JudgeAssignmentKind) {
+    return assignmentIndex.get(`${breedGroupId ?? 'show'}::${kind}`);
   }
 
-  const judgeOptions = useMemo(() => {
-    if (judgeSearch.trim().length >= 2) return searchResults ?? [];
-    return (allJudges ?? []).slice(0, 20);
-  }, [judgeSearch, searchResults, allJudges]);
+  /** The roles to list: the first ones, then — under "More roles", or when
+   *  someone already holds one — the rest. */
+  function rolesToList(kinds: readonly JudgeAssignmentKind[], first: readonly JudgeAssignmentKind[], breedGroupId: string | null) {
+    return kinds.filter((k) => first.includes(k) || showMoreRoles || !!getAssignment(breedGroupId, k));
+  }
+  const hasMoreRoles =
+    SHOW_KINDS.some((k) => !FIRST_SHOW_KINDS.includes(k)) ||
+    (breedGroups.length > 0 && GROUP_KINDS.some((k) => !FIRST_GROUP_KINDS.includes(k)));
+
+  function roleRow(kind: JudgeAssignmentKind, group: { id: string; name: string } | null) {
+    const assignment = getAssignment(group?.id ?? null, kind);
+    const open = (replaceAssignmentId?: string) =>
+      openDialog({
+        kind,
+        breedGroupId: group?.id ?? null,
+        groupName: group?.name ?? null,
+        roleName: roleName(kind),
+        replaceAssignmentId,
+      });
+    return (
+      <RoleRow
+        key={kind}
+        roleName={roleName(kind)}
+        roleShortLabel={KIND_META[kind].shortLabel}
+        assignment={assignment}
+        onAssign={() => open()}
+        onChange={assignment ? () => open(assignment.id) : undefined}
+        onRemove={assignment ? () => removeMutation.mutate({ assignmentId: assignment.id }) : undefined}
+      />
+    );
+  }
+
+  if (!breedGroups.length && !SHOW_KINDS.length) return null;
 
   return (
     <>
@@ -161,35 +196,14 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Show-level judges (BIS, BPIS, BVIS) */}
-          {showLevelRoles.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Show Level
+            </p>
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Show Level
-              </p>
-              <div className="space-y-2">
-                {showLevelRoles.map((role) => {
-                  const assignment = getAssignment(null, role.id);
-                  return (
-                    <RoleRow
-                      key={role.id}
-                      roleName={role.name}
-                      roleShortLabel={role.shortLabel}
-                      assignment={assignment}
-                      onAssign={() =>
-                        openDialog({
-                          breedGroupId: null,
-                          judgeRoleId: role.id,
-                          groupName: null,
-                          roleName: role.name,
-                        })
-                      }
-                      onRemove={assignment ? () => removeMutation.mutate({ assignmentId: assignment.id }) : undefined}
-                    />
-                  );
-                })}
-              </div>
+              {rolesToList(SHOW_KINDS, FIRST_SHOW_KINDS, null).map((kind) => roleRow(kind, null))}
             </div>
-          )}
+          </div>
 
           {/* Per-group judges */}
           {breedGroups.map((group) => (
@@ -198,26 +212,7 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
                 {group.name} Group
               </p>
               <div className="space-y-2">
-                {groupLevelRoles.map((role) => {
-                  const assignment = getAssignment(group.id, role.id);
-                  return (
-                    <RoleRow
-                      key={role.id}
-                      roleName={role.name}
-                      roleShortLabel={role.shortLabel}
-                      assignment={assignment}
-                      onAssign={() =>
-                        openDialog({
-                          breedGroupId: group.id,
-                          judgeRoleId: role.id,
-                          groupName: group.name,
-                          roleName: role.name,
-                        })
-                      }
-                      onRemove={assignment ? () => removeMutation.mutate({ assignmentId: assignment.id }) : undefined}
-                    />
-                  );
-                })}
+                {rolesToList(GROUP_KINDS, FIRST_GROUP_KINDS, group.id).map((kind) => roleRow(kind, group))}
               </div>
             </div>
           ))}
@@ -227,6 +222,18 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
               Add breeds to your show first — groups will appear here once classes are set up.
             </p>
           )}
+
+          {hasMoreRoles && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-auto min-h-[2.75rem] whitespace-normal px-2 text-left text-sm"
+              onClick={() => setShowMoreRoles((v) => !v)}
+            >
+              {showMoreRoles ? 'Hide the other roles' : 'More roles — puppy, veteran and other group and show awards'}
+            </Button>
+          )}
         </CardContent>
       </Card>
 
@@ -234,7 +241,7 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
       <Dialog open={!!dialogState} onOpenChange={(open) => { if (!open) setDialogState(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Assign Judge</DialogTitle>
+            <DialogTitle>{dialogState?.replaceAssignmentId ? 'Change Judge' : 'Assign Judge'}</DialogTitle>
             <DialogDescription>
               {dialogState?.groupName
                 ? `${dialogState.roleName} — ${dialogState.groupName} Group`
@@ -333,10 +340,12 @@ interface RoleRowProps {
   roleShortLabel: string | null;
   assignment: { id: string; judgeName: string; judgeId: string } | undefined;
   onAssign: () => void;
+  /** Hand the role to someone else (replaces the row). */
+  onChange?: () => void;
   onRemove?: () => void;
 }
 
-function RoleRow({ roleName, roleShortLabel, assignment, onAssign, onRemove }: RoleRowProps) {
+function RoleRow({ roleName, roleShortLabel, assignment, onAssign, onChange, onRemove }: RoleRowProps) {
   return (
     <div className="flex items-center gap-2 rounded-lg border bg-background p-2.5">
       <div className="min-w-0 flex-1">
@@ -357,7 +366,7 @@ function RoleRow({ roleName, roleShortLabel, assignment, onAssign, onRemove }: R
 
       {assignment ? (
         <div className="flex shrink-0 items-center gap-1">
-          <Button variant="outline" size="sm" className="min-h-[2.75rem]" onClick={onAssign}>
+          <Button variant="outline" size="sm" className="min-h-[2.75rem]" onClick={onChange ?? onAssign}>
             Change
           </Button>
           {onRemove && (

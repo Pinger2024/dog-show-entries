@@ -17,15 +17,18 @@ import {
 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { formatCurrency, parseLocalDate } from '@/lib/date-utils';
+import { firstEntryFeeRows, lateEntrySurchargeSentence } from '@/lib/fee-wording';
 import { displayShowTypeLabel } from '@/lib/show-types';
 import { buildClassLabelMap, CLASS_SECTION_SCREEN_TITLES, sectionClasses } from '@/lib/class-labels';
-import { breedClassGroups } from './_lib/breed-class-groups';
+import { breedClassGroups, breedGroupJudgeNames } from './_lib/breed-class-groups';
 import { sortOfficers } from '@/components/schedule/shared/officers';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { SE_H } from '@/components/show-experience/tokens';
 import { cn } from '@/lib/utils';
 import type { ScheduleData } from '@/server/db/schema/shows';
+import { isSpecialAwardsClassesRow, type HasKind } from '@/lib/judging/kinds';
+import { judgeForClass } from '@/lib/judging/class-judge';
 
 const showScopeLabels: Record<string, string> = {
   general: 'All-Breed',
@@ -76,33 +79,16 @@ export default function SchedulePage({
   // Classes by breed, each breed split Mixed → Dog → Bitch → Junior Handling
   // by the running-order owner (breedClassGroups → sectionClasses).
   const breedGroups = useMemo(() => {
-    const groups = breedClassGroups(show?.showClasses ?? [], specialAwardClassIds).map((g) => ({
+    // Each breed's "Judge:" line names whoever judges its classes — the one
+    // matcher (judgeForClass, src/lib/judging/class-judge.ts). It used to add
+    // every row naming the breed, and every row naming no breed to EVERY
+    // breed: on a multi-breed show the Pug judge read as the Pekingese judge.
+    const whoJudges = show ? judgeForClass(show, show.judgeAssignments ?? []) : () => null;
+    return breedClassGroups(show?.showClasses ?? [], specialAwardClassIds).map((g) => ({
       ...g,
-      judgeNames: [] as string[],
+      judgeNames: breedGroupJudgeNames(g, whoJudges),
     }));
-    const byBreed = new Map(groups.map((g) => [g.breedName, g]));
-
-    // Attach judge names from assignments
-    for (const ja of show?.judgeAssignments ?? []) {
-      const breedName = ja.breed?.name;
-      const judgeName = ja.judge?.name;
-      if (breedName && judgeName && byBreed.has(breedName)) {
-        const group = byBreed.get(breedName)!;
-        if (!group.judgeNames.includes(judgeName)) {
-          group.judgeNames.push(judgeName);
-        }
-      } else if (!breedName && judgeName) {
-        // All-breeds judge — add to every breed
-        for (const group of groups) {
-          if (!group.judgeNames.includes(judgeName)) {
-            group.judgeNames.push(judgeName);
-          }
-        }
-      }
-    }
-
-    return groups;
-  }, [show?.showClasses, show?.judgeAssignments, specialAwardClassIds]);
+  }, [show, specialAwardClassIds]);
 
   // Special Award Classes — surface as a dedicated section after the
   // breed classes, with letter labels and the lunch-break preamble.
@@ -117,11 +103,10 @@ export default function SchedulePage({
   const sacJudgeNames = useMemo(() => {
     if (!show?.judgeAssignments) return [] as string[];
     const seen = new Set<string>();
-    for (const ja of show.judgeAssignments as Array<{
-      isSpecialAwardsClassesJudge?: boolean | null;
+    for (const ja of show.judgeAssignments as Array<HasKind & {
       judge?: { name?: string | null } | null;
     }>) {
-      if (!ja.isSpecialAwardsClassesJudge) continue;
+      if (!isSpecialAwardsClassesRow(ja)) continue;
       const name = ja.judge?.name;
       if (name) seen.add(name);
     }
@@ -168,6 +153,8 @@ export default function SchedulePage({
     acceptsPostalEntries?: boolean;
     scheduleData?: ScheduleData | null;
     firstEntryFee?: number | null;
+    firstEntryFeeCc?: number | null;
+    firstEntryFeeVariety?: number | null;
     subsequentEntryFee?: number | null;
     nfcEntryFee?: number | null;
     juniorHandlerFee?: number | null;
@@ -257,9 +244,18 @@ export default function SchedulePage({
         <section>
           <SectionHeading icon={PoundSterling} title="Entry Fees" />
           <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
-            {showAny.firstEntryFee != null && (
-              <InfoCard label="First Entry" value={formatCurrency(showAny.firstEntryFee)} />
-            )}
+            {/* ONE owner for first-entry wording (fee bands): lib/fee-wording.
+                No bands: the one "First Entry" card, as before. */}
+            {firstEntryFeeRows(
+              {
+                firstEntryFee: showAny.firstEntryFee ?? null,
+                firstEntryFeeCc: showAny.firstEntryFeeCc,
+                firstEntryFeeVariety: showAny.firstEntryFeeVariety,
+              },
+              [],
+            ).map((row, _i, rows) => (
+              <InfoCard key={row.label} label={rows.length === 1 ? 'First Entry' : row.label} value={formatCurrency(row.pence)} />
+            ))}
             {showAny.subsequentEntryFee != null && (
               <InfoCard label="Subsequent" value={formatCurrency(showAny.subsequentEntryFee)} />
             )}
@@ -270,6 +266,10 @@ export default function SchedulePage({
               <InfoCard label="Junior Handler" value={formatCurrency(showAny.juniorHandlerFee)} />
             )}
           </div>
+          {/* Late online entry surcharge — ONE owner for its wording: lib/fee-wording. */}
+          {lateEntrySurchargeSentence(show) && (
+            <p className="mt-2 text-sm text-foreground">{lateEntrySurchargeSentence(show)}</p>
+          )}
           {show.entryCloseDate && (
             <p className="mt-2 text-xs text-muted-foreground">
               Entries close: {format(new Date(show.entryCloseDate), 'd MMMM yyyy')}

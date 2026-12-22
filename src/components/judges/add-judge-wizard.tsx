@@ -27,6 +27,13 @@ import {
 } from '@/components/ui/dialog';
 import { showCarriesJudgeOfferTerms } from '@/lib/judge-offer-terms';
 import { LivesOverseasField } from '@/components/judges/judge-offer-terms-view';
+import {
+  wizardChoices,
+  wizardTakenBy,
+  isPrefilledChoice,
+  type WizardChoice,
+} from '@/lib/judging/wizard-choices';
+import type { ClassNeed } from '@/lib/judging/class-judge';
 
 // ── Types ───────────────────────────────────────────────
 
@@ -52,15 +59,12 @@ interface FoundJudge {
   rkcApprovals?: { breed: string; group: string; level: number }[];
 }
 
-interface BreedSexCombo {
-  breedId: string | null;
-  breedName: string | null;
-  sex: string | null;
+/** A box on the assign step: one of wizardChoices (src/lib/judging/
+ *  wizard-choices.ts), with this judge's tick and approval state. */
+interface BreedSexCombo extends WizardChoice {
   selected: boolean;
   notApproved?: boolean;
   alreadyAssigned?: string; // judge name if already assigned
-  isJuniorHandling?: boolean;
-  isSpecialAwardsClasses?: boolean;
 }
 
 interface AddJudgeWizardProps {
@@ -75,6 +79,10 @@ interface AddJudgeWizardProps {
    *  prevents the regular breed combo (which also matches breedId=GSD)
    *  from being auto-ticked. Fixes Amanda's bug 2026-05-15. */
   prefillSpecialAwards?: boolean;
+  /** The kind of judge the coverage line needs (its `need`), and its class
+   *  for a stakes / variety line — so "Add" ticks that box. */
+  prefillNeed?: ClassNeed;
+  prefillShowClassId?: string | null;
 }
 
 import { sexLabel } from './utils';
@@ -96,6 +104,8 @@ export function AddJudgeWizard({
   prefillBreedId,
   prefillSex,
   prefillSpecialAwards = false,
+  prefillNeed,
+  prefillShowClassId,
 }: AddJudgeWizardProps) {
   // ── Step state ──
   const [step, setStep] = useState<Step>('find');
@@ -112,6 +122,9 @@ export function AddJudgeWizard({
 
   // ── Assign step state ──
   const [breedCombos, setBreedCombos] = useState<BreedSexCombo[]>([]);
+  // Multi-breed shows: the referee and per-class boxes sit behind "More
+  // roles" so the first list stays short (progressive disclosure).
+  const [showMoreRoles, setShowMoreRoles] = useState(false);
 
   // ── Queries ──
   const utils = trpc.useUtils();
@@ -173,45 +186,11 @@ export function AddJudgeWizard({
     },
   });
 
-  // ── Derive show breed+sex combos for the assign step ──
-  const showBreedSexCombos = useMemo(() => {
-    if (!showData?.showClasses) return [];
-    const combos = new Map<string, { breedId: string | null; breedName: string | null; sex: string | null; isJuniorHandling: boolean; isSpecialAwardsClasses: boolean }>();
-    let hasSpecialAwardsClasses = false;
-    for (const sc of showData.showClasses) {
-      const isJH = sc.classDefinition?.type === 'junior_handler';
-      if (sc.classDefinition?.name?.startsWith('Special Award Class')) {
-        hasSpecialAwardsClasses = true;
-      }
-      // Junior Handling gets its own combo, separate from breed classes
-      const prefix = isJH ? 'jh' : 'breed';
-      const key = `${prefix}:${sc.breed?.id ?? 'all'}:${sc.sex ?? 'both'}`;
-      if (!combos.has(key)) {
-        combos.set(key, {
-          breedId: sc.breed?.id ?? null,
-          breedName: isJH ? 'Junior Handling' : (sc.breed?.name ?? null),
-          sex: sc.sex,
-          isJuniorHandling: isJH,
-          isSpecialAwardsClasses: false,
-        });
-      }
-    }
-    const arr = Array.from(combos.values());
-    // Virtual combo for the lunchtime Special Awards Classes judge — only
-    // surfaced when the show has at least one Special Award Class set up.
-    // Amanda's spec (2026-05-14): one judge covers all three SAC classes,
-    // separate from the breed judge.
-    if (hasSpecialAwardsClasses) {
-      arr.push({
-        breedId: null,
-        breedName: 'Special Awards Classes',
-        sex: null,
-        isJuniorHandling: false,
-        isSpecialAwardsClasses: true,
-      });
-    }
-    return arr;
-  }, [showData]);
+  // ── The boxes for the assign step: ONE builder, wizardChoices ──
+  const showBreedSexCombos = useMemo(
+    () => (showData?.showClasses ? wizardChoices(showData, showData.showClasses) : []),
+    [showData],
+  );
 
   // ── Reset ──
   const resetAndClose = useCallback(() => {
@@ -225,6 +204,7 @@ export function AddJudgeWizard({
     setManualPhone('');
     setManualAffix('');
     setBreedCombos([]);
+    setShowMoreRoles(false);
     onOpenChange(false);
   }, [onOpenChange]);
 
@@ -233,64 +213,32 @@ export function AddJudgeWizard({
   function goToAssign(judge: FoundJudge) {
     setSelectedJudge(judge);
 
-    // Build a set of already-assigned breed+sex combos from existing assignments
-    const assignedMap = new Map<string, string>(); // key -> judge name
-    for (const a of existingAssignments ?? []) {
-      if ((a as { isSpecialAwardsClassesJudge?: boolean }).isSpecialAwardsClassesJudge) {
-        assignedMap.set('sac', a.judge.name);
-        continue;
-      }
-      // An assignment with sex=null covers both sexes
-      if (a.sex === null) {
-        assignedMap.set(`${a.breedId ?? 'all'}:both`, a.judge.name);
-        assignedMap.set(`${a.breedId ?? 'all'}:dog`, a.judge.name);
-        assignedMap.set(`${a.breedId ?? 'all'}:bitch`, a.judge.name);
-      } else {
-        assignedMap.set(`${a.breedId ?? 'all'}:${a.sex}`, a.judge.name);
-      }
-    }
-
-    // Build breed combos, marking already-assigned ones
-    const combos: BreedSexCombo[] = showBreedSexCombos.map((c) => {
-      const key = c.isSpecialAwardsClasses
-        ? 'sac'
-        : `${c.breedId ?? 'all'}:${c.sex ?? 'both'}`;
-      const assignedTo = assignedMap.get(key);
-
-      // Prefill rules — Amanda's 2026-05-15 bugs forced a tightening here:
-      //  • If the user clicked Add on the SAC coverage cell, ONLY the SAC
-      //    combo should pre-tick. Regular breed combos must stay clear
-      //    even when they share the same breedId.
-      //  • Otherwise (regular breed cell), the regular breed combo
-      //    pre-ticks but neither SAC nor JH does — those need an
-      //    explicit click because their breedId/sex shape overlaps with
-      //    breed-null prefills.
-      let isPrefilled = false;
-      if (prefillSpecialAwards) {
-        isPrefilled = !assignedTo && c.isSpecialAwardsClasses === true;
-      } else if (!c.isJuniorHandling && !c.isSpecialAwardsClasses) {
-        isPrefilled = !assignedTo
-          && prefillBreedId !== undefined
-          && c.breedId === prefillBreedId
-          && (prefillSex === undefined || c.sex === prefillSex);
-      }
-
-      return {
-        breedId: c.breedId,
-        breedName: c.breedName,
-        sex: c.sex,
-        selected: isPrefilled,
-        alreadyAssigned: assignedTo,
-        isJuniorHandling: c.isJuniorHandling,
-        isSpecialAwardsClasses: c.isSpecialAwardsClasses,
-      };
-    });
+    // Which boxes someone already holds, and which one the coverage line the
+    // wizard was opened from pre-ticks (src/lib/judging/wizard-choices.ts).
+    const taken = wizardTakenBy(existingAssignments ?? []);
+    const prefill = {
+      breedId: prefillBreedId,
+      sex: prefillSex,
+      specialAwards: prefillSpecialAwards,
+      need: prefillNeed,
+      showClassId: prefillShowClassId,
+    };
+    const combos: BreedSexCombo[] = showBreedSexCombos.map((c) => ({
+      ...c,
+      selected: isPrefilledChoice(c, taken, prefill),
+      alreadyAssigned: taken.get(c.key),
+    }));
+    // A pre-ticked box under "More roles" opens it.
+    setShowMoreRoles(combos.some((c) => c.more && c.selected));
 
     // If judge has RKC approvals, mark unapproved breeds (skip Junior Handling — not a breed)
     if (judge.rkcApprovals && judge.rkcApprovals.length > 0) {
       const approvedBreedNames = new Set(judge.rkcApprovals.map((a) => a.breed.toLowerCase()));
       for (const combo of combos) {
-        if (combo.breedName && !combo.isJuniorHandling && !approvedBreedNames.has(combo.breedName.toLowerCase())) {
+        // Breed and referee boxes only — Junior Handling, Special Awards and a
+        // class box are not a breed approval.
+        if (combo.kind !== 'breed' && combo.kind !== 'referee') continue;
+        if (combo.breedName && !approvedBreedNames.has(combo.breedName.toLowerCase())) {
           combo.notApproved = true;
         }
       }
@@ -370,9 +318,10 @@ export function AddJudgeWizard({
       kennelClubAffix: selectedJudge.kennelClubAffix ?? undefined,
       livesOverseas: selectedJudge.livesOverseasChanged ? selectedJudge.livesOverseas : undefined,
       assignments: selectedCombos.map((c) => ({
+        kind: c.kind,
         breedId: c.breedId,
         sex: c.sex as 'dog' | 'bitch' | null,
-        isSpecialAwardsClassesJudge: c.isSpecialAwardsClasses ?? false,
+        showClassId: c.showClassId,
       })),
     });
   }
@@ -701,11 +650,18 @@ export function AddJudgeWizard({
               ) : (
                 <div className="max-h-48 space-y-1 overflow-y-auto">
                   {breedCombos.map((combo, i) => {
+                    if (combo.more && !showMoreRoles) return null;
+                    const firstMore = combo.more && !breedCombos[i - 1]?.more;
                     const notApproved = combo.notApproved;
                     const disabled = !!combo.alreadyAssigned;
                     return (
+                      <div key={i}>
+                      {firstMore && (
+                        <p className="px-1 pb-1 pt-2 text-xs font-medium text-muted-foreground">
+                          More roles
+                        </p>
+                      )}
                       <label
-                        key={i}
                         className={cn(
                           'flex items-center gap-3 rounded-md border px-3 py-2.5 transition-colors',
                           disabled ? 'opacity-50 cursor-not-allowed bg-muted/30' : 'cursor-pointer hover:bg-accent',
@@ -720,7 +676,7 @@ export function AddJudgeWizard({
                         />
                         <div className="flex-1 min-w-0">
                           <span className="text-sm font-medium">
-                            {combo.breedName ?? (showData?.showScope === 'single_breed' ? 'Breed Classes' : 'All Breeds')}
+                            {combo.label ?? combo.breedName ?? (showData?.showScope === 'single_breed' ? 'Breed Classes' : 'All Breeds')}
                           </span>
                           {combo.isJuniorHandling && (
                             <Badge variant="secondary" className="ml-1.5 text-xs">JH</Badge>
@@ -742,9 +698,21 @@ export function AddJudgeWizard({
                           </Badge>
                         )}
                       </label>
+                      </div>
                     );
                   })}
                 </div>
+              )}
+              {breedCombos.some((c) => c.more) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-1 h-auto min-h-[2.75rem] whitespace-normal px-2 text-left text-sm"
+                  onClick={() => setShowMoreRoles((v) => !v)}
+                >
+                  {showMoreRoles ? 'Hide the other roles' : 'More roles — referee, stakes and other classes'}
+                </Button>
               )}
             </div>
 
@@ -822,7 +790,7 @@ export function AddJudgeWizard({
                 <div className="mt-1 flex flex-wrap gap-1">
                   {selectedCombos.map((c, i) => (
                     <Badge key={i} variant="secondary" className="text-xs">
-                      {c.breedName ?? (showData?.showScope === 'single_breed' ? 'Breed Classes' : 'All Breeds')}
+                      {c.label ?? c.breedName ?? (showData?.showScope === 'single_breed' ? 'Breed Classes' : 'All Breeds')}
                       {c.sex && ` — ${sexLabel(c.sex)}`}
                     </Badge>
                   ))}

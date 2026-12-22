@@ -29,6 +29,10 @@ const rel = (f: string) => path.relative(PROJECT_ROOT, f);
 const sources = () =>
   findFiles('src', ['.ts', '.tsx']).filter((f) => !rel(f).includes(`${path.sep}__tests__${path.sep}`));
 
+/** These read CLASS numbers out of a printed schedule ("125. Puppy"), not a
+ *  catalogue number out of a critique: a different number in a different document. */
+const SCHEDULE_READER = ['src/lib/schedule-import/read-schedule.ts', 'src/server/services/schedule-text.ts'];
+
 describe('the numbered critique layout has one owner', () => {
   it('src/lib/critique-parse.ts owns the catalogue-number line and the placing order', () => {
     expect(parseCatalogueLine('14. Large expressive dog.')).toEqual({ catalogueNumber: '14', rest: 'Large expressive dog.' });
@@ -49,7 +53,7 @@ describe('the numbered critique layout has one owner', () => {
       r.includes(`${path.sep}critiques${path.sep}`) || r.endsWith(`${path.sep}critiques.ts`);
     for (const f of sources()) {
       const r = rel(f);
-      if (r === PARSER || r === MATCHER) continue;
+      if (r === PARSER || r === MATCHER || SCHEDULE_READER.includes(r)) continue;
       readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
         // A regex quantifier for a catalogue number anywhere; a hand-typed
         // "sex === 'dog' ? ' Dog'" label on a critique screen (the wider

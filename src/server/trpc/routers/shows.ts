@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
+import { parseLondonDateTimeInput } from '@/lib/date-utils';
 import { and, eq, gte, lte, sql, asc, isNull, or, inArray, isNotNull, exists, count } from 'drizzle-orm';
 import {
   publicProcedure,
@@ -16,6 +17,7 @@ import {
   memberships,
   entries,
   showSponsors,
+  breeds,
   classDefinitions,
   orders,
   orderSundryItems,
@@ -37,9 +39,15 @@ import type { RegionalFeeConfig } from '@/server/db/schema/shows';
 import { PUBLIC_SHOW_STATUSES } from '@/lib/public-show-statuses';
 import { scheduleCatalogueRefresh } from '@/server/services/catalogue-jobs';
 import { listResultsShows, showIdsWithPublishedResults } from '@/server/services/results-shows';
-import { isUnnumberedClassDef } from '@/lib/class-labels';
+import { compareClassDefinitionDefault } from '@/lib/class-order';
+import { insertClassesInOrder } from '@/server/services/class-order';
+import { BABY_PUPPY_NOT_ALLOWED_MESSAGE, classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
 import { buildWusvClassRows, loadWusvClassDefs } from '@/server/services/wusv-class-setup';
 import { newShowClassBreed } from '@/lib/show-class-breed';
+import { varietyClassOpenToDog } from '@/lib/variety-class';
+import { planFromTemplate } from '@/lib/classification';
+import { checkClassification, classificationInput, createClassification } from '@/server/services/classification';
+import { ccBreedIdsAtShow } from '@/server/services/show-cc-breeds';
 import type { Database } from '@/server/db';
 
 /** Validation for the regional (SV/WUSV) tiered fee config jsonb — mirrors the
@@ -340,6 +348,10 @@ export const showsRouter = createTRPCRouter({
         scheduleData: scheduleDataView,
         judgeAssignments: judgeAssignmentsView,
         hasPublishedResults,
+        // Breeds with CCs here, for the first-entry fee bands — the enter
+        // page prices a CC breed exactly as checkout does. ONE owner:
+        // ccBreedIdsAtShow (breed ids only, nothing private).
+        ccBreedIds: await ccBreedIdsAtShow(ctx.db, show.id),
       };
     }),
 
@@ -363,14 +375,27 @@ export const showsRouter = createTRPCRouter({
         );
       }
 
-      return ctx.db.query.showClasses.findMany({
-        where: and(...conditions),
-        with: {
-          classDefinition: true,
-          breed: true,
-        },
-        orderBy: [asc(showClasses.sortOrder)],
-      });
+      const [rows, breed] = await Promise.all([
+        ctx.db.query.showClasses.findMany({
+          where: and(...conditions),
+          with: {
+            classDefinition: true,
+            breed: true,
+          },
+          orderBy: [asc(showClasses.sortOrder)],
+        }),
+        input.breedId
+          ? ctx.db.query.breeds.findFirst({ where: eq(breeds.id, input.breedId), with: { group: { columns: { name: true } } } })
+          : undefined,
+      ]);
+      if (!input.breedId) return rows;
+      // For one breed: its own classes, and the group and stakes classes open to
+      // it (lib/variety-class.ts) — not another group's, and no AVNSC when the
+      // breed has classes of its own. Every screen that enters a dog asks here.
+      const dog = { breedGroupName: breed?.group?.name, breedHasOwnClasses: rows.some((r) => r.breedId != null) };
+      return rows.filter(
+        (r) => r.breedId != null || varietyClassOpenToDog({ className: r.classDefinition.name, classGroup: r.classGroup }, dog),
+      );
     }),
 
   // The public Results page and the "Live now" banner (Mandy, 5 Oct 2026).
@@ -521,6 +546,12 @@ export const showsRouter = createTRPCRouter({
           splitBySex: z.boolean().default(false),
           ccBreedIds: z.array(z.string().uuid()).default([]),
         }).optional(),
+        // All-breed show set up breed by breed: an uploaded schedule, or the
+        // same classes as an earlier show. Used instead of allBreedClassData.
+        classification: z.object({
+          plan: classificationInput,
+          ccBreedIds: z.array(z.string().uuid()).default([]),
+        }).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -545,7 +576,7 @@ export const showsRouter = createTRPCRouter({
       // model and would have blocked every club's SECOND show (binned on
       // Mandy's instruction, 2026-07-24).
 
-      const { classDefinitionIds, entryFee, firstEntryFee, subsequentEntryFee, nfcEntryFee, juniorHandlerFee, allBreedClassData, ...showData } = input;
+      const { classDefinitionIds, entryFee, firstEntryFee, subsequentEntryFee, nfcEntryFee, juniorHandlerFee, allBreedClassData, classification, ...showData } = input;
 
       // Mandy's hard rule (2026-08-04, "two weeks give or take a day"): entries
       // — and postal entries — must close at least 13 calendar days before the
@@ -563,6 +594,26 @@ export const showsRouter = createTRPCRouter({
           message: entryCloseFloorMessage(showData.startDate, 'postal close date'),
         });
       }
+
+      // The class rule the later add paths apply, before anything is written.
+      const chosenClassIds = allBreedClassData?.classDefinitionIds ?? classDefinitionIds ?? [];
+      const chosen = chosenClassIds.length === 0 ? [] : await ctx.db.query.classDefinitions.findMany({
+        where: inArray(classDefinitions.id, chosenClassIds),
+        columns: { name: true, sortOrder: true },
+      });
+      if (chosen.some((cd) => !classNameAllowedAtShow(cd.name, showData))) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: BABY_PUPPY_NOT_ALLOWED_MESSAGE });
+      }
+      // Every all-breed set-up becomes one plan (lib/classification.ts).
+      const allBreed = classification ?? (allBreedClassData && {
+        plan: planFromTemplate(
+          allBreedClassData.breedIds,
+          chosen.sort(compareClassDefinitionDefault).map((cd) => cd.name),
+          allBreedClassData.splitBySex,
+        ),
+        ccBreedIds: allBreedClassData.ccBreedIds,
+      });
+      if (allBreed) await checkClassification(ctx.db, showData, allBreed.plan);
 
       // Generate a unique slug
       const baseSlug = generateShowSlug(showData.name, showData.startDate);
@@ -608,38 +659,30 @@ export const showsRouter = createTRPCRouter({
         .returning();
 
       // Create show classes from selected class definitions (single-breed flow)
-      if (classDefinitionIds && classDefinitionIds.length > 0 && !allBreedClassData) {
-        // Sort class definitions by RKC canonical order
+      if (classDefinitionIds && classDefinitionIds.length > 0 && !allBreed) {
+        // Start in class_definitions.sortOrder — the ONE default
+        // (compareClassDefinitionDefault, lib/class-order.ts).
         const classDefs = await ctx.db.query.classDefinitions.findMany({
           where: inArray(classDefinitions.id, classDefinitionIds),
           columns: { id: true, sortOrder: true, type: true, name: true },
-          orderBy: [asc(classDefinitions.sortOrder)],
         });
+        classDefs.sort(compareClassDefinitionDefault);
         const sortedIds = classDefs.map((cd) => cd.id);
         const classDefTypeMap = new Map(classDefs.map((cd) => [cd.id, cd.type]));
 
         const isSeparateSex = showData.classSexArrangement === 'separate_sex';
-        const values: { showId: string; classDefinitionId: string; entryFee: number; sortOrder: number; sex?: 'dog' | 'bitch'; classNumber: number | null; breedId: string | null; isBreedSpecific: boolean }[] = [];
+        const values: { showId: string; classDefinitionId: string; entryFee: number; sortOrder: number; sex?: 'dog' | 'bitch'; breedId: string | null; isBreedSpecific: boolean }[] = [];
         // Which breed each class is saved with — one owner (lib/show-class-breed.ts).
         // A mixed class here would otherwise be breed-less, the Junior Handling
         // shape (Mandy 8355, 19 Nov 2026).
         const breedFor = (classDefId: string, sex: 'dog' | 'bitch' | null) =>
           newShowClassBreed(show!, { sex, classDefinitionType: classDefTypeMap.get(classDefId) });
         let sortOrder = 0;
-        // Junior Handler and Special Award Classes sit OUTSIDE the RKC-numbered
-        // breed-class sequence (they render as JHA/JHB or A/B/C), so they keep
-        // classNumber:null and don't consume a number — otherwise the breed
-        // numbering shows gaps and the secretary has to click "auto number"
-        // (Mandy 2026-06-01). JH classes also take the show's junior-handler
-        // fee, not the general entry fee. Mirrors autoAssignClassNumbers so the
-        // result is correct at creation without a manual renumber pass.
-        // isUnnumberedClassDef is the single source of truth for "no
-        // classNumber" (CLAUDE.md "One owner per rule", bug-hunt #5) — this
-        // used to hand-roll its own junior_handler/Special-Award-Class test.
-        let classNumber = 0;
+        // JH classes take the show's junior-handler fee, not the general entry
+        // fee. Numbers come from the class order owner below (Junior Handler
+        // and Special Award Classes unnumbered — isUnnumberedClassDef).
         const addedJhIds = new Set<string>();
         const defInfo = new Map(classDefs.map((cd) => [cd.id, { type: cd.type, name: cd.name }]));
-        const isUnnumberedDef = (id: string) => isUnnumberedClassDef(defInfo.get(id));
         const feeForDef = (id: string) =>
           defInfo.get(id)?.type === 'junior_handler' ? (juniorHandlerFee ?? 0) : (entryFee ?? 0);
 
@@ -656,7 +699,6 @@ export const showsRouter = createTRPCRouter({
                     classDefinitionId: classDefId,
                     entryFee: feeForDef(classDefId),
                     sortOrder: sortOrder++,
-                    classNumber: null,
                     ...breedFor(classDefId, null),
                   });
                 }
@@ -667,7 +709,6 @@ export const showsRouter = createTRPCRouter({
                   entryFee: feeForDef(classDefId),
                   sortOrder: sortOrder++,
                   sex,
-                  classNumber: isUnnumberedDef(classDefId) ? null : ++classNumber,
                   ...breedFor(classDefId, sex),
                 });
               }
@@ -680,84 +721,26 @@ export const showsRouter = createTRPCRouter({
               classDefinitionId: classDefId,
               entryFee: feeForDef(classDefId),
               sortOrder: sortOrder++,
-              classNumber: isUnnumberedDef(classDefId) ? null : ++classNumber,
               ...breedFor(classDefId, null),
             });
           }
         }
 
-        if (values.length > 0) {
-          await ctx.db.insert(showClasses).values(values);
-        }
+        // THE order and its numbers, one owner (lib/class-order.ts) — the
+        // same path a later bulk add takes, so a show's numbers at creation
+        // are the numbers Auto-number would give.
+        await insertClassesInOrder(ctx.db, show!.id, values, { numbers: true });
       }
 
-      // Create show classes for all-breed shows (per-breed classes)
-      if (allBreedClassData && allBreedClassData.breedIds.length > 0 && allBreedClassData.classDefinitionIds.length > 0) {
-        const selectedBreedIds = new Set(allBreedClassData.breedIds);
-        const ccBreedIds = new Set(
-          allBreedClassData.ccBreedIds.filter((breedId) => selectedBreedIds.has(breedId)),
+      // All-breed shows: the plan, through its one writer — THE order and its
+      // numbers (lib/class-order.ts), each breed's classes in the plan's order.
+      if (allBreed) {
+        await createClassification(
+          ctx.db,
+          { ...show!, firstEntryFee: entryFee ?? firstEntryFee ?? null },
+          allBreed.plan,
+          allBreed.ccBreedIds,
         );
-        await ctx.db.insert(showBreeds).values(
-          allBreedClassData.breedIds.map((breedId, displayOrder) => ({
-            showId: show!.id,
-            breedId,
-            ccOffered: showData.showType === 'championship' && ccBreedIds.has(breedId),
-            displayOrder,
-          })),
-        );
-
-        const isSeparateSex = allBreedClassData.splitBySex;
-        const fee = entryFee ?? 0;
-        const allValues: {
-          showId: string;
-          classDefinitionId: string;
-          breedId: string;
-          entryFee: number;
-          sortOrder: number;
-          sex?: 'dog' | 'bitch';
-          isBreedSpecific: boolean;
-        }[] = [];
-
-        let sortOrder = 0;
-
-        // Sort breeds alphabetically for consistent class numbering
-        // We'll batch-insert — sort order goes: breed1-classes, breed2-classes, etc.
-        for (const breedId of allBreedClassData.breedIds) {
-          if (isSeparateSex) {
-            for (const sex of ['dog', 'bitch'] as const) {
-              for (const classDefId of allBreedClassData.classDefinitionIds) {
-                allValues.push({
-                  showId: show!.id,
-                  classDefinitionId: classDefId,
-                  breedId,
-                  entryFee: fee,
-                  sortOrder: sortOrder++,
-                  sex,
-                  isBreedSpecific: true,
-                });
-              }
-            }
-          } else {
-            for (const classDefId of allBreedClassData.classDefinitionIds) {
-              allValues.push({
-                showId: show!.id,
-                classDefinitionId: classDefId,
-                breedId,
-                entryFee: fee,
-                sortOrder: sortOrder++,
-                isBreedSpecific: true,
-              });
-            }
-          }
-        }
-
-        // Insert in batches of 500 to avoid exceeding parameter limits
-        const BATCH_SIZE = 500;
-        const batches = [];
-        for (let i = 0; i < allValues.length; i += BATCH_SIZE) {
-          batches.push(ctx.db.insert(showClasses).values(allValues.slice(i, i + BATCH_SIZE)));
-        }
-        await Promise.all(batches);
       }
 
       // SV/WUSV ruleset auto-setup: spin up the full SV age-class structure
@@ -776,9 +759,9 @@ export const showsRouter = createTRPCRouter({
           includeJh6_11: true,
           includeJh12_16: true,
         });
-        if (svValues.length > 0) {
-          await ctx.db.insert(showClasses).values(svValues);
-        }
+        // The SV order (age band, bitch before dog, Long before Short) through
+        // the class order owner, which keeps it via canonicalSvClassOrder.
+        await insertClassesInOrder(ctx.db, show!.id, svValues, { numbers: true });
       }
 
       return show!;
@@ -832,18 +815,28 @@ export const showsRouter = createTRPCRouter({
         bannerImageUrl: z.string().nullable().optional(),
         bannerImageStorageKey: z.string().nullable().optional(),
         firstEntryFee: z.number().int().min(0).nullable().optional(),
+        // First-entry fee bands (group / general shows) — null = the same as
+        // firstEntryFee. Resolved only by lib/fee-calc firstEntryFeeForBand.
+        firstEntryFeeCc: z.number().int().min(0).nullable().optional(),
+        firstEntryFeeVariety: z.number().int().min(0).nullable().optional(),
         subsequentEntryFee: z.number().int().min(0).nullable().optional(),
         nfcEntryFee: z.number().int().min(0).nullable().optional(),
         juniorHandlerFee: z.number().int().min(0).nullable().optional(),
         multiDogThreshold: z.number().int().min(2).nullable().optional(),
         multiDogPackagePence: z.number().int().min(0).nullable().optional(),
+        // Late online entry surcharge (27 Nov 2026): pence per dog, and the
+        // DAY it starts as the secretary picked it (YYYY-MM-DD), stored as
+        // 00:00 UK time that day. Charged only through lib/fee-calc
+        // showLateEntrySurcharge.
+        lateEntrySurchargePence: z.number().int().min(0).nullable().optional(),
+        lateEntrySurchargeFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
         // Regional (SV/WUSV) tiered fee config — the club-editable per-dog scale
         // + member column + first-time/donation options.
         regionalFeeConfig: regionalFeeConfigSchema.nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, entriesOpenDate, entryCloseDate, postalCloseDate, ...rest } = input;
+      const { id, entriesOpenDate, entryCloseDate, postalCloseDate, lateEntrySurchargeFrom, ...rest } = input;
 
       await verifyShowAccess(ctx.db, ctx.session.user.id, id, { callerIsAdmin: ctx.callerIsAdmin });
 
@@ -966,6 +959,19 @@ export const showsRouter = createTRPCRouter({
         updateData.postalCloseDate = postalCloseDate
           ? new Date(postalCloseDate)
           : null;
+      }
+      if (lateEntrySurchargeFrom !== undefined) {
+        // A picked day means 00:00 UK time on it — the date-utils owner, never
+        // `new Date('YYYY-MM-DD')` (UTC midnight, an hour late in summer).
+        let from: Date | null = null;
+        if (lateEntrySurchargeFrom) {
+          const iso = parseLondonDateTimeInput(lateEntrySurchargeFrom);
+          if (!iso) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: 'Please pick a real date for the late entry charge.' });
+          }
+          from = new Date(iso);
+        }
+        updateData.lateEntrySurchargeFrom = from;
       }
 
       const [updated] = await ctx.db

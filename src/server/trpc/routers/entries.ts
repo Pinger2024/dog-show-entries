@@ -42,6 +42,7 @@ import { hasJudgingConflict } from '@/lib/judge-exhibitor-conflict';
 import { entryAgeError } from '@/lib/date-utils';
 import { svCoatDisplayName } from '@/lib/class-labels';
 import { dogAccessCondition } from '@/server/dog-access';
+import { dogsAlreadyEnteredAtShow } from '@/server/services/late-entry-surcharge';
 import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
 import { setProgenyGroupConsent } from '@/server/services/progeny-groups';
 import { scheduleCatalogueRefresh } from '@/server/services/catalogue-jobs';
@@ -992,7 +993,16 @@ export const entriesRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const show = await ctx.db.query.shows.findFirst({
         where: eq(shows.id, input.showId),
-        columns: { multiDogThreshold: true, firstEntryFee: true, subsequentEntryFee: true },
+        columns: {
+          firstEntryFee: true,
+          firstEntryFeeCc: true,
+          firstEntryFeeVariety: true,
+          subsequentEntryFee: true,
+          nfcEntryFee: true,
+          juniorHandlerFee: true,
+          multiDogThreshold: true,
+          multiDogPackagePence: true,
+        },
       });
       if (!show) return { payingDogCount: 0, firstClassPaidPence: 0 };
       return priorPackageStanding(ctx.db, {
@@ -1000,6 +1010,29 @@ export const entriesRouter = createTRPCRouter({
         exhibitorId: ctx.session.user.id,
         show,
       });
+    }),
+
+  /**
+   * Which of the basket's dogs are already at this show, for the late online
+   * entry surcharge (once per dog per show) — the enter-page preview needs it
+   * so the price shown matches the price charged (same ONE owner as checkout:
+   * dogsAlreadyEnteredAtShow). Only the caller's own / co-owned dogs are
+   * looked up, so it never says whether someone else's dog is entered.
+   */
+  lateEntryStanding: protectedProcedure
+    .input(z.object({ showId: z.string().uuid(), dogIds: z.array(z.string().uuid()).max(100) }))
+    .query(async ({ ctx, input }) => {
+      if (input.dogIds.length === 0) return { alreadyEnteredDogIds: [] as string[] };
+      const mine = await ctx.db
+        .select({ id: dogs.id })
+        .from(dogs)
+        .where(and(inArray(dogs.id, input.dogIds), dogAccessCondition(ctx.db, ctx.session.user.id)));
+      return {
+        alreadyEnteredDogIds: await dogsAlreadyEnteredAtShow(ctx.db, {
+          showId: input.showId,
+          dogIds: input.dogIds.filter((id) => mine.some((m) => m.id === id)),
+        }),
+      };
     }),
 
   validateExhibitorForEntry: protectedProcedure

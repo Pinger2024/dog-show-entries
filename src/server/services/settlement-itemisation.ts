@@ -60,6 +60,8 @@ type OrderRow = {
   id: string;
   totalAmount: number;
   donationPence: number;
+  /** orders.late_entry_surcharge_total_pence — club money, inside totalAmount. */
+  lateEntrySurchargeTotalPence: number;
   channel: ChannelKey;
 };
 
@@ -192,6 +194,7 @@ export async function computeSettlementItemisation(
       id: orders.id,
       totalAmount: orders.totalAmount,
       donationPence: orders.donationPence,
+      lateEntrySurchargeTotalPence: orders.lateEntrySurchargeTotalPence,
       stripePaymentIntentId: orders.stripePaymentIntentId,
     })
     .from(orders)
@@ -201,6 +204,7 @@ export async function computeSettlementItemisation(
     id: o.id,
     totalAmount: o.totalAmount,
     donationPence: o.donationPence,
+    lateEntrySurchargeTotalPence: o.lateEntrySurchargeTotalPence,
     channel: o.stripePaymentIntentId ? 'viaRemi' : 'direct',
   }));
   const orderById = new Map(orderRows.map((o) => [o.id, o]));
@@ -433,6 +437,28 @@ export async function computeSettlementItemisation(
         donationOrderTotal += o.donationPence;
       }
     }
+    // Late online entry surcharge — its own line, club money like the
+    // entries (27 Nov 2026). On the ORDER, so it stays whole when one dog's
+    // fee is refunded (a per-dog refund is the entry fee only) and leaves
+    // with the order when the whole order is refunded (a refunded order is
+    // never in orderRows).
+    let lateSurchargeTotal = 0;
+    let lateSurchargeOrderCount = 0;
+    for (const id of channelOrderIds) {
+      const o = orderById.get(id);
+      if (o && o.lateEntrySurchargeTotalPence > 0) {
+        lateSurchargeOrderCount += 1;
+        lateSurchargeTotal += o.lateEntrySurchargeTotalPence;
+      }
+    }
+    if (lateSurchargeTotal > 0) {
+      lines.push({
+        label: 'Late entry surcharge',
+        sub: `on ${lateSurchargeOrderCount} online order${lateSurchargeOrderCount === 1 ? '' : 's'}`,
+        amountPence: lateSurchargeTotal,
+      });
+    }
+
     const donationTotal = donationSundryTotal + donationOrderTotal;
     const donationCount = donationSundryCount + donationOrderCount;
     if (donationTotal > 0) {
@@ -457,7 +483,7 @@ export async function computeSettlementItemisation(
       if (!order) continue;
       const entryComponent = orderFeeComponentPence.get(id) ?? 0;
       const sundryComponent = channelSundries.filter((s) => s.orderId === id).reduce((s, r) => s + r.quantity * r.unitPrice, 0);
-      const componentSum = entryComponent + sundryComponent + order.donationPence;
+      const componentSum = entryComponent + sundryComponent + order.donationPence + order.lateEntrySurchargeTotalPence;
       const gap = componentSum - order.totalAmount;
       if (gap > 0) discountTotal += gap;
     }
