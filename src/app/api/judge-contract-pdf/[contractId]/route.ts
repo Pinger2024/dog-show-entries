@@ -12,13 +12,13 @@ import { db } from '@/server/db';
 import { judgeContracts, memberships } from '@/server/db/schema';
 import { auth } from '@/lib/auth';
 import { generatePresignedGetUrl } from '@/server/services/storage';
-import { sanitizeFilename } from '@/lib/slugify';
+import { idFromLink, sanitizeFilename } from '@/lib/slugify';
 
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ contractId: string }> },
 ) {
-  const { contractId } = await params;
+  const contractId = idFromLink((await params).contractId);
 
   const session = await auth();
   if (!session?.user?.id) {

@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { critiqueDocuments } from '@/server/db/schema';
 import { uploadToR2 } from '@/server/services/storage';
 import { readCritiqueDocument } from '@/server/services/critique-read';
+import { idFromLink } from '@/lib/slugify';
 
 // Token-gated, NOT session-gated — deliberately the first upload route
 // authenticated purely by a magic-link credential (the judge never logs
@@ -19,7 +20,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> },
 ) {
-  const { token } = await params;
+  const token = idFromLink((await params).token);
 
   const doc = await db.query.critiqueDocuments.findFirst({
     where: eq(critiqueDocuments.uploadToken, token),

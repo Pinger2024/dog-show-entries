@@ -1,3 +1,4 @@
+import { APP_URL } from '@/lib/app-url';
 import { BRAND } from '@/lib/brand';
 import { formatCloseTimeUK, formatLondonDate } from '@/lib/date-utils';
 import { adminNotifyEmail } from '@/lib/email-addresses';
@@ -20,7 +21,9 @@ const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 const MOST_AN_HOUR = 10;
 
-const told = new Map<string, { at: number; since: number }>();
+/** On globalThis because Next.js loads this module once for pages and again for routes. */
+const shared = globalThis as { remiFaultsTold?: Map<string, { at: number; since: number }> };
+const told = (shared.remiFaultsTold ??= new Map());
 
 export const forgetFaults = () => told.clear();
 
@@ -54,7 +57,7 @@ async function send(fault: Fault, at: Date, sinceLast: number, lastThisHour: boo
   const who = fault.who ?? (fault.kind === 'page' || fault.kind === 'save' || fault.kind === 'load' ? "Someone who wasn't signed in" : null);
   const rows = [
     ...(who ? [['Who', who]] : []),
-    ['Where', fault.where],
+    ['Where', fault.where.startsWith('/') ? APP_URL + fault.where : fault.where],
     ['When', `${formatLondonDate(at)}, ${formatCloseTimeUK(at)}`],
     ['The message', fault.detail],
     ...(sinceLast > 0 ? [['Since the last email', `It happened ${sinceLast} more time${sinceLast === 1 ? '' : 's'}`]] : []),

@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
 import { generateRingNumbersPdf } from '@/server/services/pdf-generation';
 import type { RingNumberFormat } from '@/components/ring-numbers/ring-numbers';
-import { sanitizeFilename } from '@/lib/slugify';
+import { idFromLink, sanitizeFilename } from '@/lib/slugify';
 import { authenticatePdfRequest, makePdfResponse } from '@/lib/pdf-utils';
 import { syncCatalogueNumbers } from '@/server/services/catalogue-numbering';
 
@@ -13,7 +13,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ showId: string }> }
 ) {
-  const { showId } = await params;
+  const showId = idFromLink((await params).showId);
 
   if (!db) {
     return NextResponse.json({ error: 'Database not available' }, { status: 500 });

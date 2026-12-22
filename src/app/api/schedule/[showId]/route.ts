@@ -15,7 +15,7 @@ import type {
 } from '@/components/schedule';
 import type { ScheduleAdvert } from '@/components/schedule/shared/types';
 import React from 'react';
-import { sanitizeFilename } from '@/lib/slugify';
+import { idFromLink, sanitizeFilename } from '@/lib/slugify';
 import { authenticatePdfRequest, makePdfResponse } from '@/lib/pdf-utils';
 import { buildClassLabelMap } from '@/lib/class-labels';
 import { stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
@@ -25,7 +25,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ showId: string }> }
 ) {
-  const { showId } = await params;
+  const showId = idFromLink((await params).showId);
 
   if (!db) {
     return NextResponse.json({ error: 'Database not available' }, { status: 500 });

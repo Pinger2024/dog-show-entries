@@ -23,6 +23,7 @@ import {
   SOCIETY_TERMS_HEADING,
   type JudgeOfferTerms,
 } from '@/lib/judge-offer-terms';
+import { idFromLink } from '@/lib/slugify';
 
 // Built with `html` (src/lib/html-escape.ts): show, club and judge names and
 // the secretary's notes are user-typed, so every interpolation is escaped.
@@ -286,7 +287,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> }
 ) {
-  const { token } = await params;
+  const token = idFromLink((await params).token);
   const action = request.nextUrl.searchParams.get('action');
 
   const contract = await loadContract(token);
@@ -390,7 +391,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> }
 ) {
-  const { token } = await params;
+  const token = idFromLink((await params).token);
 
   const formData = await request.formData();
   const action = formData.get('action') as string;

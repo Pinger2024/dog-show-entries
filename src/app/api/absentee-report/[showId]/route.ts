@@ -3,7 +3,7 @@ import { publicOrgColumns } from '@/server/trpc/public-org-columns';
 import { db } from '@/server/db';
 import { eq } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
-import { sanitizeFilename } from '@/lib/slugify';
+import { idFromLink, sanitizeFilename } from '@/lib/slugify';
 import { authenticatePdfRequest } from '@/lib/pdf-utils';
 import { loadAbsenteeLikeEntries, confirmedAbsentNonJhWhere } from '@/server/services/report-queries';
 import { buildAbsenteeRow } from '@/lib/report-rows';
@@ -25,7 +25,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ showId: string }> }
 ) {
-  const { showId } = await params;
+  const showId = idFromLink((await params).showId);
 
   if (!db) {
     return NextResponse.json({ error: 'Database not available' }, { status: 500 });

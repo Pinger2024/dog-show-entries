@@ -36,6 +36,7 @@ import {
   findClearedPedigreeFields,
   pedigreeClearMessage,
 } from '@/lib/dog-pedigree';
+import { idFromLink } from '@/lib/slugify';
 
 const payloadSchema = z.object({
   dog: dogAutosaveFieldsSchema.optional(),
@@ -94,7 +95,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ dogId: string }> }
 ) {
-  const { dogId } = await params;
+  const dogId = idFromLink((await params).dogId);
 
   const session = await auth();
   if (!session?.user?.id) {

@@ -24,6 +24,7 @@ import { html, rawHtml, type SafeHtml } from '@/lib/html-escape';
 import { judgeForClass } from '@/lib/judging/class-judge';
 import { isBreedRow, isRefereeRow } from '@/lib/judging/kinds';
 import { buildJudgeBreedAndClassification, showBreedNamesForJudging } from '@/lib/judge-breed-classification';
+import { idFromLink } from '@/lib/slugify';
 
 // Everything on these pages is built with `html` (src/lib/html-escape.ts),
 // which escapes every interpolated value — dog names, show/club/judge names
@@ -120,7 +121,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> }
 ) {
-  const { token } = await params;
+  const token = idFromLink((await params).token);
 
   // Look up assignment by approval token
   const assignment = await db.query.judgeAssignments.findFirst({
@@ -429,7 +430,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> }
 ) {
-  const { token } = await params;
+  const token = idFromLink((await params).token);
   const formData = await request.formData();
   const action = formData.get('action') as string;
   const note = (formData.get('note') as string)?.trim() || null;
