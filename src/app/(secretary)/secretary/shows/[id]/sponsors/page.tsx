@@ -1307,11 +1307,13 @@ function EditAwardsDialog({
   awards,
   showType,
   showRuleset,
+  breedName,
   onSave,
 }: {
   awards: string[];
   showType?: string | null;
   showRuleset: string | null | undefined;
+  breedName: string | null | undefined;
   onSave: (awards: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -1355,7 +1357,7 @@ function EditAwardsDialog({
         <p className="text-sm text-muted-foreground">
           Tick the awards your show gives out. Reorder, untick, or add a bespoke trophy as needed.
         </p>
-        <AwardsPicker value={editAwards} onChange={setEditAwards} showType={showType} showRuleset={showRuleset} />
+        <AwardsPicker value={editAwards} onChange={setEditAwards} showType={showType} showRuleset={showRuleset} breedName={breedName} />
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="outline" onClick={() => setOpen(false)}>
             Cancel
@@ -1981,6 +1983,7 @@ function ClassSponsorshipTable({
             awards={bestAwards}
             showType={show?.showType}
             showRuleset={show?.showRuleset}
+            breedName={show?.breed?.name}
             onSave={saveBestAwards}
           />
         </div>

@@ -197,7 +197,7 @@ describe('multi-breed (Toydog shape): who judges what', () => {
     const rows = await loadRows(fx.show.id);
     const classes = await loadClasses(fx.show.id);
     const whoJudges = judgeForClass(fx.show, rows);
-    const groups = breedClassGroups(classes, new Set());
+    const groups = breedClassGroups(fx.show, classes, new Set());
     const judgeLine = (breed: string) => breedGroupJudgeNames(groups.find((g) => g.breedName === breed)!, whoJudges);
     expect(judgeLine(PUG)).toEqual(['Ann Dogs', 'Bea Bitches']);
     expect(judgeLine(CAV)).toEqual(['Cal Both']);

@@ -63,11 +63,11 @@ describe('Best Opposite Sex — a recordable award', () => {
 
   it('is offered on the "Also available" tick-list for RKC shows, never on a regional', () => {
     for (const showType of ['championship', 'premier_open', 'open', 'limited', 'primary', 'companion']) {
-      const { usual, more } = bestAwardsPickerOptions(showType, null);
+      const { usual, more } = bestAwardsPickerOptions(showType, null, 'German Shepherd Dog');
       expect(more).toContain('Best Opposite Sex');
       expect(usual).not.toContain('Best Opposite Sex');
     }
-    const regional = bestAwardsPickerOptions('championship', 'wusv');
+    const regional = bestAwardsPickerOptions('championship', 'wusv', 'German Shepherd Dog');
     expect([...regional.usual, ...regional.more]).not.toContain('Best Opposite Sex');
   });
 

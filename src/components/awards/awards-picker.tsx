@@ -44,6 +44,7 @@ export function AwardsPicker({
   onChange,
   showType,
   showRuleset,
+  breedName,
 }: {
   value: string[];
   onChange: (next: string[]) => void;
@@ -52,14 +53,16 @@ export function AwardsPicker({
    *  showRuleset 'wusv', and the tick-list is wrong without the ruleset.
    *  Optional let one call site omit it and tsc said nothing (21 Sept 2026). */
   showRuleset: string | null | undefined;
+  /** The show's breed. Long Coat awards are a German Shepherd club's. */
+  breedName: string | null | undefined;
 }) {
   const [customName, setCustomName] = useState('');
   const [showMore, setShowMore] = useState(false);
 
   const valueSet = useMemo(() => new Set(value.map(canon)), [value]);
   const { usual: usualAwards, more: moreAwards } = useMemo(
-    () => bestAwardsPickerOptions(showType, showRuleset),
-    [showType, showRuleset],
+    () => bestAwardsPickerOptions(showType, showRuleset, breedName),
+    [showType, showRuleset, breedName],
   );
 
   const handleMoveUp = useCallback(

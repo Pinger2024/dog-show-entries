@@ -22,7 +22,7 @@
  *
  * Pure (no db imports) so tests and client code can use it.
  */
-import { isMultiBreedShow } from './class-order';
+import { isMultiBreedShow, showBreedFold } from './class-order';
 
 export interface ShowForClassBreed {
   showScope: string | null;
@@ -50,6 +50,20 @@ export function newShowClassBreed(
   return { breedId: null, isBreedSpecific: false };
 }
 
+
+/**
+ * The breed heading a class goes under on a results, steward or schedule page.
+ * ONE owner. A breed club's show has one breed, whichever of its classes happen
+ * to be saved with it: five pages read the class's own and split a German
+ * Shepherd show into "German Shepherd Dog" (Veteran) and "Any Breed" (the rest).
+ */
+export function classBreedHeading(
+  show: { showScope?: string | null; breed?: { name: string } | null },
+  cls: { breed?: { name: string } | null },
+): string {
+  const fold = showBreedFold(show, [cls], (c) => ({ breedName: c.breed?.name }), { breedName: show.breed?.name });
+  return fold(cls)?.breedName ?? 'Any Breed';
+}
 
 /**
  * The breed a class (or a judge-assignment row) is judged under — ONE owner,

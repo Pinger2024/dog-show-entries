@@ -3,14 +3,7 @@
  * Each template defines which class definition names to include.
  */
 
-import { classNameAllowedAtShow } from './baby-puppy-rule';
-
-/** "Special Long Coat" classes are restricted to German Shepherd Dogs only. */
-const GSD_ONLY_CLASS_RE = /^Special Long Coat/i;
-const GSD_BREED_RE = /german shepherd/i;
-
-export const isGsdOnlyClass = (className: string) => GSD_ONLY_CLASS_RE.test(className);
-export const isGsdBreed = (breedName: string) => GSD_BREED_RE.test(breedName);
+import { classNameAllowedAtShow, gsdClassesAllowed } from './class-allowed';
 
 export interface ClassTemplate {
   id: string;
@@ -25,36 +18,37 @@ export interface ClassTemplate {
   /** Show scopes this template is valid for. Prevents breed-club-only classes
    *  such as Baby Puppy leaking into multi-breed schedules. */
   showScopes?: string[];
-  /** If true, only shown for GSD single-breed shows. */
+  /** If true, only shown for a German Shepherd breed club's show. */
   gsdOnly?: boolean;
 }
 
 /** Filter templates to those relevant for a given show type and scope.
- *  GSD-only templates are shown for single-breed shows (user picks if relevant).
+ *  GSD-only templates are for a German Shepherd breed club's show; with no breed
+ *  given (not picked yet) they are still offered.
  *  WUSV/SV shows have their own class management UI (/wusv-classes) — the
  *  RKC class templates don't apply, so for SV shows we only surface the
  *  handling add-ons.
- *  Classes the show may not schedule (Baby Puppy outside a breed club show) are
+ *  Classes the show may not schedule (lib/class-allowed.ts) are
  *  left out of each template, so read classNames from HERE, not CLASS_TEMPLATES. */
 export function getRelevantTemplates(
   showType?: string,
   showScope?: string,
   showRuleset?: 'rkc' | 'wusv',
+  breedName?: string | null,
 ): ClassTemplate[] {
   return CLASS_TEMPLATES.filter((t) => {
     // WUSV shows don't use the RKC class templates — only handling add-ons.
     if (showRuleset === 'wusv') return t.isHandling === true;
     // Handling templates always shown (they're add-ons)
     if (t.isHandling) return true;
-    // GSD-only templates: show for single-breed shows, hide for all-breed
-    if (t.gsdOnly && showScope !== 'single_breed') return false;
+    if (t.gsdOnly && (showScope !== 'single_breed' || !gsdClassesAllowed({ showScope, breedName }))) return false;
     // If template has showTypes restriction, check it
     if (t.showTypes && showType && !t.showTypes.includes(showType)) return false;
     if (t.showScopes && showScope && !t.showScopes.includes(showScope)) return false;
     return true;
   }).map((t) =>
     showScope
-      ? { ...t, classNames: t.classNames.filter((n) => classNameAllowedAtShow(n, { showScope, showRuleset })) }
+      ? { ...t, classNames: t.classNames.filter((n) => classNameAllowedAtShow(n, { showScope, showRuleset, breedName })) }
       : t,
   );
 }

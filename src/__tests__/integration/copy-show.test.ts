@@ -41,7 +41,7 @@ async function lastYear(extra: Partial<typeof shows.$inferInsert> = {}) {
   for (const sex of ['dog', 'bitch'] as const) {
     for (const def of [open, puppy]) {
       // One saved with the breed by an older screen, as South Western's Baby Puppy was.
-      const breedId = def === puppy ? breed.id : null;
+      const breedId = def === puppy ? breed.id : undefined;
       await makeShowClass({ showId: show.id, classDefinitionId: def.id, sex, breedId, entryFee: 1800, sortOrder: sortOrder++, classNumber: ++classNumber });
     }
   }

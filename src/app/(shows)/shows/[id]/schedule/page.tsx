@@ -84,7 +84,7 @@ export default function SchedulePage({
     // every row naming the breed, and every row naming no breed to EVERY
     // breed: on a multi-breed show the Pug judge read as the Pekingese judge.
     const whoJudges = show ? judgeForClass(show, show.judgeAssignments ?? []) : () => null;
-    return breedClassGroups(show?.showClasses ?? [], specialAwardClassIds).map((g) => ({
+    return breedClassGroups(show ?? {}, show?.showClasses ?? [], specialAwardClassIds).map((g) => ({
       ...g,
       judgeNames: breedGroupJudgeNames(g, whoJudges),
     }));

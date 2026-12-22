@@ -495,6 +495,8 @@ function NewShowSteps() {
   }, [watchedStartDate, showDays, form]);
 
   function getMissingFields(): string[] {
+    // A show must not be able to bypass choosing its venue (Mandy, 28 Oct 2026).
+    if (step === 1 && !watchedVenueId) return ['Venue — choose one or add a new one'];
     if (step !== 0) return [];
     const missing: string[] = [];
     if (!watchedName) missing.push('Show Name');
@@ -506,35 +508,14 @@ function NewShowSteps() {
     return missing;
   }
 
-  function canProceed(): boolean {
-    switch (step) {
-      case 0:
-        return !!(
-          watchedName &&
-          watchedShowType &&
-          watchedShowScope &&
-          currentOrgId &&
-          watchedStartDate &&
-          watchedEndDate
-        );
-      case 1:
-        // A show must not be able to bypass choosing its venue (Mandy, 28 Oct 2026).
-        return !!watchedVenueId;
-      case 2:
-        return true; // Fees can be 0
-      case 3:
-        return true; // Classes can be added later
-      default:
-        return true;
-    }
-  }
-
   // Class choices belong to the kind of show they were made for. Changing the
-  // scope drops them; changing the type drops them when a chosen template isn't
-  // offered for the new type, so a hidden template can't be saved.
+  // scope drops them; changing the type or the breed drops them when a chosen
+  // template isn't offered any more, so a hidden template can't be saved.
+  const watchedBreedId = form.watch('breedId');
+  const watchedBreedName = allBreeds?.find((b) => b.id === watchedBreedId)?.name;
   const relevantTemplates = useMemo(
-    () => getRelevantTemplates(watchedShowType, watchedShowScope, watchedShowRuleset),
-    [watchedShowType, watchedShowScope, watchedShowRuleset],
+    () => getRelevantTemplates(watchedShowType, watchedShowScope, watchedShowRuleset, watchedBreedName),
+    [watchedShowType, watchedShowScope, watchedShowRuleset, watchedBreedName],
   );
   const classesChosenForScope = useRef(watchedShowScope);
   useEffect(() => {

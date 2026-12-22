@@ -127,6 +127,7 @@ function CopyShow({ source }: { source: Source }) {
     'The schedule wording, officers, guarantors and vet',
   ].filter((line): line is string => !!line);
   const stillToDo = [
+    ...(source.venueName ? [] : ['Choose the venue']),
     'Add the judges and stewards',
     ...(source.isRegional ? [] : ['Add the RKC licence number']),
     'Add any sponsors and the catalogue welcome',

@@ -72,7 +72,7 @@ it('the class total counts Dog and Bitch classes separately', () => {
   expect(perBreedClassTotal(24, 9, false)).toBe(216);
 });
 
-it('the Baby Puppy name test has one owner (lib/baby-puppy-rule.ts)', () => {
+it('the Baby Puppy name test has one owner (lib/class-allowed.ts)', () => {
   const walk = (d: string): string[] =>
     readdirSync(d).flatMap((n) => {
       const p = join(d, n);
@@ -82,7 +82,7 @@ it('the Baby Puppy name test has one owner (lib/baby-puppy-rule.ts)', () => {
   // sv-results.ts words an SV class "Dog"/"Male" by age; it decides nothing
   // about what may be scheduled.
   const copies = walk(join(process.cwd(), 'src')).filter(
-    (p) => !/(baby-puppy-rule|sv-results)\.ts$/.test(p) && /[!=]==\s*'baby puppy'/i.test(readFileSync(p, 'utf8')),
+    (p) => !/(class-allowed|sv-results)\.ts$/.test(p) && /[!=]==\s*'baby puppy'/i.test(readFileSync(p, 'utf8')),
   );
   expect(copies).toEqual([]);
 });

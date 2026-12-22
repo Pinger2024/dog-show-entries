@@ -1,3 +1,5 @@
+import { isGsdBreed } from './class-allowed';
+
 /**
  * Canonical "Best Awards" set per show type — the top awards a society hands
  * out at the end of a show (Best of Breed, Challenge Certificates, Best Puppy
@@ -238,11 +240,17 @@ export function buildBestAwards(
 export function bestAwardsPickerOptions(
   showType: string | null | undefined,
   showRuleset: string | null | undefined,
+  breedName: string | null | undefined,
 ): { usual: string[]; more: string[] } {
   const usual = buildBestAwards(showType, [], showRuleset);
   const canon = (a: string) => a.toLowerCase().trim();
   const usualSet = new Set(usual.map(canon));
-  const optionalPool = showRuleset === 'wusv' ? REGIONAL_OPTIONAL_AWARDS : OPTIONAL_AWARDS;
+  // "Pretty much the same as GSDs except the best long coat awards" (Mandy 8424,
+  // 2 Dec 2026, on other breeds' clubs).
+  const optionalPool =
+    showRuleset === 'wusv'
+      ? REGIONAL_OPTIONAL_AWARDS
+      : OPTIONAL_AWARDS.filter((a) => isGsdBreed(breedName ?? '') || !a.startsWith('Best Long Coat'));
   const more = optionalPool.filter((a) => !usualSet.has(canon(a)));
   return { usual, more };
 }

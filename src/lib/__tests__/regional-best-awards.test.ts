@@ -47,20 +47,20 @@ describe('buildBestAwards — WUSV/SV regional defaults', () => {
 
 describe('bestAwardsPickerOptions — the picker\'s "usual vs more" split', () => {
   it('a regional show gets the regional usual list and the regional optional pool', () => {
-    const { usual, more } = bestAwardsPickerOptions('championship', 'wusv');
+    const { usual, more } = bestAwardsPickerOptions('championship', 'wusv', 'German Shepherd Dog');
     expect(usual).toEqual(REGIONAL_BEST_AWARDS);
     expect(more).toEqual(REGIONAL_OPTIONAL_AWARDS);
   });
 
   it('a regional "more" list never offers Challenge Certificates or Best of Breed/Show', () => {
-    const { more } = bestAwardsPickerOptions('championship', 'wusv');
+    const { more } = bestAwardsPickerOptions('championship', 'wusv', 'German Shepherd Dog');
     expect(more.some((a) => /challenge certificate/i.test(a))).toBe(false);
     expect(more).not.toContain('Best of Breed');
     expect(more).not.toContain('Best in Show');
   });
 
   it('an RKC championship show is unaffected', () => {
-    const { usual, more } = bestAwardsPickerOptions('championship', 'rkc');
+    const { usual, more } = bestAwardsPickerOptions('championship', 'rkc', 'German Shepherd Dog');
     expect(usual[0]).toBe('Best of Breed');
     expect(more).not.toEqual(REGIONAL_OPTIONAL_AWARDS);
   });

@@ -19,6 +19,7 @@ import { resend, FROM, emailHeader } from '@/server/services/email';
 import { BRAND } from '@/lib/brand';
 import { adminNotifyEmail } from '@/lib/email-addresses';
 import { replyToPerson } from '@/lib/email-reply-to';
+import { classBreedHeading } from '@/lib/show-class-breed';
 import { isLiveEntry } from '@/lib/entry-counts';
 import { html, rawHtml, type SafeHtml } from '@/lib/html-escape';
 import { judgeForClass } from '@/lib/judging/class-judge';
@@ -270,7 +271,7 @@ export async function GET(
   }>();
 
   for (const sc of filteredClasses) {
-    const breedName = sc.breed?.name ?? 'Any Breed';
+    const breedName = classBreedHeading(show, sc);
     if (!breedGroupMap.has(breedName)) {
       breedGroupMap.set(breedName, { breedName, classesHtml: [], entryCount: 0, achievementsHtml: [] });
     }
@@ -338,7 +339,7 @@ export async function GET(
   const dogBreedMap = new Map<string, string>();
   for (const sc of filteredClasses) {
     for (const ec of sc.entryClasses) {
-      if (ec.entry.dogId) dogBreedMap.set(ec.entry.dogId, sc.breed?.name ?? 'Any Breed');
+      if (ec.entry.dogId) dogBreedMap.set(ec.entry.dogId, classBreedHeading(show, sc));
     }
   }
 

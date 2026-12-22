@@ -25,7 +25,7 @@ import { trpc } from '@/lib/trpc';
 import { formatCurrency, penceToPoundsString, poundsToPence } from '@/lib/date-utils';
 import { cn } from '@/lib/utils';
 import { getRelevantTemplates } from '@/lib/class-templates';
-import { classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
+import { classNameAllowedAtShow } from '@/lib/class-allowed';
 import { varietyNeedsGroup } from '@/lib/variety-class';
 import { svCoatDisplayName } from '@/lib/class-labels';
 import { buildClassManagerGroups } from '../_lib/class-manager-groups';
@@ -700,9 +700,10 @@ export function BulkClassCreator({ showId }: { showId: string }) {
   const showType = showData?.showType;
   const showScope = showData?.showScope;
   const showRuleset = (showData as { showRuleset?: 'rkc' | 'wusv' } | undefined)?.showRuleset;
+  const showBreedName = showData?.breed?.name;
   const templates = useMemo(
-    () => getRelevantTemplates(showType, showScope, showRuleset),
-    [showType, showScope, showRuleset],
+    () => getRelevantTemplates(showType, showScope, showRuleset, showBreedName),
+    [showType, showScope, showRuleset, showBreedName],
   );
   const template = templates.find((t) => t.id === selectedTemplate);
 
@@ -793,7 +794,7 @@ export function BulkClassCreator({ showId }: { showId: string }) {
               <p className="text-xs text-muted-foreground mt-1">
                 {t.classNames.length} classes &middot;{' '}
                 {formatCurrency(t.defaultFeePence)}/class
-                {t.splitBySex ? ' &middot; Split by sex' : ''}
+                {t.splitBySex ? ' · Split by sex' : ''}
               </p>
             </button>
           ))}
@@ -1117,6 +1118,7 @@ export function AddIndividualClass({ showId }: { showId: string }) {
                       classNameAllowedAtShow(cd.name, {
                         showScope: showInfo?.showScope,
                         showRuleset: isWusvShow ? 'wusv' : 'rkc',
+                        breedName: showInfo?.breed?.name,
                       }),
                     );
                     const buckets: Array<{ label: string; defs: typeof list }> = [];

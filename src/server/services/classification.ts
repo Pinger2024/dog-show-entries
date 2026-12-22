@@ -9,7 +9,7 @@ import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { classDefinitions, entryClasses, showBreeds, showClasses } from '@/server/db/schema';
-import { BABY_PUPPY_NOT_ALLOWED_MESSAGE, classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
+import { classNotAllowedReason } from '@/lib/class-allowed';
 import { BREED_GROUPS } from '@/lib/breed-groups';
 import {
   EMPTY_PLAN,
@@ -89,9 +89,8 @@ async function checkChanges(
   changes: readonly PlanChange[],
 ) {
   if (changes.length > MAX_CLASSES) throw new TRPCError({ code: 'BAD_REQUEST', message: 'That is more classes than a show can have.' });
-  if (changes.some(({ cls }) => !classNameAllowedAtShow(cls.name, show))) {
-    throw new TRPCError({ code: 'BAD_REQUEST', message: BABY_PUPPY_NOT_ALLOWED_MESSAGE });
-  }
+  const refused = classNotAllowedReason(changes.map(({ cls }) => cls.name), show);
+  if (refused) throw new TRPCError({ code: 'BAD_REQUEST', message: refused });
   if (changes.some(({ place, cls }) => varietyNeedsGroup(cls.name) && (place === 'show' || !('groupName' in place)))) {
     throw new TRPCError({ code: 'BAD_REQUEST', message: VARIETY_GROUP_NEEDED_MESSAGE });
   }

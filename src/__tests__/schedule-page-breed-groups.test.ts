@@ -30,7 +30,7 @@ const SHOW: BreedGroupClass[] = [
 ];
 
 describe('public schedule page — classes by breed, split by the running-order owner', () => {
-  const groups = breedClassGroups(SHOW, new Set(['sac']));
+  const groups = breedClassGroups({ showScope: 'general' }, SHOW, new Set(['sac']));
   const gsd = groups.find((g) => g.breedName === 'German Shepherd Dog')!;
 
   it('splits a breed into Mixed, Dog and Bitch, in the show running order', () => {
@@ -45,6 +45,13 @@ describe('public schedule page — classes by breed, split by the running-order 
   it('heads Junior Handling as Junior Handling, not as a mixed class', () => {
     const anyBreed = groups.find((g) => g.breedName === 'Any Breed')!;
     expect(anyBreed.sections.map((s) => s.key)).toEqual(['jh']);
+  });
+
+  it("a breed club's show is one breed, whichever classes were saved with it", () => {
+    const club = { showScope: 'single_breed', breed: { name: 'Beagle' } };
+    const some = SHOW.map((c, i) => ({ ...c, breed: i === 0 ? { name: 'Beagle' } : null }));
+    const one = breedClassGroups(club, some, new Set(['sac']));
+    expect(one.map((g) => [g.breedName, g.sections.map((s) => s.key)])).toEqual([['Beagle', ['mixed', 'dog', 'bitch', 'jh']]]);
   });
 
   it('orders breeds by their group, then by name', () => {
