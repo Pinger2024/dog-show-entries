@@ -29,7 +29,7 @@
  * not show awards — no show, no holder rule — and stay in the dogs router.
  */
 import { TRPCError } from '@trpc/server';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '@/server/db';
 import { achievements, breeds, dogs, entries, shows } from '@/server/db/schema';
 import {
@@ -48,6 +48,24 @@ export type RecordTopAwardInput = {
   /** YYYY-MM-DD — the show date the award was made on. */
   date: string;
 };
+
+/**
+ * The ONE write of a show's award: takes it off whoever `from` finds, then
+ * gives it to a dog, or to nobody. Called inside the caller's own lock and
+ * after its rules: `recordTopAward` below, and `setShowAward`
+ * (./show-awards.ts) for a show run breed by breed.
+ */
+export async function writeAward(
+  tx: Pick<Database, 'insert' | 'delete'>,
+  from: SQL | undefined,
+  award: Omit<typeof achievements.$inferInsert, 'publishedAt'> | null,
+  resultsPublishedAt: Date | null,
+) {
+  if (from) await tx.delete(achievements).where(from);
+  if (!award) return null;
+  const [row] = await tx.insert(achievements).values({ ...award, publishedAt: resultsPublishedAt ? new Date() : null }).returning();
+  return row!;
+}
 
 export async function recordTopAward(db: Database, input: RecordTopAwardInput) {
   const dogEntry = await db.query.entries.findFirst({
@@ -149,22 +167,13 @@ export async function recordTopAward(db: Database, input: RecordTopAwardInput) {
               )
             : undefined; // 'show' — every holder at this show
 
-    await tx
-      .delete(achievements)
-      .where(and(eq(achievements.showId, input.showId), eq(achievements.type, input.type), inScope));
-
-    const [achievement] = await tx
-      .insert(achievements)
-      .values({
-        showId: input.showId,
-        dogId: input.dogId,
-        type: input.type,
-        date: input.date,
-        judgeId,
-        publishedAt: show.resultsPublishedAt ? new Date() : null,
-      })
-      .returning();
-    return achievement!;
+    const award = await writeAward(
+      tx,
+      and(eq(achievements.showId, input.showId), eq(achievements.type, input.type), inScope),
+      { showId: input.showId, dogId: input.dogId, type: input.type, date: input.date, judgeId },
+      show.resultsPublishedAt,
+    );
+    return award!;
   });
 }
 
