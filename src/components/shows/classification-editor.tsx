@@ -333,9 +333,11 @@ export function ClassificationEditor({
             );
           })}
           <div className="rounded-lg border">
-            <Row title="Stakes and handling" detail={countLabel(plan.show.length, 'class')} open={openRow === 'show'} onToggle={() => toggle('show')}>
+            <Row title="Any Variety, stakes and handling" detail={countLabel(plan.show.length, 'class')} open={openRow === 'show'} onToggle={() => toggle('show')}>
               {box('show', 'the show', (
                 <>
+                  <p className="text-sm text-muted-foreground">Any Variety, open to every breed</p>
+                  <ClassPicker names={VARIETY_LEVELS.map((l) => varietyClassName('any', l))} {...pickerFor('show', 'the show')} />
                   <p className="text-sm text-muted-foreground">Stakes</p>
                   <ClassPicker names={VARIETY_LEVELS.map((l) => varietyClassName('stakes', l))} {...pickerFor('show', 'the show')} />
                   <p className="text-sm text-muted-foreground">Handling</p>

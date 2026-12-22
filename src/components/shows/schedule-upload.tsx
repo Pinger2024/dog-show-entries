@@ -121,7 +121,7 @@ export function ScheduleUpload({
         })}
         {result.plan.show.length > 0 && (
           <li className="flex justify-between gap-3 px-3 py-2.5">
-            <span className="font-medium">Stakes and handling</span>
+            <span className="font-medium">Any Variety, stakes and handling</span>
             <span className="text-muted-foreground">{result.plan.show.length} classes</span>
           </li>
         )}

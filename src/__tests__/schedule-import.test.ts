@@ -110,6 +110,69 @@ BEAGLE\tJudge A Person
   });
 });
 
+describe('readSchedule — what real group and limited schedules showed (Mandy 8681, 22 Dec 2026)', () => {
+  it('is not woken early: a ring list and a postcode before the classes are not classes', () => {
+    const result = read(`
+A Practice, Retail Park, Townsville TV1 6ND
+Provisional Ring allocation and order of judging
+Ring\tBreed\tJudge
+1\tWhippet\tMr A Person
+2\tBeagle\tMrs B Person
+3\tLowchen\tMr C Person
+7. No modifications will be made to the schedule
+CLASSIFICATION
+BEAGLE\tJudge Mr A Person
+Kennel Club Challenge Certificate—Dog\tKennel Club Challenge Certificate—Bitch
+1 VD/B 2 MPD 3 PD 4 OD
+1 VD/B 5 MPB 6 PB 7 OB
+WHIPPET\tJudge Mr A Person
+8 PD/B 9 OD/B`);
+    expect(result.missing).toEqual([]);
+    expect(result.notCopied).toEqual([]);
+    expect(result.blocks.map((b) => [b.kind === 'breed' && b.breedId, b.classes.map((c) => c.number)])).toEqual([
+      ['Beagle', [1, 2, 3, 4, 5, 6, 7]],
+      ['Whippet', [8, 9]],
+    ]);
+  });
+
+  it('several written-out classes on one line are each read', () => {
+    expect(short(`
+BEAGLE\tJudge A Person
+1 PD/B 2 OD/B
+VARIETY & STAKES CLASSES
+3 AV Minor Puppy Dog 4 AV Puppy Dog 5 AV Minor Puppy Bitch 6 AV Puppy Bitch`)[1]).toEqual(
+      ['show', ['3 AV Minor Puppy Stakes dog', '4 AV Puppy Stakes dog', '5 AV Minor Puppy Stakes bitch', '6 AV Puppy Stakes bitch']],
+    );
+  });
+
+  it('a limited show: Any Variety classes open to every breed, then a class for each group', () => {
+    const result = read(`
+Schedule of 6 Class Unbenched Limited Show
+ANY VARIETY CLASSES
+1 AV Puppy Dog or Bitch
+2 AV Junior Dog or Bitch
+3 AV Open Dog or Bitch
+ANY VARIETY HOUND
+4 Open Dog or Bitch
+5 AV Dachshund Dog or Bitch
+ANY VARIETY TOY
+6 Open Dog or Bitch
+1. The show will open at 7.00pm.
+2. Dogs will be received at any time.`);
+    expect(result.missing).toEqual([]);
+    // One breed family's own class: Remi has none, so it is listed, not guessed.
+    expect(result.notCopied).toEqual([{ number: 5, text: 'AV Dachshund Dog or Bitch' }]);
+    expect(planFromSchedule(result).plan).toEqual({
+      breeds: [],
+      groups: [
+        { groupName: 'Hound', classes: [{ name: 'AV Open', sex: null }] },
+        { groupName: 'Toy', classes: [{ name: 'AV Open', sex: null }] },
+      ],
+      show: [{ name: 'AV Puppy', sex: null }, { name: 'AV Junior', sex: null }, { name: 'AV Open', sex: null }],
+    });
+  });
+});
+
 describe('the plan', () => {
   const { plan } = planFromSchedule(read(`
 BEAGLE\tJudge A Person
