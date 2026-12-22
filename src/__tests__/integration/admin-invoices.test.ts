@@ -205,6 +205,22 @@ describe('adminInvoices.preview figures', () => {
     expect(settlement.netToClubPence).toBe(5000 - (5000 + 230 - 60));
   });
 
+  // Mandy 2026-12-10 (8513) + Michael: no 20p-per-payment discount for clubs
+  // any more. A statement issued without choosing a discount charges the
+  // club the actual card fees in full, and shows no discount line.
+  it('defaults to NO discount: the club pays the actual card fees in full', async () => {
+    const { show } = await seedShowWithMixedOrders();
+    const caller = await adminCaller();
+    const { showId, packageFeePence, packageFeeDescription } = baseInput(show.id);
+
+    const { settlement } = await caller.adminInvoices.preview({ showId, packageFeePence, packageFeeDescription });
+
+    expect(settlement.cardFeeTotalPence).toBe(230);
+    expect(settlement.discountAmountPence).toBe(0);
+    expect(settlement.costs.totalPence).toBe(5000 + 230); // package + card fees, nothing off
+    expect(settlement.costs.lines.some((l) => l.isCredit)).toBe(false);
+  });
+
   // Mandy 2026-08-18, Clyde Valley: a paid-direct-to-club order's manually
   // recorded payment (no Stripe reference at all — £10 entry + £10 class
   // sponsorship taken by post) kept the "N payments missing captured fee
