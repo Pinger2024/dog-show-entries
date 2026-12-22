@@ -1187,10 +1187,14 @@ export function ShowSchedule({
             convention; this page had them the other way round until
             2026-07-28). Judged in the lunch break. Labelled A, B, C, … and not counted
             against the RKC-licensed class total. Amanda 2026-05-19, expanded
-            2026-05-27 to mirror the SW GSD specimen wording: club-rationale
-            paragraph, N.B. emphasis that beaten dogs in SAC are NOT
-            disqualified from the main show, and a "SUPPORT AND ENTER"
-            call-to-action that the host clubs actually use. */}
+            2026-05-27 from the SW GSD specimen: the N.B. that a dog beaten
+            in a SAC is NOT a beaten dog in the main show, and the "SUPPORT
+            AND ENTER" line host clubs use. South Western's own paragraph
+            ("As a Club we… have liaised with The Royal Kennel Club… at our
+            Championship Shows") is NOT printed: it was one club's words on
+            every club's schedule (Mandy 2026-12-02). A club that wants its
+            own goes in its show notes. Guard:
+            schedule-special-awards-club-wording.test.tsx. */}
         {sacClasses.length > 0 && (
           <View style={{ marginTop: 12 }} wrap={false}>
             <TwoColSectionHeader title="Special Award Classes" />
@@ -1213,13 +1217,6 @@ export function ShowSchedule({
               </View>
             ))}
             <Text style={{ fontFamily: 'Times', fontSize: 8, lineHeight: 1.5, color: C.textDark, marginTop: 8 }}>
-              As a Club we endeavour to assist aspiring judges to progress up the Judges Lists.
-              We have liaised with The Royal Kennel Club and decided to undertake &lsquo;Special Awards&rsquo;
-              at our Championship Shows, where hopefully there is already a sizeable captive audience
-              who will make a reasonable number for the invited judge to go over and include on their
-              judges&rsquo; CV.
-            </Text>
-            <Text style={{ fontFamily: 'Times', fontSize: 8, lineHeight: 1.5, color: C.textDark, marginTop: 6 }}>
               <Text style={{ fontWeight: 'bold' }}>N.B. </Text>
               The Special Awards are judged as an entirely separate entity from the show proper.{' '}
               <Text style={{ fontWeight: 'bold' }}>
