@@ -8,7 +8,7 @@ import {
   Loader2,
   ArrowUpRight,
   ArrowDownRight,
-  Minus,
+  Info,
 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { formatCurrency } from '@/lib/date-utils';
@@ -20,8 +20,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
 import { StripeProvider } from '@/components/providers/stripe-provider';
 import { PaymentForm } from '@/app/(shows)/shows/[id]/enter/payment-form';
@@ -29,6 +27,9 @@ import { cn } from '@/lib/utils';
 import { SE_H } from '@/components/show-experience/tokens';
 import { toast } from 'sonner';
 import { entryClassChangeBlock, ENTRY_CLASS_CHANGE_MESSAGES } from '@/lib/entry-edit-rules';
+import { classClosedToEntry, classTypeSections, handlerAgeFits, oneClassOnly, toggleClassChoice } from '@/lib/class-eligibility';
+import { hasWorkingTitle } from '@/lib/sv-entry-readiness';
+import { ageChecker, ClassGroup } from '@/app/(shows)/shows/[id]/enter/class-group';
 
 export default function EditEntryPage({
   params,
@@ -37,6 +38,7 @@ export default function EditEntryPage({
 }) {
   const { id: showId, entryId } = use(params);
   const router = useRouter();
+  const utils = trpc.useUtils();
 
   const [selectedClassIds, setSelectedClassIds] = useState<string[] | null>(null);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
@@ -56,8 +58,18 @@ export default function EditEntryPage({
       { enabled: !!entry }
     );
 
+  // The entry page is already in memory with the OLD class: forget it before
+  // going back, or a saved change looks as if it never happened.
+  async function backToEntry() {
+    await Promise.all([
+      utils.entries.getById.invalidate({ id: entryId }),
+      utils.entries.list.invalidate(),
+    ]);
+    router.push(`/entries/${entryId}`);
+  }
+
   const updateEntry = trpc.entries.update.useMutation({
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       if (result.requiresPayment && result.clientSecret) {
         setPaymentFeeDiff(result.feeDiff);
         setClientSecret(result.clientSecret);
@@ -68,7 +80,7 @@ export default function EditEntryPage({
               ? `A refund of ${formatCurrency(Math.abs(result.feeDiff))} has been processed.`
               : 'Your class selections have been updated.',
         });
-        router.push(`/entries/${entryId}`);
+        await backToEntry();
       }
     },
     onError: (error) => {
@@ -84,14 +96,33 @@ export default function EditEntryPage({
 
   const effectiveSelection = selectedClassIds ?? currentClassIds;
 
-  const groupedClasses = useMemo(() => {
-    if (!showClasses) return { age: [], achievement: [], special: [] };
-    return {
-      age: showClasses.filter((sc) => sc.classDefinition.type === 'age'),
-      achievement: showClasses.filter((sc) => sc.classDefinition.type === 'achievement'),
-      special: showClasses.filter((sc) => sc.classDefinition.type === 'special'),
-    };
-  }, [showClasses]);
+  // The classes this entry may go in — the SAME rule the enter wizard offers
+  // and the server enforces (lib/class-eligibility.ts) — plus the ones it is
+  // in now, so the exhibitor can always take the dog out of one.
+  const isRegional = entry?.show.showRuleset === 'wusv';
+  const { data: svProfile } = trpc.dogs.getSvProfile.useQuery(
+    { dogId: entry?.dogId ?? '' },
+    { enabled: isRegional && !!entry?.dogId }
+  );
+  const onlyOne = oneClassOnly(entry?.show, entry ?? {});
+  const sections = useMemo(() => {
+    if (!showClasses || !entry) return [];
+    const handlerDob = entry.juniorHandlerDetails?.dateOfBirth;
+    return classTypeSections(
+      showClasses.filter((sc) => {
+        if (currentClassIds.includes(sc.id)) return true;
+        if (entry.entryType === 'junior_handler' && handlerDob && !handlerAgeFits(sc, handlerDob, entry.show.startDate)) return false;
+        return !classClosedToEntry(sc, {
+          entryType: entry.entryType,
+          dog: entry.dog && { ...entry.dog, breedName: entry.dog.breed?.name, workingTitle: svProfile?.workingTitle },
+        });
+      })
+    );
+  }, [showClasses, entry, currentClassIds, svProfile?.workingTitle]);
+  // Said out loud, because the owner often just hasn't recorded the title yet.
+  const needsTitleForWorking =
+    isRegional && !!entry?.dog && svProfile !== undefined && !hasWorkingTitle(svProfile?.workingTitle) &&
+    !!showClasses?.some((sc) => sc.classDefinition.name === 'Working');
 
   const currentTotal = entry?.totalFee ?? 0;
 
@@ -104,21 +135,16 @@ export default function EditEntryPage({
   // here: show_classes.entryFee is seeded to firstEntryFee, so a raw sum
   // overstates the price whenever first/subsequent tiers, the regional
   // scale, a discount group or the multi-dog package apply.
-  const { data: preview, isFetching: previewLoading } = trpc.entries.previewUpdate.useQuery(
+  const { data: preview, isFetching: previewLoading, error: previewError } = trpc.entries.previewUpdate.useQuery(
     { id: entryId, classIds: effectiveSelection },
-    { enabled: hasChanges && effectiveSelection.length > 0 }
+    { enabled: hasChanges && effectiveSelection.length > 0, retry: false }
   );
 
   const newTotal = preview?.newFee ?? currentTotal;
   const feeDiff = preview?.feeDiff ?? 0;
 
   function toggleClass(classId: string) {
-    const current = selectedClassIds ?? currentClassIds;
-    setSelectedClassIds(
-      current.includes(classId)
-        ? current.filter((id) => id !== classId)
-        : [...current, classId]
-    );
+    setSelectedClassIds(toggleClassChoice(effectiveSelection, classId, onlyOne));
   }
 
   function handleSubmit() {
@@ -176,7 +202,7 @@ export default function EditEntryPage({
                 amount={paymentFeeDiff ?? 0}
                 onSuccess={() => {
                   toast.success('Entry updated and payment processed');
-                  router.push(`/entries/${entryId}`);
+                  void backToEntry();
                 }}
                 onBack={() => setClientSecret(null)}
               />
@@ -212,69 +238,36 @@ export default function EditEntryPage({
           </div>
         ) : (
           <>
-            {Object.entries(groupedClasses).map(([type, classes]) => {
-              if (classes.length === 0) return null;
-              const labels: Record<string, string> = {
-                age: 'Age Classes',
-                achievement: 'Achievement Classes',
-                special: 'Special Classes',
-              };
-              return (
-                <div key={type}>
-                  <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-                    {labels[type] ?? type}
-                  </h3>
-                  <div className="space-y-2">
-                    {classes.map((sc) => {
-                      const isSelected = effectiveSelection.includes(sc.id);
-                      const wasOriginal = currentClassIds.includes(sc.id);
-                      return (
-                        <label
-                          key={sc.id}
-                          className={cn(
-                            'flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-all hover:bg-accent/50',
-                            isSelected && 'border-primary bg-primary/5',
-                            isSelected && !wasOriginal && 'ring-1 ring-se-fresh/30',
-                            !isSelected && wasOriginal && 'ring-1 ring-red-500/30'
-                          )}
-                        >
-                          <Checkbox
-                            checked={isSelected}
-                            onCheckedChange={() => toggleClass(sc.id)}
-                            className="mt-0.5"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium">
-                                {sc.classDefinition.name}
-                              </span>
-                              {isSelected && !wasOriginal && (
-                                <Badge className="bg-se-fresh-soft text-se-fresh-deep text-xs">
-                                  Adding
-                                </Badge>
-                              )}
-                              {!isSelected && wasOriginal && (
-                                <Badge className="bg-red-100 text-red-700 text-xs">
-                                  Removing
-                                </Badge>
-                              )}
-                            </div>
-                            {sc.classDefinition.description && (
-                              <p className="text-sm text-muted-foreground">
-                                {sc.classDefinition.description}
-                              </p>
-                            )}
-                          </div>
-                          <span className="shrink-0 text-sm font-semibold">
-                            {formatCurrency(sc.entryFee)}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
+            <p className="text-sm text-se-ink2">
+              {onlyOne
+                ? 'Your dog goes in one class at a regional. Tap the class you want and it takes the place of the one you have.'
+                : 'Tick a class to add it, or untick one to take it out. Nothing changes until you press Save.'}
+            </p>
+            {needsTitleForWorking && (
+              <div className="flex gap-3 rounded-[14px] border border-se-line bg-se-surface p-3">
+                <Info className="mt-0.5 size-4 shrink-0 text-se-fresh-deep" />
+                <p className="text-sm text-se-ink2">
+                  The Working class needs a working title on {entry.dog?.registeredName ?? 'your dog'}&apos;s record. If your dog has one,{' '}
+                  <Link href={`/dogs/${entry.dogId}/edit`} className="font-semibold text-se-fresh-deep underline underline-offset-2">
+                    add it here
+                  </Link>{' '}
+                  and come back.
+                </p>
+              </div>
+            )}
+            {sections.map((section) => (
+              <ClassGroup
+                key={section.title}
+                title={section.title}
+                classes={section.classes}
+                selectedIds={effectiveSelection}
+                heldIds={currentClassIds}
+                onToggle={toggleClass}
+                getAgeEligibility={ageChecker(entry.dog?.dateOfBirth, entry.show.startDate)}
+                dogName={entry.dog?.registeredName}
+                hideFee
+              />
+            ))}
           </>
         )}
 
@@ -285,7 +278,11 @@ export default function EditEntryPage({
               <span className="text-muted-foreground">Current total</span>
               <span>{formatCurrency(currentTotal)}</span>
             </div>
-            {hasChanges && previewLoading && !preview ? (
+            {previewError ? (
+              <p role="alert" className="rounded-lg border border-se-honey-line bg-se-honey-soft px-3 py-2.5 text-sm text-se-honey-deep">
+                {previewError.message}
+              </p>
+            ) : hasChanges && previewLoading && !preview ? (
               <p className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
                 <Loader2 className="size-3.5 animate-spin" />
                 Calculating…
@@ -310,9 +307,7 @@ export default function EditEntryPage({
                         <ArrowUpRight className="size-4" />
                       ) : feeDiff < 0 ? (
                         <ArrowDownRight className="size-4" />
-                      ) : (
-                        <Minus className="size-4" />
-                      )}
+                      ) : null}
                       {feeDiff > 0 ? '+' : ''}
                       {formatCurrency(feeDiff)}
                     </span>
@@ -345,6 +340,7 @@ export default function EditEntryPage({
               !hasChanges ||
               effectiveSelection.length === 0 ||
               updateEntry.isPending ||
+              !!previewError ||
               (previewLoading && !preview)
             }
           >

@@ -33,7 +33,6 @@ import {
   judgeAssignments,
   judges,
   users,
-  dogSvProfile,
 } from '@/server/db/schema';
 import {
   createPaymentIntent,
@@ -57,9 +56,10 @@ import {
   type RegionalDogEntryInput,
   type RegionalFeeContext,
 } from '@/lib/regional-fee-calc';
-import { entryRequirements, pedigreeRequirementsMissing, entryBlockedMessage } from '@/lib/entry-requirements';
+import { pedigreeRequirementsMissing } from '@/lib/entry-requirements';
+import { REGIONAL_ONE_CLASS_MESSAGE } from '@/lib/class-eligibility';
+import { assertClassesOpenToEntry, type GateDog } from '@/server/services/entry-class-gate';
 import { hasJudgingConflict } from '@/lib/judge-exhibitor-conflict';
-import { entryAgeError } from '@/lib/date-utils';
 import { PARKING_KINDS } from '@/lib/sundry-kind';
 import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
 import { atcNumberForShow } from '@/lib/registration-flags';
@@ -243,6 +243,7 @@ async function placeOrder(
     .filter((e) => e.entryType === 'standard' && e.dogId)
     .map((e) => e.dogId!);
 
+  const enteredDogs = new Map<string, GateDog>();
   if (dogIds.length > 0) {
     const userDogs = await db.query.dogs.findMany({
       where: and(
@@ -259,6 +260,7 @@ async function placeOrder(
         message: 'One or more dogs not found or not owned by you',
       });
     }
+    for (const dog of userDogs) enteredDogs.set(dog.id, dog);
 
     // Baseline pedigree check — sire, dam, breeder and colour all print
     // in the show catalogue, so no dog can check out without them. Must
@@ -323,125 +325,27 @@ async function placeOrder(
       }
     }
 
-    // Breed validation for individual classes (all show types)
-    // Ensure each dog is only entered in classes matching its breed, or AV/unassigned classes
-    // + (SV) enforce regional entry requirements (reg# + microchip for
-    //   all dogs; health triad Junior+; working title for Working).
-    for (const entryInput of input.entries) {
-      if (entryInput.entryType !== 'standard' || !entryInput.dogId) continue;
-      if (entryInput.classIds.length === 0) continue;
-      const dog = userDogs.find((d) => d.id === entryInput.dogId);
-      if (!dog) continue;
+  }
 
-      const entryClasses = await db.query.showClasses.findMany({
-        where: and(
-          inArray(showClasses.id, entryInput.classIds),
-          eq(showClasses.showId, input.showId)
-        ),
-        with: { classDefinition: true },
-      });
-
-      for (const sc of entryClasses) {
-        // Classes with no breedId are AV (Any Variety) or universal — any breed is allowed
-        // Junior handler classes also accept any breed
-        if (!sc.breedId || sc.classDefinition.type === 'junior_handler') continue;
-        if (sc.breedId !== dog.breedId) {
-          const dogName = dog.registeredName ?? 'This dog';
-          const breedName = dog.breed?.name ?? 'its breed';
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message: `${dogName} (${breedName}) cannot be entered in the class "${sc.classDefinition.name}" as it is restricted to a different breed.`,
-          });
-        }
-      }
-
-      // Regional entry requirements (Amanda 2026-05-28). Now via
-      // entryRequirements, the ONE declaration — which adds the six
-      // fields that used to be demanded only by this wizard's Next button
-      // and by nothing on the server: coat type, registration body,
-      // breeder town and postcode, and the sire's and dam's registration
-      // numbers. No exhibitor loses an entry they could previously make,
-      // because the wizard already stopped them; this closes the
-      // direct-API hole and the secretary path (2026-09-11).
-      //
-      // Whether this half applies (regional show, competitive entry) is
-      // entryRequirements' decision, not this loop's. The baseline pedigree
-      // was already checked and thrown on above, before any payment intent.
-      const svProfile = await db.query.dogSvProfile.findFirst({
-        where: eq(dogSvProfile.dogId, dog.id),
-      });
-      const { sv: missing } = entryRequirements({
-        dog,
-        svProfile,
-        showRuleset: show.showRuleset,
-        entryType: entryInput.entryType,
-        isNfc: entryInput.isNfc,
-        classNames: entryClasses
-          .map((sc) => sc.classDefinition?.name)
-          .filter((n): n is string => !!n),
-      });
-      if (missing.length > 0) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: entryBlockedMessage(dog.registeredName, missing),
-        });
-      }
-    }
-
-    // RKC age validation: dogs must meet minimum age on show day.
-    // Competition age is judged against the specific class(es) entered, so
-    // Baby Puppy (4–6 months) isn't caught by the general 6-month floor.
-    const showDate = new Date(show.startDate);
-    const dogMap = new Map(userDogs.map((d) => [d.id, d]));
-
-    const ageCheckClassIds = [
-      ...new Set(input.entries.flatMap((e) => e.classIds)),
-    ];
-    const ageCheckClassRows = ageCheckClassIds.length
+  // Which classes each entry may go in: breed, sex, coat, working title, age,
+  // the handler's age, and what a regional entry's record must hold. ONE
+  // owner, shared with entries.create and Edit Classes:
+  // assertClassesOpenToEntry. Before any Stripe payment intent is created.
+  for (const entryInput of input.entries) {
+    const enteredClasses = entryInput.classIds.length
       ? await db.query.showClasses.findMany({
-          where: and(
-            inArray(showClasses.id, ageCheckClassIds),
-            eq(showClasses.showId, input.showId),
-          ),
-          with: {
-            classDefinition: {
-              columns: {
-                name: true,
-                type: true,
-                minAgeMonths: true,
-                maxAgeMonths: true,
-              },
-            },
-          },
+          where: and(inArray(showClasses.id, entryInput.classIds), eq(showClasses.showId, input.showId)),
+          with: { classDefinition: true },
         })
       : [];
-    const ageCheckClassMap = new Map(
-      ageCheckClassRows.map((sc) => [sc.id, sc.classDefinition]),
-    );
-
-    for (const entryInput of input.entries) {
-      if (entryInput.entryType !== 'standard' || !entryInput.dogId) continue;
-      const dog = dogMap.get(entryInput.dogId);
-      if (!dog?.dateOfBirth) continue;
-
-      const dob = new Date(dog.dateOfBirth);
-      const dogName = dog.registeredName ?? 'This dog';
-
-      // ONE owner for the NFC floor and the competition rule:
-      // entryAgeError (src/lib/date-utils.ts).
-      const ageError = entryAgeError({
-        dogName,
-        dob,
-        showDate,
-        isNfc: entryInput.isNfc,
-        classes: entryInput.classIds
-          .map((cid) => ageCheckClassMap.get(cid))
-          .filter((c): c is NonNullable<typeof c> => !!c),
-      });
-      if (ageError) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: ageError });
-      }
-    }
+    await assertClassesOpenToEntry(db, {
+      show,
+      entryType: entryInput.entryType,
+      isNfc: entryInput.isNfc,
+      dog: (entryInput.dogId && enteredDogs.get(entryInput.dogId)) || null,
+      handlerDob: entryInput.handlerDob,
+      classes: enteredClasses,
+    });
   }
 
   // Limited show eligibility check (2026 RKC rule) — one owner:
@@ -503,7 +407,7 @@ async function placeOrder(
       if (entryInput.classIds.length > 1) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'At a regional show, a dog can only be entered in one class. Please pick a single class for each dog.',
+          message: REGIONAL_ONE_CLASS_MESSAGE,
         });
       }
       if (entryInput.dogId) {
