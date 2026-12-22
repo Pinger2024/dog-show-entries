@@ -90,6 +90,26 @@ export type OrderPaidSource =
   | { recordedBy: 'secretary'; paymentMethod: ManualPaymentMethod };
 
 /**
+ * One extra on an email: its name on the left, its price on the right. ONE
+ * renderer for every email that lists extras. A table, never flex: some mail
+ * apps drop flex, and the line then reads "Kennel Group£10.00" (Mandy, 22 Dec
+ * 2026).
+ */
+function extraPriceRow(
+  item: { name: string; quantity: number; unitPrice: number },
+  size: 'normal' | 'large' = 'normal',
+): string {
+  const cell = size === 'large' ? 'padding: 6px 0; font-size: 15px;' : 'padding: 4px 0; font-size: 14px;';
+  return `
+        <table role="presentation" style="width: 100%; border-collapse: collapse;">
+          <tr>
+            <td style="${cell} color: ${BRAND.ink}; text-align: left; vertical-align: top;">${escapeHtml(item.name)}${item.quantity > 1 ? ` x${item.quantity}` : ''}</td>
+            <td style="${cell} padding-left: 12px; font-weight: 600; text-align: right; vertical-align: top; white-space: nowrap;">${formatFee(item.unitPrice * item.quantity)}</td>
+          </tr>
+        </table>`;
+}
+
+/**
  * The details of each Kennel Group under its line on a receipt -
  * ONE renderer for every email that lists extras. Names are typed by the
  * exhibitor, so always escaped.
@@ -317,11 +337,7 @@ export async function sendEntryConfirmationEmail(
       <!-- Sundry Items -->
       <div style="padding: 16px 24px; border-top: 1px solid ${BRAND.line};">
         <p style="margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: ${BRAND.ink2};">Add-ons</p>
-        ${(order.orderSundryItems ?? []).map((osi) => `
-        <div style="display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px;">
-          <span style="color: ${BRAND.ink};">${escapeHtml(osi.sundryItem?.name ?? 'Item')}${osi.quantity > 1 ? ` x${osi.quantity}` : ''}</span>
-          <span style="font-weight: 600;">${formatFee(osi.unitPrice * osi.quantity)}</span>
-        </div>${groupDetailsHtml(osi.groupBookings)}`).join('')}
+        ${(order.orderSundryItems ?? []).map((osi) => `${extraPriceRow({ name: osi.sundryItem?.name ?? 'Item', quantity: osi.quantity, unitPrice: osi.unitPrice })}${groupDetailsHtml(osi.groupBookings)}`).join('')}
       </div>` : ''}
 
       <!-- Total -->
@@ -452,11 +468,7 @@ export async function sendExtrasAddedEmail(
   const orderRef = order.id.slice(0, 8).toUpperCase();
 
   const itemLines = items
-    .map((i) => `
-        <div style="display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px;">
-          <span style="color: ${BRAND.ink};">${escapeHtml(nameById.get(i.sundryItemId) ?? 'Extra')}${i.quantity > 1 ? ` x${i.quantity}` : ''}</span>
-          <span style="font-weight: 600;">${formatFee(i.unitPrice * i.quantity)}</span>
-        </div>${groupDetailsHtml(groups.filter((g) => g.sundryItemId === i.sundryItemId))}`)
+    .map((i) => `${extraPriceRow({ name: nameById.get(i.sundryItemId) ?? 'Extra', quantity: i.quantity, unitPrice: i.unitPrice })}${groupDetailsHtml(groups.filter((g) => g.sundryItemId === i.sundryItemId))}`)
     .join('');
 
   const html = `
@@ -720,11 +732,7 @@ type ExtrasOnlyOrder = {
 function extrasItemLines(order: ExtrasOnlyOrder): string {
   return order.orderSundryItems
     .map(
-      (osi) => `
-        <div style="display: flex; justify-content: space-between; padding: 6px 0; font-size: 15px;">
-          <span style="color: ${BRAND.ink};">${escapeHtml(osi.sundryItem?.name ?? 'Item')}${osi.quantity > 1 ? ` x${osi.quantity}` : ''}</span>
-          <span style="font-weight: 600;">${formatFee(osi.unitPrice * osi.quantity)}</span>
-        </div>${groupDetailsHtml(osi.groupBookings)}`,
+      (osi) => `${extraPriceRow({ name: osi.sundryItem?.name ?? 'Item', quantity: osi.quantity, unitPrice: osi.unitPrice }, 'large')}${groupDetailsHtml(osi.groupBookings)}`,
     )
     .join('');
 }
