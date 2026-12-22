@@ -53,6 +53,9 @@ export const DEFAULT_BEST_AWARDS: Record<string, string[]> = {
 export const OPTIONAL_AWARDS: string[] = [
   'Reserve Best in Show',
   'Best of Breed',
+  // Awarded after Best in Show / Best of Breed, so it is listed straight after
+  // them (Mandy, 2 Dec 2026). Not offered on a regional.
+  'Best Opposite Sex',
   'Best Dog',
   'Best Bitch',
   'Reserve Best Dog',

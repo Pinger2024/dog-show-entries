@@ -34,7 +34,7 @@ import { svCoatDisplayName } from '@/lib/class-labels';
 import { computeSvClassRatings, isSvDisqualified } from '@/lib/sv-grading';
 import { RESULTS_PUBLICATION_LABEL, RESULTS_LIVE_NOTE } from '@/lib/results-publication';
 import { SE_H } from '@/components/show-experience/tokens';
-import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, isPuppyOnShowDate, awardFilter } from '@/lib/top-awards';
+import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, isPuppyOnShowDate, awardFilter, inAwardGroup } from '@/lib/top-awards';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ClassAbsentees } from '@/components/shows/class-absentees';
@@ -428,7 +428,7 @@ function BestAwardsSection({
                   Top Awards
                 </h4>
                 {topAwards.map((award) => {
-                  const candidates = eligibleCandidates(award, confirmedDogs, index);
+                  const candidates = eligibleCandidates(award, confirmedDogs, index, existingAchievements);
                   return (
                     <AwardRow
                       key={award.type}
@@ -723,11 +723,15 @@ export default function SecretaryResultsPage() {
     'best_long_coat_dog', 'best_long_coat_bitch',
     'cc', 'reserve_cc',
   ];
+  // Best Opposite Sex sits with its top award: in the show box after Best in
+  // Show, or in the breed strip after Best of Breed (inAwardGroup).
+  const recordedTypes = new Set((achievements ?? []).map((a) => a.type));
+  const showLevelSet = new Set(showLevelTypes);
   const showAwards = (achievements ?? []).filter((a) =>
-    showLevelTypes.includes(a.type)
+    inAwardGroup(a.type, showLevelSet, recordedTypes)
   );
   const breedAwards = (achievements ?? []).filter((a) =>
-    breedLevelTypes.includes(a.type)
+    !showAwards.includes(a) && inAwardGroup(a.type, new Set(breedLevelTypes), recordedTypes)
   );
   const breedAwardsByBreed = new Map<string, typeof breedAwards>();
   for (const a of breedAwards) {

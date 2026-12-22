@@ -15,6 +15,7 @@ import { formatDobKC, formatPedigreeKC, formatOwnerKC, uppercaseName } from './c
 import type { CatalogueEntry, CatalogueShowInfo } from './catalogue-types';
 import { catalogueBackMatter } from '@/lib/catalogue-back-matter';
 import { comparePlacing } from '@/lib/placements';
+import { inAwardGroup, placeFollowingAwards } from '@/lib/top-awards';
 
 // The marked catalogue is a secretary-only submission to the RKC, not a public
 // publication. RKC F(1).11.b.(6) withhold-from-publication rules apply to
@@ -276,6 +277,7 @@ const ACHIEVEMENT_LABELS: Record<string, string> = {
   best_puppy_in_show: 'Best Puppy in Show',
   best_long_coat_in_show: 'Best Long Coat in Show',
   best_of_breed: 'Best of Breed',
+  best_opposite_sex: 'Best Opposite Sex',
   best_puppy_in_breed: 'Best Puppy in Breed',
   best_veteran_in_breed: 'Best Veteran in Breed',
   // The Best Dog / Best Bitch awards ARE stored as best_dog / best_bitch /
@@ -313,12 +315,15 @@ const ACHIEVEMENT_LABELS: Record<string, string> = {
  * Show; the breed/sex awards read Dog CC → Dog Reserve CC → Best Puppy Dog →
  * Bitch CC → Bitch Reserve CC → Best Puppy Bitch → Best Veteran in Show (last).
  * Lower number = higher up. Unknown types fall to the end.
+ * Best Opposite Sex is awarded after Best in Show, so it comes straight after
+ * Best in Show / Reserve Best in Show (Mandy, 2 Dec 2026).
  */
 export const AWARD_ORDER: Record<string, number> = {
   best_in_show: 1,
   reserve_best_in_show: 2,
-  best_puppy_in_show: 3,
-  best_long_coat_in_show: 4,
+  best_opposite_sex: 3,
+  best_puppy_in_show: 4,
+  best_long_coat_in_show: 5,
   best_dog: 10,
   reserve_best_dog: 11,
   best_puppy_dog: 12,
@@ -330,6 +335,28 @@ export const AWARD_ORDER: Record<string, number> = {
   best_veteran_in_show: 20,
   reserve_best_veteran_in_show: 21,
 };
+
+/**
+ * The Awards Summary's two blocks — "Show Awards" and "Breed Awards" — each in
+ * AWARD_ORDER. Best Opposite Sex goes in whichever block its top award is in,
+ * straight after it: after Best in Show / Reserve Best in Show, or after Best
+ * of Breed where that is the top award (Mandy, 2 Dec 2026).
+ */
+export function splitAwardsSummary<T extends { type: string }>(
+  achievements: T[],
+): { showAwards: T[]; breedAwards: T[] } {
+  const showLevelTypes = new Set([
+    'best_in_show', 'reserve_best_in_show', 'best_puppy_in_show', 'best_long_coat_in_show',
+  ]);
+  const recordedTypes = new Set(achievements.map((a) => a.type));
+  const isShowLevel = (t: string) => inAwardGroup(t, showLevelTypes, recordedTypes);
+  const awardRank = (t: string) => AWARD_ORDER[t] ?? 999;
+  const byRank = (a: T, b: T) => awardRank(a.type) - awardRank(b.type);
+  return {
+    showAwards: placeFollowingAwards(achievements.filter((a) => isShowLevel(a.type)).sort(byRank), (a) => a.type),
+    breedAwards: placeFollowingAwards(achievements.filter((a) => !isShowLevel(a.type)).sort(byRank), (a) => a.type),
+  };
+}
 
 function achievementLabel(type: string, isChampionship: boolean): string {
   if (isChampionship) {
@@ -553,17 +580,7 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
     }
   }
 
-  // Separate show-level vs breed-level achievements
-  const showLevelTypes = new Set([
-    'best_in_show', 'reserve_best_in_show', 'best_puppy_in_show', 'best_long_coat_in_show',
-  ]);
-  const awardRank = (t: string) => AWARD_ORDER[t] ?? 999;
-  const showAwards = achievements
-    .filter((a) => showLevelTypes.has(a.type))
-    .sort((a, b) => awardRank(a.type) - awardRank(b.type));
-  const breedAwards = achievements
-    .filter((a) => !showLevelTypes.has(a.type))
-    .sort((a, b) => awardRank(a.type) - awardRank(b.type));
+  const { showAwards, breedAwards } = splitAwardsSummary(achievements);
 
   // RKC F(1).11.b(6) exhibitor index policy — see catalogue-standard.tsx.
   // Whether an exhibitor index prints AT ALL (either shape) is owned by
