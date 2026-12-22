@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils';
 import {
   getPlacementLabel,
   placementColors,
-  achievementLabels,
+  awardLabel,
   type AchievementType,
 } from '@/lib/placements';
 import { svCoatDisplayName } from '@/lib/class-labels';
@@ -568,11 +568,14 @@ export default function SecretaryResultsPage() {
   // Show, or in the breed strip after Best of Breed (inAwardGroup).
   const recordedTypes = new Set((achievements ?? []).map((a) => a.type));
   const showLevelSet = new Set(showLevelTypes);
-  const showAwards = (achievements ?? []).filter((a) =>
+  // At a group or all-breed show the Awards panel above already lists the
+  // groups and Best in Show, so only each breed's own awards go below.
+  const multiBreed = isMultiBreedShow(showData);
+  const showAwards = multiBreed ? [] : (achievements ?? []).filter((a) =>
     inAwardGroup(a.type, showLevelSet, recordedTypes)
   );
   const breedAwards = (achievements ?? []).filter((a) =>
-    !showAwards.includes(a) && inAwardGroup(a.type, new Set(breedLevelTypes), recordedTypes)
+    multiBreed ? a.heading?.kind === 'breed' : !showAwards.includes(a) && inAwardGroup(a.type, new Set(breedLevelTypes), recordedTypes)
   );
   const breedAwardsByBreed = new Map<string, typeof breedAwards>();
   for (const a of breedAwards) {
@@ -833,7 +836,7 @@ export default function SecretaryResultsPage() {
                 {showAwards.map((a) => (
                   <div key={a.id} className="flex flex-wrap items-center gap-1.5 sm:gap-3">
                     <Badge className="bg-se-fresh-soft text-se-fresh-deep border-se-fresh-line text-xs font-semibold whitespace-nowrap">
-                      {achievementLabels[a.type] ?? a.type}
+                      {awardLabel(a)}
                     </Badge>
                     <span className="font-medium text-sm">
                       {a.dog?.registeredName ?? 'Unknown'}
@@ -863,7 +866,7 @@ export default function SecretaryResultsPage() {
                     <div key={a.id} className="flex items-center gap-1.5 text-sm">
                       <Award className="size-4 text-se-honey-deep" />
                       <span className="text-xs font-medium text-muted-foreground">
-                        {achievementLabels[a.type] ?? a.type}:
+                        {awardLabel(a)}:
                       </span>
                       <span className="text-xs font-medium">
                         {a.dog?.registeredName ?? 'Unknown'}

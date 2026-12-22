@@ -1,11 +1,11 @@
-import { getPlacementLabel, achievementLabels } from '@/lib/placements';
+import { awardLabel, awardWeight, getPlacementLabel } from '@/lib/placements';
 
 type SubjectEntry = {
   dogId?: string | null;
   dog?: { registeredName?: string | null } | null;
   entryClasses: { result?: { placement?: number | null } | null }[];
 };
-type SubjectAchievement = { dogId: string; type: string };
+type SubjectAchievement = { dogId: string; type: string; details?: unknown };
 
 /**
  * Build the celebratory results-email subject line, naming the dog that
@@ -20,12 +20,12 @@ export function buildResultsSubject(
   showAchievements: SubjectAchievement[],
   showName: string
 ): string {
-  // Awards: first award, paired with the dog that actually holds it.
+  // Awards: the biggest one, paired with the dog that actually holds it.
   const awardHits = entries.flatMap((e) =>
     showAchievements
       .filter((a) => a.dogId === e.dogId)
-      .map((a) => ({ dogName: e.dog?.registeredName ?? '', label: achievementLabels[a.type] ?? a.type }))
-  );
+      .map((a) => ({ dogName: e.dog?.registeredName ?? '', label: awardLabel(a), weight: awardWeight[a.type] ?? 0 }))
+  ).toSorted((a, b) => b.weight - a.weight);
   if (awardHits.length > 0) {
     return `${awardHits[0]!.dogName} — ${awardHits[0]!.label}! 🏆 ${showName}`;
   }

@@ -16,6 +16,16 @@ describe('buildResultsSubject', () => {
     expect(subject).not.toContain('First Dog');
   });
 
+  it('leads with the biggest award, and names a group placing', () => {
+    const entries = [
+      { dogId: 'd1', dog: { registeredName: 'Breed Winner' }, entryClasses: [] },
+      { dogId: 'd2', dog: { registeredName: 'Show Winner' }, entryClasses: [] },
+    ];
+    const awards = [{ dogId: 'd1', type: 'best_of_breed' }, { dogId: 'd2', type: 'best_in_show' }];
+    expect(buildResultsSubject(entries, awards, 'Spring Show')).toContain('Show Winner — Best in Show!');
+    expect(buildResultsSubject(entries, [{ dogId: 'd1', type: 'group_placement', details: { groupPlace: 2 } }], 'Spring Show')).toContain('Breed Winner — Group 2nd!');
+  });
+
   it('names the dog with the best placement, not entries[0]', () => {
     const entries = [
       { dogId: 'd1', dog: { registeredName: 'First Dog' }, entryClasses: [{ result: { placement: 4 } }] },

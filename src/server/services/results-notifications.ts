@@ -11,7 +11,7 @@ import {
   dogTimelinePosts,
   dogOwners,
 } from '@/server/db/schema';
-import { getPlacementLabel, achievementLabels } from '@/lib/placements';
+import { awardLabel, getPlacementLabel } from '@/lib/placements';
 import { svCoatDisplayName, svDisplayAge } from '@/lib/class-labels';
 import { buildResultsSubject } from '@/lib/results-subject';
 import { resend, FROM, APP_URL, btn, emailHeader, emailFooter } from './email';
@@ -126,7 +126,7 @@ export async function sendExhibitorResultsEmails(showId: string) {
       // Check for achievements on this dog
       const dogAchievements = showAchievements
         .filter((a) => a.dogId === entry.dogId)
-        .map((a) => achievementLabels[a.type] ?? a.type);
+        .map((a) => awardLabel(a));
 
       return `
         <div style="margin-bottom: 20px;">
@@ -275,7 +275,7 @@ export async function sendFollowerResultsNotifications(showId: string) {
         awards: [],
       });
     }
-    dogResults.get(a.dogId)!.awards.push(achievementLabels[a.type] ?? a.type);
+    dogResults.get(a.dogId)!.awards.push(awardLabel(a));
   }
 
   if (notableDogIds.size === 0) return;
@@ -433,7 +433,7 @@ export async function createResultsMilestonePosts(showId: string) {
   const dogMilestones = new Map<string, { dogId: string; dogName: string; ownerId: string | null; caption: string }>();
 
   for (const a of showAchievements) {
-    const label = achievementLabels[a.type] ?? a.type;
+    const label = awardLabel(a);
     const caption = `Won ${label} at ${show.name}`;
     if (!dogMilestones.has(a.dogId)) {
       dogMilestones.set(a.dogId, {

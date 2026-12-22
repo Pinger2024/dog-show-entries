@@ -137,6 +137,28 @@ describe('an all-breed show judged on the group system', () => {
     expect(shcexProgress(shcexAwards, aged(30))).toMatchObject({ points: 10, needInfo: 0 });
   });
 
+  it('shows the public Best in Show, then the groups, then each breed, once published', async () => {
+    for (const [breed, dog] of [['Labrador Retriever', lab], ['Cocker Spaniel', cocker], ['Border Terrier', border]] as const) await give(`breed:${breed}|best_of_breed`, dog);
+    await give('group:Gundog|best_avnsc', rare);
+    await give('group:Gundog|group_placement|2', lab);
+    await give('group:Gundog|group_placement|1', cocker);
+    await give('group:Terrier|group_placement|1', border);
+    await give('show|best_in_show', border);
+    const publicRows = () => createTestCaller(null).steward.getPublicShowAchievements({ showId: show.show.id });
+    expect(await publicRows()).toEqual([]);
+    await testDb.update(achievements).set({ publishedAt: new Date() }).where(eq(achievements.showId, show.show.id));
+    expect((await publicRows()).map((a) => [a.heading?.title, a.awardName, a.dog?.registeredName])).toEqual([
+      ['Best in Show', 'Best in Show', 'Border'],
+      ['Gundog Group', 'Gundog Group 1st', 'Cocker'],
+      ['Gundog Group', 'Gundog Group 2nd', 'Lab'],
+      ['Gundog Group', 'Best AVNSC', 'Lagotto'],
+      ['Terrier Group', 'Terrier Group 1st', 'Border'],
+      ['Border Terrier', 'Best of Breed', 'Border'],
+      ['Cocker Spaniel', 'Best of Breed', 'Cocker'],
+      ['Labrador Retriever', 'Best of Breed', 'Lab'],
+    ]);
+  });
+
   it('lets the steward record and publish, until the results are locked', async () => {
     const steward = (await makeUser({ role: 'steward' }))!;
     const caller = createTestCaller({ ...steward, role: 'steward' } as never);
@@ -193,6 +215,10 @@ describe('a one-group championship show', () => {
     const toy = await run('Russian', breedId('Russian Toy'), 'dog', [[c('Russian Toy', 'Open', 'dog'), 1]]);
     await give('breed:Pug|best_of_breed', bitch);
     await give('breed:Russian Toy|best_of_breed', toy);
+    // A breed with no CCs on offer has a Best Dog, and that is not a CC.
+    await give('breed:Russian Toy|best_dog', toy);
+    expect((await loadTitleAwards(testDb, toy, true)).awards).toEqual([]);
+    expect((await loadTitleAwards(testDb, dog, true)).awards.map((a) => a.kind)).toEqual(['cc']);
     expect((await slot('show|best_in_show')).names).toEqual(['Pug Bitch', 'Russian']);
     await give('show|best_in_show', bitch);
     expect((await slot('show|reserve_best_in_show')).names).toEqual(['Russian']);

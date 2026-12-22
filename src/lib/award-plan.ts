@@ -274,6 +274,54 @@ export function awardChoice(sheet: AwardSheet, area: AwardArea, slot: AwardSlot)
   }
 }
 
+/** Everything that is not one breed's own award, in the order it is read out. */
+const SHOW_AWARDS: readonly string[] = [
+  'best_in_show', 'reserve_best_in_show', 'best_puppy_in_show', 'reserve_best_puppy_in_show',
+  'best_veteran_in_show', 'reserve_best_veteran_in_show', 'best_long_coat_in_show',
+];
+const GROUP_AWARDS: readonly string[] = [
+  'group_placement', 'puppy_group_placement', 'best_veteran_in_group',
+  'best_avnsc', 'best_avnsc_puppy', 'best_imported_register', 'best_imported_register_puppy',
+];
+const BREED_AWARDS: readonly string[] = [
+  'best_of_breed', 'best_opposite_sex', 'dog_cc', 'reserve_dog_cc', 'best_dog', 'reserve_best_dog',
+  'bitch_cc', 'reserve_bitch_cc', 'best_bitch', 'reserve_best_bitch', 'best_puppy_in_breed', 'best_veteran_in_breed',
+];
+
+export interface AwardHeading {
+  kind: AwardArea['kind'];
+  /** "Best in Show", "Hound Group", "Beagle". */
+  title: string;
+}
+
+/** Which heading a recorded award is printed under at a group or all-breed show. */
+export function awardHeading(award: { type: string; breedName?: string | null; groupName?: string | null }): AwardHeading {
+  if (SHOW_AWARDS.includes(award.type)) return { kind: 'show', title: 'Best in Show' };
+  if (GROUP_AWARDS.includes(award.type)) return { kind: 'group', title: award.groupName ? `${award.groupName} Group` : 'Groups' };
+  return { kind: 'breed', title: award.breedName ?? 'Other awards' };
+}
+
+/** Recorded awards under their headings: Best in Show, then each group, then each breed. */
+export function awardsByHeading<T>(awards: readonly T[], read: (a: T) => { type: string; details?: unknown; breedName?: string | null; groupName?: string | null }): (AwardHeading & { awards: T[] })[] {
+  const kinds = ['show', 'group', 'breed'];
+  const order = [...SHOW_AWARDS, ...GROUP_AWARDS, ...BREED_AWARDS];
+  const rank = (a: T) => {
+    const { type, details } = read(a);
+    const at = order.indexOf(type);
+    return (at < 0 ? order.length : at) * 10 + Number((details as { groupPlace?: number | null } | null | undefined)?.groupPlace ?? 0);
+  };
+  const found = new Map<string, AwardHeading & { awards: T[] }>();
+  for (const a of awards) {
+    const heading = awardHeading(read(a));
+    const key = `${heading.kind}:${heading.title}`;
+    if (!found.has(key)) found.set(key, { ...heading, awards: [] });
+    found.get(key)!.awards.push(a);
+  }
+  return [...found.values()]
+    .map((h) => ({ ...h, awards: h.awards.toSorted((a, b) => rank(a) - rank(b)) }))
+    .toSorted((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || a.title.localeCompare(b.title));
+}
+
 /** An award's full name away from its heading: "Hound Group 1st", "Beagle: Best of Breed". */
 export function awardFullName(area: AwardArea, slot: AwardSlot): string {
   if (area.kind === 'show') return slot.label;
