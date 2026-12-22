@@ -4,6 +4,7 @@
  */
 
 import { classNameAllowedAtShow, gsdClassesAllowed } from './class-allowed';
+import { isBreedClubShow } from './show-scope';
 
 export interface ClassTemplate {
   id: string;
@@ -41,10 +42,11 @@ export function getRelevantTemplates(
     if (showRuleset === 'wusv') return t.isHandling === true;
     // Handling templates always shown (they're add-ons)
     if (t.isHandling) return true;
-    if (t.gsdOnly && (showScope !== 'single_breed' || !gsdClassesAllowed({ showScope, breedName }))) return false;
+    if (t.gsdOnly && (!isBreedClubShow({ showScope }) || !gsdClassesAllowed({ showScope, breedName }))) return false;
     // If template has showTypes restriction, check it
     if (t.showTypes && showType && !t.showTypes.includes(showType)) return false;
-    if (t.showScopes && showScope && !t.showScopes.includes(showScope)) return false;
+    // Each variety at a breed club's show has the classes a breed club's one breed has.
+    if (t.showScopes && showScope && !t.showScopes.includes(isBreedClubShow({ showScope }) ? 'single_breed' : showScope)) return false;
     return true;
   }).map((t) =>
     showScope

@@ -1,6 +1,7 @@
 import { pgEnum } from 'drizzle-orm/pg-core';
 import { ACHIEVEMENT_TYPES } from '@/lib/placements';
 import { JUDGE_ASSIGNMENT_KINDS } from '@/lib/judging/kinds';
+import { SHOW_SCOPES } from '@/lib/show-scope';
 
 export const showTypeEnum = pgEnum('show_type', [
   'companion',
@@ -11,11 +12,8 @@ export const showTypeEnum = pgEnum('show_type', [
   'championship',
 ]);
 
-export const showScopeEnum = pgEnum('show_scope', [
-  'single_breed',
-  'group',
-  'general',
-]);
+// What each means: lib/show-scope.ts. In the order the database holds them.
+export const showScopeEnum = pgEnum('show_scope', SHOW_SCOPES);
 
 export const showStatusEnum = pgEnum('show_status', [
   'draft',

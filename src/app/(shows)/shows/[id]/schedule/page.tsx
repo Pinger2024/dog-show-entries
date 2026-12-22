@@ -30,11 +30,7 @@ import { cn } from '@/lib/utils';
 import type { ScheduleData } from '@/server/db/schema/shows';
 import { isSpecialAwardsClassesRow, type HasKind } from '@/lib/judging/kinds';
 import { judgeForClass } from '@/lib/judging/class-judge';
-
-const showScopeLabels: Record<string, string> = {
-  general: 'All-Breed',
-  single_breed: 'Single Breed',
-};
+import { showScopeLabel } from '@/lib/show-scope';
 
 /** Normalise times like "9.30" or "8:30" → "9:30 AM" / "8:30 AM" */
 function formatTime(timeStr: string): string {
@@ -183,7 +179,7 @@ export default function SchedulePage({
           </Badge>
           {show.showScope && (
             <Badge variant="outline" className="text-xs">
-              {showScopeLabels[show.showScope] ?? show.showScope}
+              {showScopeLabel(show.showScope)}
             </Badge>
           )}
         </div>

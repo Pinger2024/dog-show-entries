@@ -52,6 +52,7 @@ import { ccBreedIdsAtShow } from '@/server/services/show-cc-breeds';
 import { assertClosingDates, newShowSlug } from '@/server/services/new-show';
 import { copyShow, showToCopy, showsToCopy } from '@/server/services/copy-show';
 import type { Database } from '@/server/db';
+import { SHOW_SCOPES } from '@/lib/show-scope';
 
 /** Validation for the regional (SV/WUSV) tiered fee config jsonb — mirrors the
  *  `RegionalFeeConfig` interface in schema/shows.ts (keep the two in step). */
@@ -513,7 +514,7 @@ export const showsRouter = createTRPCRouter({
           'premier_open',
           'championship',
         ]),
-        showScope: z.enum(['single_breed', 'group', 'general']),
+        showScope: z.enum(SHOW_SCOPES),
         breedId: z.string().uuid().optional(),
         organisationId: z.string().uuid(),
         // Required: a show must not be able to bypass choosing its venue
@@ -803,7 +804,7 @@ export const showsRouter = createTRPCRouter({
             'championship',
           ])
           .optional(),
-        showScope: z.enum(['single_breed', 'group', 'general']).optional(),
+        showScope: z.enum(SHOW_SCOPES).optional(),
         breedId: z.string().uuid().nullable().optional(),
         venueId: z.string().uuid().nullable().optional(),
         startDate: z.string().optional(),

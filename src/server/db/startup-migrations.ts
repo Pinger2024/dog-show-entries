@@ -817,6 +817,12 @@ export async function runStartupMigrations() {
     await db.execute(sql.raw(`ALTER TYPE achievement_type ADD VALUE IF NOT EXISTS '${type}'`));
   }
 
+  // ── 2026-12-22: a breed club's show with several varieties, each judged as
+  // its own breed (lib/show-scope.ts). Same rules: appended, idempotent. ──
+  await db.execute(sql`
+    ALTER TYPE show_scope ADD VALUE IF NOT EXISTS 'sub_group';
+  `);
+
   // ── 2026-09-30: SV height and chest depth per entry (Mandy) — every dog
   // from Junior upwards at a regional; onto the League's Results for SV sheet. ──
   await db.execute(sql`

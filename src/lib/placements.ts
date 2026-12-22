@@ -1,4 +1,5 @@
 import type { ClassOutcome } from '@/lib/public-dog-history';
+import type { ShowScope } from '@/lib/show-scope';
 // Placements cap at 5 (VHC) — research across 14 non-GSD single-breed
 // championship schedules (Higham Press / Have A Dog Day, Apr 2026) showed
 // zero shows carding past VHC. Some shows only card the podium (RKC
@@ -185,7 +186,7 @@ export function getPlacementShortLabel(value: number): string {
  * breed/group distinction ever comes back.
  */
 export function getPlacementsForScope(
-  _showScope: 'single_breed' | 'group' | 'general'
+  _showScope: ShowScope
 ) {
   return KC_PLACEMENTS;
 }

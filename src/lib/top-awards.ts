@@ -14,6 +14,7 @@
 import { isVeteranOnShowDate } from '@/lib/date-utils';
 import { type AchievementType } from './placements';
 import { buildBestAwards } from './best-awards';
+import type { ShowScope } from './show-scope';
 
 // Configured award display name (lower-cased, trimmed) → achievement type.
 // Covers the whole RKC award vocabulary across show types: Best Dog/Bitch
@@ -267,7 +268,7 @@ const AWARD_HOLDER_SCOPE: Record<AchievementType, AwardHolderScope> = {
  */
 export function awardHolderScope(
   type: AchievementType,
-  showScope: 'single_breed' | 'group' | 'general',
+  showScope: ShowScope,
 ): AwardHolderScope {
   const scope = AWARD_HOLDER_SCOPE[type];
   if (scope === 'dog') return 'dog';

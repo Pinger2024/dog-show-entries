@@ -1,0 +1,152 @@
+/**
+ * A breed club whose show has several varieties: Dachshunds, Poodles,
+ * Chihuahuas. The RKC registers each as its own breed, so a one-breed show had
+ * room for one of them and turned the rest away (audit, 2 Dec 2026). It is the
+ * RKC's "breed club show confined to a sub-group", F(1) 27.d(2). The kinds of
+ * show: src/lib/show-scope.ts.
+ */
+import { beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { entries, showClasses, shows, venues } from '@/server/db/schema';
+import { getRelevantTemplates } from '@/lib/class-templates';
+import { firstEntryBandBoxes, lateEntrySurchargeOffered } from '@/lib/fee-calc';
+import { validateRkcSchedule } from '@/lib/rkc-schedule-compliance';
+import { getRkcScheduleProfile } from '@/lib/rkc-schedule-profile';
+import { shcexPoints } from '@/lib/rkc-titles';
+import { breedVarieties } from '@/lib/show-scope';
+import { createTestCaller } from '../helpers/context';
+import { testDb } from '../helpers/db';
+import { dateStr, makeBreed, makeBreedGroup, makeClassDef, makeDog, makeEntry, makeEntryClass, makeResult, makeSecretaryWithOrg, makeUser } from '../helpers/factories';
+
+const SMOOTH = 'Dachshund (Smooth Haired)';
+const MINI = 'Dachshund (Miniature Long Haired)';
+const WIRE = 'Dachshund (Wire Haired)';
+
+async function dachshundShow(showType: 'open' | 'championship' = 'open') {
+  const { user, org } = await makeSecretaryWithOrg();
+  const hound = await makeBreedGroup({ name: 'Hound' });
+  const breeds: Record<string, string> = {};
+  for (const name of [SMOOTH, MINI, WIRE]) breeds[name] = (await makeBreed({ name, groupId: hound!.id }))!.id;
+  const defs = [];
+  for (const [i, name] of ['Baby Puppy', 'Puppy', 'Limit', 'Open'].entries()) defs.push(await makeClassDef({ name, sortOrder: i }));
+  const [venue] = await testDb.insert(venues).values({ name: 'Village Hall' }).returning();
+  const caller = createTestCaller(user);
+  const show = await caller.shows.create({
+    name: 'Dachshund Club Show', showType, showScope: 'sub_group', organisationId: org.id, venueId: venue!.id,
+    startDate: dateStr(60), endDate: dateStr(60), secretaryEmail: 'jo@club.example.com', entryFee: 1200, firstEntryFee: 1200,
+    allBreedClassData: { breedIds: Object.values(breeds), classDefinitionIds: defs.map((d) => d!.id), splitBySex: true, ccBreedIds: [] },
+  });
+  const classes = await testDb.query.showClasses.findMany({ where: eq(showClasses.showId, show.id), with: { breed: true, classDefinition: true } });
+  const cls = (breed: string, name: string, sex: 'dog' | 'bitch') =>
+    classes.find((c) => c.breed?.name === breed && c.classDefinition.name === name && c.sex === sex)!;
+  return { user, caller, show, breeds, classes, cls };
+}
+
+describe('setting one up', () => {
+  it('gives each variety its own classes, Baby Puppy included', async () => {
+    const { classes } = await dachshundShow();
+    expect(classes).toHaveLength(24);
+    for (const breed of [SMOOTH, MINI, WIRE]) {
+      expect(classes.filter((c) => c.breed?.name === breed && c.classDefinition.name === 'Baby Puppy').map((c) => c.sex).toSorted()).toEqual(['bitch', 'dog']);
+    }
+  });
+
+  it('offers the classes a one-breed club gets, without the German Shepherd ones', () => {
+    const ids = (scope: string) => getRelevantTemplates('open', scope, 'rkc', 'Beagle').map((t) => t.id);
+    expect(ids('sub_group')).toEqual(ids('single_breed'));
+    expect(getRelevantTemplates('open', 'sub_group', 'rkc').flatMap((t) => [t.id, ...t.classNames]).filter((n) => /gsd|long coat/i.test(n))).toEqual([]);
+  });
+
+  it('finds the other varieties of a breed, and none for a breed that only shares a word', () => {
+    const all = [SMOOTH, MINI, WIRE, 'Poodle (Toy)', 'Poodle (Standard)', 'Spaniel (Clumber)', 'Spaniel (Sussex)', 'Bull Terrier', 'Bull Terrier (Miniature)'].map((name) => ({ name }));
+    const of = (name: string) => breedVarieties(name, all).map((b) => b.name);
+    expect(of(MINI)).toEqual([SMOOTH, MINI, WIRE]);
+    expect(of('Poodle (Toy)')).toEqual(['Poodle (Toy)', 'Poodle (Standard)']);
+    expect(of('Spaniel (Clumber)')).toEqual([]);
+    expect(of('Bull Terrier')).toEqual([]);
+  });
+});
+
+describe('entering', () => {
+  it('takes each variety in its own classes and nothing else', async () => {
+    const { show, breeds, cls } = await dachshundShow();
+    await testDb.update(shows).set({ status: 'entries_open' }).where(eq(shows.id, show.id));
+    const owner = await makeUser({ role: 'exhibitor' });
+    const dog = (breedId: string, name: string) =>
+      makeDog({ ownerId: owner!.id, breedId, sex: 'dog', registeredName: name, dateOfBirth: '2024-01-01', sireName: 'Sire', damName: 'Dam', breederName: 'Breeder', colour: 'Red' });
+    const [mini, poodle] = [await dog(breeds[MINI]!, 'Mini'), await dog((await makeBreed({ name: 'Poodle (Toy)' }))!.id, 'Poodle')];
+    const book = (dogId: string, classId: string) =>
+      createTestCaller(owner).orders.checkout({ showId: show.id, entries: [{ entryType: 'standard', dogId, classIds: [classId], isNfc: false }] });
+    await expect(book(mini!.id, cls(SMOOTH, 'Open', 'dog').id)).rejects.toThrow();
+    await expect(book(poodle!.id, cls(MINI, 'Open', 'dog').id)).rejects.toThrow();
+    expect(await testDb.query.entries.findMany({ where: eq(entries.showId, show.id) })).toEqual([]);
+    expect((await book(mini!.id, cls(MINI, 'Open', 'dog').id)).totalAmount).toBe(1200);
+  });
+});
+
+describe('the awards', () => {
+  let fx: Awaited<ReturnType<typeof dachshundShow>>;
+  let owner: string;
+  const run = async (name: string, breed: string, sex: 'dog' | 'bitch', placement = 1) => {
+    const dog = await makeDog({ ownerId: owner, breedId: fx.breeds[breed]!, sex, registeredName: name, dateOfBirth: '2024-01-01' });
+    const entry = await makeEntry({ showId: fx.show.id, dogId: dog!.id, exhibitorId: owner });
+    const ec = await makeEntryClass({ entryId: entry!.id, showClassId: fx.cls(breed, 'Open', sex).id });
+    await makeResult({ entryClassId: ec!.id, placement });
+    return dog!.id;
+  };
+  const areas = () => fx.caller.secretary.getShowAwards({ showId: fx.show.id });
+  const names = async (key: string) => (await areas()).flatMap((a) => a.slots).find((s) => s.key === key)!.choices.map((c) => c.name).toSorted();
+  const give = (slotKey: string, dogId: string) => fx.caller.secretary.setShowAward({ showId: fx.show.id, slotKey, dogId });
+
+  beforeEach(async () => {
+    owner = (await makeUser())!.id;
+    fx = await dachshundShow();
+  });
+
+  it('go from each Best of Breed to Best in Show, with no group placings', async () => {
+    const all = (await areas()).flatMap((a) => a.slots.map((s) => s.key));
+    expect(all.filter((k) => k.includes('group'))).toEqual([]);
+    expect(all).toContain(`breed:${SMOOTH}|best_of_breed`);
+    expect(all).toContain('show|best_in_show');
+  });
+
+  it("Reserve goes to another Best of Breed, or the Best in Show dog's own Reserve Best of Breed", async () => {
+    const [smooth, smoothBitch, mini, miniBitch] = [
+      await run('Smooth', SMOOTH, 'dog'), await run('Smooth Bitch', SMOOTH, 'bitch'), await run('Mini', MINI, 'dog'), await run('Mini Bitch', MINI, 'bitch'),
+    ];
+    for (const [breed, dog, bitch] of [[SMOOTH, smooth, smoothBitch], [MINI, mini, miniBitch]] as const) {
+      await give(`breed:${breed}|best_dog`, dog);
+      await give(`breed:${breed}|best_bitch`, bitch);
+      await give(`breed:${breed}|best_of_breed`, dog);
+    }
+    expect(await names('show|best_in_show')).toEqual(['Mini', 'Smooth']);
+    await give('show|best_in_show', smooth);
+    expect(await names('show|reserve_best_in_show')).toEqual(['Mini', 'Smooth Bitch']);
+  });
+});
+
+describe('what the RKC asks of it', () => {
+  it("is a breed club's show on paper, with more than one breed's minimum of classes", () => {
+    const profile = (showType: string) => getRkcScheduleProfile({ showType, showScope: 'sub_group', judgedOnGroupSystem: true });
+    expect(profile('championship').designation).toBe('UNBENCHED BREED CHAMPIONSHIP SHOW');
+    expect(profile('open').designation).toBe('UNBENCHED OPEN BREED CLUB SHOW');
+    expect(profile('open')).toMatchObject({ minimumClasses: 16, minimumPuppyAgeMonths: 4, allowsBabyPuppy: true, isGroupSystem: false });
+  });
+
+  it('needs an Open class for each variety', () => {
+    const cls = (breedId: string, breedName: string, className: string) => ({ breedId, breedName, className, classType: 'age', sex: null }) as never;
+    const issues = validateRkcSchedule({
+      show: { showType: 'open', showScope: 'sub_group', showRuleset: 'rkc', startDate: dateStr(60) } as never,
+      classes: [cls('a', SMOOTH, 'Open'), cls('a', SMOOTH, 'Baby Puppy'), cls('b', MINI, 'Puppy')],
+    } as never);
+    expect(issues.find((i) => i.code === 'breed_open_class')?.message).toBe(`Open class missing for: ${MINI}.`);
+    expect(issues.map((i) => i.code)).not.toContain('baby_puppy_not_permitted');
+  });
+
+  it('charges as a breed club does, and earns no Show Certificate of Excellence points', () => {
+    const show = { showType: 'championship', showScope: 'sub_group', showRuleset: 'rkc' };
+    expect(firstEntryBandBoxes(show, [{ ccOffered: true }, { ccOffered: false }])).toEqual({ cc: false, variety: false });
+    expect(lateEntrySurchargeOffered(show)).toBe(false);
+    expect(shcexPoints({ kind: 'bob', showType: 'open', showScope: 'sub_group', date: '2027-05-01' }, '2024-01-01').points).toBe(0);
+  });
+});

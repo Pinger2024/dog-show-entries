@@ -5,11 +5,13 @@
  * here. shows.create had no such check, so the all-breed wizard saved Baby Puppy
  * for 226 breeds (Mandy 8446, 7 Dec 2026).
  *
- * - Baby Puppy: breed club (single-breed) shows only, under RKC rules. SV/WUSV
+ * - Baby Puppy: breed club shows only, under RKC rules (F(1) 26.f). SV/WUSV
  *   regionals have their own class structure.
  * - Special Long Coat: German Shepherd Dogs only. Every breed club used to be
  *   offered them, and the German Shepherd class sets (audit, 2 Dec 2026).
  */
+import { isBreedClubShow, isVarietiesShow } from './show-scope';
+
 export interface ClassRuleShow {
   showScope?: string | null;
   showRuleset?: string | null;
@@ -24,11 +26,12 @@ export const isGsdOnlyClass = (className: string) => /^Special Long Coat/i.test(
 export const isGsdBreed = (breedName: string) => /german shepherd/i.test(breedName);
 
 export function babyPuppyAllowed(show: ClassRuleShow): boolean {
-  return show.showRuleset === 'wusv' || show.showScope === 'single_breed';
+  return show.showRuleset === 'wusv' || (!!show.showScope && isBreedClubShow(show));
 }
 
 /** False only at a breed club show for a breed that is not the German Shepherd. */
 export function gsdClassesAllowed(show: ClassRuleShow): boolean {
+  if (isVarietiesShow(show)) return false;
   return show.showScope !== 'single_breed' || !show.breedName || isGsdBreed(show.breedName);
 }
 

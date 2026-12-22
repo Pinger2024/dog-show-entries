@@ -12,6 +12,7 @@ import {
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@/lib/utils';
+import { wholeShowLabel } from '@/lib/show-scope';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -676,7 +677,7 @@ export function AddJudgeWizard({
                         />
                         <div className="flex-1 min-w-0">
                           <span className="text-sm font-medium">
-                            {combo.label ?? combo.breedName ?? (showData?.showScope === 'single_breed' ? 'Breed Classes' : 'All Breeds')}
+                            {combo.label ?? combo.breedName ?? wholeShowLabel(showData)}
                           </span>
                           {combo.isJuniorHandling && (
                             <Badge variant="secondary" className="ml-1.5 text-xs">JH</Badge>
@@ -790,7 +791,7 @@ export function AddJudgeWizard({
                 <div className="mt-1 flex flex-wrap gap-1">
                   {selectedCombos.map((c, i) => (
                     <Badge key={i} variant="secondary" className="text-xs">
-                      {c.label ?? c.breedName ?? (showData?.showScope === 'single_breed' ? 'Breed Classes' : 'All Breeds')}
+                      {c.label ?? c.breedName ?? wholeShowLabel(showData)}
                       {c.sex && ` — ${sexLabel(c.sex)}`}
                     </Badge>
                   ))}

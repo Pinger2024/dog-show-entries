@@ -23,7 +23,7 @@
  * Pure: no db imports, so the wizard (a client component) reads it too.
  */
 import { classNameWithGroup } from '../variety-class';
-import { isMultiBreedShow } from '../class-order';
+import { wholeShowLabel } from '../show-scope';
 import {
   classJudgingNeed,
   matchClassJudges,
@@ -78,7 +78,7 @@ function slotLabel(show: JudgingShow, need: ClassNeed, cls: SlotClass): string {
   // class that carries one, as the dashboard always has.
   if (breedName) return breedName;
   if (need === 'junior_handling') return 'Junior Handling';
-  return isMultiBreedShow(show) ? 'All Breeds' : 'Breed Classes';
+  return wholeShowLabel(show);
 }
 
 /** The slots, in the order their first class comes. */

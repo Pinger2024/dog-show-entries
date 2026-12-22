@@ -374,7 +374,7 @@ export const DEFAULT_ALL_BREED_AWARDS = [
  *  (Drizzle's enum-derived types are string literals, so passing them
  *  through directly is type-safe at the call site). */
 export function pickDefaultBestAwards(show: {
-  showScope?: 'single_breed' | 'group' | 'general' | string;
+  showScope?: string;
   showType?: 'championship' | 'open' | 'limited' | 'premier' | 'club' | 'companion' | 'match' | string;
 }): string[] {
   const isSingleBreed = show.showScope === 'single_breed';

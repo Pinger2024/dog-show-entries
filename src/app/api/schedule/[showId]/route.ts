@@ -18,6 +18,7 @@ import React from 'react';
 import { idFromLink, sanitizeFilename } from '@/lib/slugify';
 import { authenticatePdfRequest, makePdfResponse } from '@/lib/pdf-utils';
 import { buildClassLabelMap } from '@/lib/class-labels';
+import { wholeShowLabel } from '@/lib/show-scope';
 import { stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
 import { isPanelRow, isSpecialAwardsClassesRow } from '@/lib/judging/kinds';
 
@@ -235,7 +236,7 @@ export async function GET(
     } else if (breedArr.length > 0) {
       role = breedArr.join(', ');
     } else {
-      role = show.showScope === 'single_breed' ? 'Breed Classes' : 'All Breeds';
+      role = wholeShowLabel(show);
     }
 
     const baseNamePart = agg.affix ? `${agg.name} (${agg.affix})` : agg.name;
