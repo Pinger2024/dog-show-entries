@@ -34,6 +34,7 @@ import {
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatCard } from '@/components/ui/stat-card';
 import { useShowId } from '../_lib/show-context';
+import { ProgenyReadyReminder } from '../_components/progeny-ready-reminder';
 import { DataChecksCard } from './_components/data-checks-card';
 import { CatalogueNumberRuleCard } from './_components/catalogue-number-rule-card';
 import { catalogueNumberRule } from '@/lib/catalogue-number-rule';
@@ -105,6 +106,8 @@ export default function CataloguePage() {
 
   return (
     <div className="space-y-6">
+      <ProgenyReadyReminder showId={showId} />
+
       {entriesStillOpen && (
         <div className="flex items-start gap-3 rounded-lg border border-se-honey-line bg-se-honey-soft p-4 text-sm text-se-honey-ink">
           <Info className="size-5 shrink-0" />

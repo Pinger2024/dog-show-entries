@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Kennel Groups booked at the show - on the secretary's Reports page, with
+ * Kennel Groups booked at the show - on the secretary's Kennel & Progeny Groups page, with
  * who booked each one and its dogs. The secretary can correct a group's
  * details (names, coat, kennel); it goes through
  * the one writer (secretary.updateGroupBooking -> services/group-bookings.ts)
@@ -63,7 +63,19 @@ export function GroupBookingsReport({ showId, groups }: { showId: string; groups
     onError: (err) => toast.error(err.message),
   });
 
-  if (groups.length === 0) return null;
+  if (groups.length === 0) {
+    return (
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">{KENNEL_GROUP_LABEL}s</CardTitle>
+          <CardDescription>
+            None booked yet. Breeders book and pay for a {KENNEL_GROUP_LABEL} with the show&apos;s extras, and it will
+            appear here with its dogs.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
   const list = sortGroupsForCatalogue(groups);
 
   return (

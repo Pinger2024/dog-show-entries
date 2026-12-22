@@ -1419,7 +1419,7 @@ function SecretaryProgenyConsent({
   const save = trpc.secretary.setEntryProgenyGroupConsent.useMutation({
     onSuccess: () => {
       utils.entries.getForShow.invalidate({ showId });
-      // The Progeny Groups card (Reports -> Extras) counts the ticks.
+      // The Kennel & Progeny Groups page counts the ticks.
       utils.secretary.getProgenyGroups.invalidate({ showId });
     },
     onError: (err) => toast.error(err.message),
@@ -1432,6 +1432,7 @@ function SecretaryProgenyConsent({
       pending={save.isPending}
       onChange={(consent) => save.mutate({ showId, entryId: entry.id, consent })}
       label="Happy to be in a Progeny Group"
+      showTitle={false}
       showHelp={false}
       className={cn('p-2 text-left', className)}
     />

@@ -11,6 +11,7 @@ import { trpc } from '@/lib/trpc/client';
 import {
   exhibitorProgenyConsentBlock,
   PROGENY_CONSENT_CHANGE_MESSAGES,
+  PROGENY_CONSENT_TITLE,
 } from '@/lib/progeny-groups';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ProgenyConsentCheckbox } from './progeny-consent-checkbox';
@@ -42,7 +43,7 @@ export function MyEntryProgenyConsent({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Progeny Groups</CardTitle>
+        <CardTitle className="text-base">{PROGENY_CONSENT_TITLE}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
         <ProgenyConsentCheckbox
@@ -51,6 +52,7 @@ export function MyEntryProgenyConsent({
           disabled={block === 'entries_closed'}
           pending={save.isPending}
           onChange={(consent) => save.mutate({ entryId: entry.id, consent })}
+          showTitle={false}
         />
         {block === 'entries_closed' && (
           <p className="text-sm text-muted-foreground">{PROGENY_CONSENT_CHANGE_MESSAGES.entries_closed}</p>

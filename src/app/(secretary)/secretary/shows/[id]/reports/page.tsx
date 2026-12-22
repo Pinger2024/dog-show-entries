@@ -9,6 +9,7 @@ import {
   FolderOpen,
   History,
   Loader2,
+  PawPrint,
   PoundSterling,
   Search,
   UserX,
@@ -40,8 +41,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { entryStatusConfig, formatDate } from '../_lib/show-utils';
 import { useShowId } from '../_lib/show-context';
 import type { RouterOutputs } from '@/server/trpc/router';
-import { GroupBookingsReport } from '../_components/group-bookings-report';
-import { ProgenyGroupsReport } from '../_components/progeny-groups-report';
+import { GROUPS_SECTION, groupsHref } from '../_lib/groups-section';
 
 /** Printing and downloads moved to Documents & Reports (reports-merge) —
  * these tabs keep their on-screen tables, but every export now lives on
@@ -1007,6 +1007,7 @@ function AbsenteeReportContent({ showId }: { showId: string }) {
 
 function ExtrasSummaryContent({ showId }: { showId: string }) {
   const { data, isLoading } = trpc.secretary.getExtrasSummary.useQuery({ showId });
+  const { data: show } = trpc.shows.getById.useQuery({ id: showId });
 
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
@@ -1016,12 +1017,21 @@ function ExtrasSummaryContent({ showId }: { showId: string }) {
   const isEmpty =
     data.sundrySections.length === 0 &&
     data.classSponsors.length === 0 &&
-    data.showSponsors.length === 0 &&
-    data.groupBookings.length === 0;
+    data.showSponsors.length === 0;
 
   return (
     <div className="space-y-4">
       <DownloadsMovedNote showId={showId} />
+      {/* Regional shows: the money is here, the groups have their own page */}
+      {show?.showRuleset === 'wusv' && (
+        <Link
+          href={groupsHref(showId)}
+          className="flex items-center gap-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-muted min-h-[2.75rem]"
+        >
+          <PawPrint className="size-4 shrink-0" />
+          Looking for the groups and their dogs? Go to {GROUPS_SECTION.label}
+        </Link>
+      )}
       {/* Top totals */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Card>
@@ -1091,12 +1101,6 @@ function ExtrasSummaryContent({ showId }: { showId: string }) {
           </CardContent>
         </Card>
       ))}
-
-      {/* Kennel Groups — each with its booker and dogs */}
-      <GroupBookingsReport showId={showId} groups={data.groupBookings} />
-
-      {/* Progeny Groups - found from the entries, confirmed here (regional shows) */}
-      <ProgenyGroupsReport showId={showId} />
 
       {/* Class sponsors */}
       {data.classSponsors.length > 0 && (

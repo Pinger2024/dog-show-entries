@@ -133,7 +133,7 @@ function KindSelect({
       </select>
       <p className="text-xs text-muted-foreground">
         {isGroupKind(value || null)
-          ? 'Breeders name the kennel, the coat and the dogs when they book. You will see every group on the Reports page, and they print in the catalogue.'
+          ? 'Breeders name the kennel, the coat and the dogs when they book. You will see every group on the Kennel & Progeny Groups page, and they print in the catalogue.'
           : 'This tells Remi what to do with it, for example send parking passes or unlock the catalogue.'}
       </p>
     </div>

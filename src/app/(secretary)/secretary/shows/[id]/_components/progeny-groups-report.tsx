@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Progeny Groups on the secretary's Reports -> Extras page (regional shows;
- * British Sieger, Mandy 16 Dec 2026). Free and never booked: Remi finds them
+ * Progeny Groups on the secretary's Kennel & Progeny Groups page (regional
+ * shows; British Sieger, Mandy 16 Dec 2026). Free and never booked: Remi finds them
  * from the entries (lib/progeny-groups.ts) and the secretary confirms the
  * ones that will run. Confirmed groups print in the catalogue with the
  * offspring whose owners ticked the box. Secretary only - owners' names and
@@ -13,7 +13,7 @@ import { Check, Mail, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import type { RouterOutputs } from '@/server/trpc/router';
-import { PARENT_ROLE_LABELS } from '@/lib/progeny-groups';
+import { PARENT_ROLE_LABELS, progenyGroupLists } from '@/lib/progeny-groups';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -192,9 +192,7 @@ export function ProgenyGroupsReport({ showId }: { showId: string }) {
 
   if (!isRegional) return null;
   const list = groups ?? [];
-  const confirmed = list.filter((g) => g.confirmedIds.length > 0);
-  const ready = list.filter((g) => g.confirmedIds.length === 0 && g.status === 'ready');
-  const potential = list.filter((g) => g.confirmedIds.length === 0 && g.status === 'potential');
+  const { confirmed, ready, potential } = progenyGroupLists(list);
   const busy = confirm.isPending || remove.isPending;
 
   const block = (g: ProgenyReportGroup) => (
@@ -226,10 +224,10 @@ export function ProgenyGroupsReport({ showId }: { showId: string }) {
           </p>
         ) : (
           <>
-            <Section title="Confirmed" groups={confirmed}>
+            <Section title="Ready to confirm" groups={ready}>
               {block}
             </Section>
-            <Section title="Ready to confirm" groups={ready}>
+            <Section title="Confirmed" groups={confirmed}>
               {block}
             </Section>
             <Section
