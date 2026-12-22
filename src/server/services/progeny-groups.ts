@@ -201,7 +201,7 @@ export const PROGENY_GROUP_MESSAGES = {
   notRegional: 'Progeny Groups are only at regional shows.',
   gone: "That group isn't there any more - the entries have changed. Please look at the list again.",
   notReady:
-    "This group hasn't enough owners who've ticked the box yet, so it can't be confirmed. Contact the owners, or tick the box on their entries for them if they say yes.",
+    "This group hasn't enough owners who've ticked the box yet, so it can't be confirmed. If an owner tells you yes, tap Owner said yes beside their dog.",
   notConfirmed: "That group isn't confirmed, so there's nothing to remove.",
 } as const;
 

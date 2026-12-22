@@ -241,6 +241,14 @@ export async function migrateGroupBookings(database: NonNullable<Database>): Pro
   await database.execute(sql`
     UPDATE sundry_items SET enabled = false WHERE kind::text = 'progeny_group' AND enabled = true;
   `);
+  // A group the secretary added from a paper form (22 Dec 2026).
+  await database.execute(sql`
+    ALTER TABLE order_group_bookings
+      ADD COLUMN IF NOT EXISTS paper_booker_name TEXT,
+      ADD COLUMN IF NOT EXISTS paper_booker_email TEXT,
+      ADD COLUMN IF NOT EXISTS paper_payment_method TEXT,
+      ADD COLUMN IF NOT EXISTS recorded_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+  `);
   await database.execute(sql`
     CREATE INDEX IF NOT EXISTS order_group_bookings_order_id_idx ON order_group_bookings(order_id);
   `);

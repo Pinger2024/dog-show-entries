@@ -264,7 +264,6 @@ function orderGroupsForCatalogue(
   return sortGroupsForCatalogue(groups).map((g) => ({
     coat: g.coat,
     kennelName: g.kennelName,
-    bookerName: g.booker.name,
     // In the snapshot, so its hash changes when a number does.
     dogs: resolveGroupDogs(g.dogs, candidates).map((d) => ({ name: d.name, catalogueNumber: d.catalogueNumber })),
   }));

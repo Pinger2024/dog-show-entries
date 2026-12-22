@@ -217,7 +217,7 @@ export async function sendEntryConfirmationEmail(
     liveEntryCount: entryRows.filter((e) => e.deletedAt === null).length,
     sundryLineCount: order.orderSundryItems.length,
   })) {
-    return sendExtrasOnlyReceiptEmail({ ...order, exhibitor });
+    return sendExtrasOnlyReceiptEmail({ ...order, exhibitor }, source);
   }
 
   // Pre-compute class labels so JH classes render as JHA/JHB rather than
@@ -746,7 +746,7 @@ function extrasItemLines(order: ExtrasOnlyOrder): string {
     .join('');
 }
 
-async function sendExtrasOnlyReceiptEmail(order: ExtrasOnlyOrder) {
+async function sendExtrasOnlyReceiptEmail(order: ExtrasOnlyOrder, source: OrderPaidSource) {
   const exhibitor = order.exhibitor;
   if (!exhibitor?.email) return;
   const show = order.show;
@@ -793,6 +793,7 @@ async function sendExtrasOnlyReceiptEmail(order: ExtrasOnlyOrder) {
         <p style="margin: 8px 0 0; color: rgba(243, 236, 220, 0.78); font-size: 14px;">
           Order ${orderRef} &middot; ${formatFee(paidPence)}
         </p>
+        ${source.recordedBy === 'secretary' ? `<p style="margin: 6px 0 0; color: ${BRAND.cream}; font-size: 14px;">Added for you by the show secretary</p>` : ''}
       </div>
       <div style="padding: 20px 24px; border-bottom: 1px solid ${BRAND.line};">
         <h3 style="margin: 0 0 4px; font-size: 18px; color: ${BRAND.ink};">${escapeHtml(show.name)}</h3>
@@ -815,6 +816,9 @@ async function sendExtrasOnlyReceiptEmail(order: ExtrasOnlyOrder) {
             <td style="font-weight: 700; font-size: 16px; color: ${BRAND.ink};">Total Paid</td>
             <td style="text-align: right; font-weight: 700; font-size: 16px; color: ${BRAND.green};">${formatFee(paidPence)}</td>
           </tr>
+          ${source.recordedBy === 'secretary' && paidPence > 0 ? `<tr>
+            <td colspan="2" style="padding-top: 4px; font-size: 14px; color: ${BRAND.ink2};">${manualPaymentPhrase(source.paymentMethod)}</td>
+          </tr>` : ''}
         </table>
       </div>
       ${catalogueNote === 'online' ? `

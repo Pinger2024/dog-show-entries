@@ -44,7 +44,7 @@ describe('Progeny Group screens', () => {
   });
 
   it('a ready group: offspring with numbers, ticked and not ticked, the mothers, "contact the owner yourself", Confirm', () => {
-    const out = html(<ProgenyGroupBlock group={group()} onConfirm={noop} onRemove={noop} busy={false} />);
+    const out = html(<ProgenyGroupBlock group={group()} onConfirm={noop} onRemove={noop} onConsent={noop} busy={false} />);
     expect(out).toContain('Arko vom Haus');
     expect(out).toContain('Sire group');
     expect(out).toMatch(/11<\/span>.*Kid 1/);
@@ -54,7 +54,11 @@ describe('Progeny Group screens', () => {
     expect(out).toContain("The sire isn't entered — contact the owner yourself.");
     expect(out).toContain('Confirm group');
     expect(out).not.toContain('Remove group');
-    expect(out).toContain('you can tick the box for them on the Entries page');
+    // Ticked for the owner right here (Mandy, 22 Dec 2026), only beside a dog that isn't ticked.
+    expect(out.match(/Owner said yes<\/button>/g)).toHaveLength(1);
+    expect(out.indexOf('Kid 6')).toBeLessThan(out.indexOf('Owner said yes</button>'));
+    expect(out.match(/>Undo<\/button>/g)).toHaveLength(5);
+    expect(out).not.toContain('Entries page');
   });
 
   it('a dam group counts fathers and, when the dam is entered, shows her owner with an email link', () => {
@@ -64,7 +68,7 @@ describe('Progeny Group screens', () => {
           role: 'dam', parentName: 'Zara', consentedOtherParents: 2, rule: { offspring: 5, otherParents: 2 },
           parentEntered: { entryId: 'z', registeredName: 'Zara', catalogueNumber: '7', ownerName: 'Zoe Owner', ownerEmail: 'zoe@test.local' },
         })}
-        onConfirm={noop} onRemove={noop} busy={false}
+        onConfirm={noop} onRemove={noop} onConsent={noop} busy={false}
       />,
     );
     expect(out).toContain('Dam group');
@@ -74,11 +78,11 @@ describe('Progeny Group screens', () => {
   });
 
   it('a potential group has no Confirm button; a confirmed one has Remove and, when it has fallen short, says so', () => {
-    expect(html(<ProgenyGroupBlock group={group({ status: 'potential' })} onConfirm={noop} onRemove={noop} busy={false} />)).not.toContain(
+    expect(html(<ProgenyGroupBlock group={group({ status: 'potential' })} onConfirm={noop} onRemove={noop} onConsent={noop} busy={false} />)).not.toContain(
       'Confirm group',
     );
     const short = html(
-      <ProgenyGroupBlock group={group({ status: 'potential', confirmedIds: ['g1'], consentedCount: 4 })} onConfirm={noop} onRemove={noop} busy={false} />,
+      <ProgenyGroupBlock group={group({ status: 'potential', confirmedIds: ['g1'], consentedCount: 4 })} onConfirm={noop} onRemove={noop} onConsent={noop} busy={false} />,
     );
     expect(short).toContain('Remove group');
     expect(short).not.toContain('Confirm group');

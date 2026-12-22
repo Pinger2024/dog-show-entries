@@ -10,6 +10,7 @@ import {
   ExhibitorIndexPage,
   createBreedIndexRenderer,
   isMultiBreedChampionship,
+  GroupsPages,
 } from './catalogue-front-matter';
 import { formatDobKC, formatPedigreeKC, formatOwnerKC, uppercaseName } from './catalogue-utils';
 import type { CatalogueEntry, CatalogueShowInfo } from './catalogue-types';
@@ -895,6 +896,10 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
         </Fragment>
         );
       })}
+
+      {/* Kennel and Progeny Groups, in the same place as the printed catalogue
+          (Mandy, 22 Dec 2026). Prints nothing when the show has none. */}
+      <GroupsPages show={show} />
 
       {/* Back matter: exhibitor index — moved to the end per backlog #93.
           Single-page version is for single-breed championship shows. The

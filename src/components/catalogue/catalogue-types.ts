@@ -147,9 +147,8 @@ export interface ClassSponsorshipInfo {
 /** One Kennel Group as the catalogue prints it. */
 export interface CatalogueKennelGroup {
   coat: 'long_stock' | 'stock';
+  /** Printed on its own - never who booked it (Mandy, 22 Dec 2026). */
   kennelName: string;
-  /** Who booked it (the breeder). */
-  bookerName: string | null;
   /** Each dog with its catalogue number when it is matched to an entry
    *  (resolveGroupDogs); null prints the name only. */
   dogs: Array<{ name: string; catalogueNumber: string | null }>;

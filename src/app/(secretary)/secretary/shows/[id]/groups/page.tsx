@@ -3,7 +3,8 @@
 /**
  * Kennel & Progeny Groups (regional shows) - the one place a secretary sees
  * both. Progeny Groups come first because they need her: Remi finds them and
- * she confirms them. Kennel Groups are booked and paid for by the breeder.
+ * she confirms them. Kennel Groups are booked and paid for by the breeder, or
+ * added by the secretary from a paper form.
  */
 import { Loader2 } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
@@ -33,7 +34,7 @@ export default function GroupsPage() {
     <div className="space-y-6">
       <ProgenyGroupsReport showId={showId} />
       {extras ? (
-        <GroupBookingsReport showId={showId} groups={extras.groupBookings} />
+        <GroupBookingsReport showId={showId} showStatus={show.status} groups={extras.groupBookings} />
       ) : (
         <Card>
           <CardContent className="flex items-center justify-center py-12">

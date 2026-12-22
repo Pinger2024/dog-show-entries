@@ -7,6 +7,7 @@ import {
   linesIncludeGroups,
   linkGroupDog,
   listBookedGroupsWithDogs,
+  paperBookersByOrder,
   updateGroupBooking,
   writeOrderSundryLines,
 } from '@/server/services/group-bookings';
@@ -45,7 +46,13 @@ import { computeRegionalOrderFees, regionalClassFlatFee } from '@/lib/regional-f
 import { countPriorRegionalPayingDogs } from '@/server/services/regional-pricing';
 import { validateSundrySelection } from '@/server/services/sundry-selection';
 import { sendOrderPaidEmails } from '@/server/services/email';
-import { DEFAULT_MANUAL_PAYMENT_METHOD, MANUAL_PAYMENT_METHODS } from '@/lib/manual-payment-method';
+import { assertShowTakesManualRecords, createOfflineOrder, recordOfflinePayment } from '@/server/services/offline-order';
+import { addPaperKennelGroup, removePaperKennelGroup } from '@/server/services/paper-kennel-group';
+import {
+  DEFAULT_MANUAL_PAYMENT_METHOD,
+  MANUAL_PAYMENT_METHODS,
+  PAPER_FORM_PAYMENT_METHODS,
+} from '@/lib/manual-payment-method';
 import { computeJudgeCoverage } from '@/server/services/judge-coverage';
 import { priceManualEntry } from '@/server/services/manual-entry-pricing';
 import { atcNumberForShow } from '@/lib/registration-flags';
@@ -1449,17 +1456,17 @@ export const secretaryRouter = createTRPCRouter({
         }
       }
 
+      const paperBuyers = await paperBookersByOrder(ctx.db, input.showId);
       for (const orderId of extrasOnlyOrderIds) {
         const order = orderById.get(orderId)!;
+        const buyer = paperBuyers.get(orderId) ?? order.exhibitor;
         const sundryTotal = sundryTotalsByOrder.get(orderId) ?? 0;
         rows.push({
           kind: 'sundry',
           id: `sundry-${orderId}`,
           orderId,
           // The buyer comes from the ORDER — there is no entry to ask.
-          exhibitor: order.exhibitor
-            ? { name: order.exhibitor.name, email: order.exhibitor.email }
-            : null,
+          exhibitor: buyer ? { name: buyer.name, email: buyer.email } : null,
           itemLabel: 'Sundry items',
           itemDetail: (sundryBreakdownByOrder.get(orderId) ?? []).join(', '),
           entryFee: 0,
@@ -1644,6 +1651,7 @@ export const secretaryRouter = createTRPCRouter({
       // excluded because the buyer no longer holds the item.
       const sundryRows = await ctx.db
         .select({
+          orderId: orders.id,
           itemName: sundryItems.name,
           quantity: orderSundryItems.quantity,
           unitPrice: orderSundryItems.unitPrice,
@@ -1705,14 +1713,15 @@ export const secretaryRouter = createTRPCRouter({
         amountPence?: number;
       };
 
+      const paperBuyers = await paperBookersByOrder(ctx.db, input.showId);
+
       // Group sundry rows by item name
       const sundryGroups = new Map<string, SundryBuyer[]>();
       for (const r of sundryRows) {
         const arr = sundryGroups.get(r.itemName) ?? [];
+        const buyer = paperBuyers.get(r.orderId) ?? { name: r.buyerName, email: r.buyerEmail, phone: r.buyerPhone };
         arr.push({
-          name: r.buyerName,
-          email: r.buyerEmail,
-          phone: r.buyerPhone,
+          ...buyer,
           quantity: r.quantity,
           unitPrice: r.unitPrice,
         });
@@ -1770,6 +1779,7 @@ export const secretaryRouter = createTRPCRouter({
         resolvedDogs: g.resolvedDogs,
         itemName: g.itemName,
         booker: g.booker,
+        paper: g.paper,
       }));
 
       return {
@@ -1795,6 +1805,59 @@ export const secretaryRouter = createTRPCRouter({
       const updated = await updateGroupBooking(ctx.db, { id: input.id, showId: input.showId, details: input.details });
       scheduleCatalogueRefresh(ctx.db, input.showId, 'group-booking-update'); // groups print in a closed show's catalogue
       return updated;
+    }),
+
+  /** A Kennel Group that came in on a paper form (Mandy, 22 Dec 2026) - the
+   *  club was paid directly. Emailed to the breeder only when they are on
+   *  Remi, the same rule as a manual entry. */
+  addPaperKennelGroup: secretaryProcedure
+    .input(
+      z.object({
+        showId: z.string().uuid(),
+        sundryItemId: z.string().uuid(),
+        breederName: requiredTypedText(200),
+        breederEmail: z.string().trim().toLowerCase().email().optional(),
+        /** Needed unless the group is free. */
+        paymentMethod: z.enum(PAPER_FORM_PAYMENT_METHODS).optional(),
+        details: groupBookingDetailsSchema,
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const me = ctx.session.user.id;
+      const { exhibitorId, onRemi } = input.breederEmail
+        ? await manualEntryExhibitor(ctx.db, input.breederEmail, me)
+        : { exhibitorId: me, onRemi: false };
+      const { orderId } = await addPaperKennelGroup(ctx.db, {
+        showId: input.showId,
+        sundryItemId: input.sundryItemId,
+        details: input.details,
+        exhibitorId,
+        paper: {
+          bookerName: input.breederName,
+          bookerEmail: input.breederEmail ?? null,
+          paymentMethod: input.paymentMethod ?? null,
+          recordedByUserId: me,
+        },
+      });
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'paper-kennel-group-add');
+      if (onRemi) {
+        // A free group's receipt says nothing about payment, so the default is never read.
+        void sendOrderPaidEmails(orderId, {
+          recordedBy: 'secretary',
+          paymentMethod: input.paymentMethod ?? DEFAULT_MANUAL_PAYMENT_METHOD,
+        });
+      }
+      return { orderId, confirmationEmailedTo: onRemi ? input.breederEmail! : null };
+    }),
+
+  /** Take a paper Kennel Group off again (typed twice, or by mistake). */
+  removePaperKennelGroup: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid(), id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      await removePaperKennelGroup(ctx.db, input);
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'paper-kennel-group-remove');
     }),
 
   /** The show's confirmed entries, for "which entry is this group dog?" -
@@ -3391,7 +3454,7 @@ export const secretaryRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
-      return ctx.db.query.orders.findMany({
+      const paidOrders = await ctx.db.query.orders.findMany({
         where: and(eq(orders.showId, input.showId), eq(orders.status, 'paid')),
         with: {
           exhibitor: { columns: { id: true, name: true, email: true } },
@@ -3413,6 +3476,14 @@ export const secretaryRouter = createTRPCRouter({
           payments: true,
         },
         orderBy: [desc(orders.createdAt)],
+      });
+      const paperBuyers = await paperBookersByOrder(ctx.db, input.showId);
+      return paidOrders.map((o) => {
+        const buyer = paperBuyers.get(o.id);
+        return {
+          ...o,
+          exhibitor: buyer ? { ...o.exhibitor, name: buyer.name, email: buyer.email ?? '' } : o.exhibitor,
+        };
       });
     }),
 
@@ -3790,12 +3861,7 @@ export const secretaryRouter = createTRPCRouter({
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
       }
 
-      if (!['entries_open', 'entries_closed', 'published'].includes(show.status)) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Show is not in a state that accepts entries',
-        });
-      }
+      assertShowTakesManualRecords(show);
 
       // Validate dog exists
       const dog = await ctx.db.query.dogs.findFirst({
@@ -3933,7 +3999,7 @@ export const secretaryRouter = createTRPCRouter({
           throw new TRPCError({
             code: 'BAD_REQUEST',
             message:
-              "Kennel Groups can't be added to a manual entry. The exhibitor can book them online from the show's entry page (no dog needed).",
+              "Kennel Groups can't be added to a manual entry. Add it on the show's Kennel & Progeny Groups page instead - no dog needed.",
           });
         }
       }
@@ -3953,23 +4019,19 @@ export const secretaryRouter = createTRPCRouter({
       const totalAmount = classFee + sundryFee;
 
       // Create an order record (enables sundry item tracking + consistent reporting)
-      const [order] = await ctx.db
-        .insert(orders)
-        .values({
-          showId: input.showId,
-          exhibitorId,
-          status: 'paid',
-          totalAmount,
-          // Same fields checkout records, so the financial pages show who was
-          // priced as a member.
-          discountGroupId: membership.discountGroupId,
-          regionalMembership: membership.regionalLabel,
-          regionalMembershipNumber:
-            membership.regionalLabel && input.regionalMembershipNumber?.trim()
-              ? input.regionalMembershipNumber.trim()
-              : null,
-        })
-        .returning();
+      const order = await createOfflineOrder(ctx.db, {
+        showId: input.showId,
+        exhibitorId,
+        totalAmount,
+        // Same fields checkout records, so the financial pages show who was
+        // priced as a member.
+        discountGroupId: membership.discountGroupId,
+        regionalMembership: membership.regionalLabel,
+        regionalMembershipNumber:
+          membership.regionalLabel && input.regionalMembershipNumber?.trim()
+            ? input.regionalMembershipNumber.trim()
+            : null,
+      });
 
       // Create entry — auto-confirmed for secretary entries
       const [entry] = await ctx.db
@@ -4023,13 +4085,7 @@ export const secretaryRouter = createTRPCRouter({
       });
 
       // Create a payment record (manual — no Stripe), linked to the order
-      await ctx.db.insert(payments).values({
-        entryId: entry!.id,
-        orderId: order!.id,
-        amount: totalAmount,
-        status: 'succeeded',
-        type: 'initial',
-      });
+      await recordOfflinePayment(ctx.db, { orderId: order.id, entryId: entry!.id, amount: totalAmount });
 
       // Audit log
       await ctx.db.insert(entryAuditLog).values({

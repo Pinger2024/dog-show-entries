@@ -67,6 +67,7 @@ import { feeBandShow } from '@/server/services/show-cc-breeds';
 import { dogAccessCondition } from '@/server/dog-access';
 import { groupBookingDetailsSchema, groupBookingInputSchema } from '@/lib/group-bookings';
 import {
+  isFiledForSomeoneElse,
   listMyGroupBookings,
   prepareGroupBookings,
   stageGroupBookings,
@@ -1399,11 +1400,19 @@ export const ordersRouter = createTRPCRouter({
           with: { venue: { columns: { name: true } } },
         },
         entries: { columns: { id: true, deletedAt: true } },
-        orderSundryItems: { with: { sundryItem: { columns: { name: true } } } },
+        orderSundryItems: {
+          with: {
+            sundryItem: { columns: { name: true } },
+            groupBookings: { columns: { paperBookerName: true, paperBookerEmail: true, recordedByUserId: true } },
+          },
+        },
       },
       orderBy: [desc(orders.createdAt)],
     });
+    const account = { id: ctx.session.user.id, email: ctx.session.user.email ?? null };
     return paidOrders
+      // A paper Kennel Group a secretary typed in for someone else isn't hers.
+      .filter((o) => !o.orderSundryItems.some((i) => i.groupBookings.some((g) => isFiledForSomeoneElse(g, account))))
       .filter((o) =>
         isExtrasOnlyOrder({
           liveEntryCount: o.entries.filter((e) => e.deletedAt === null).length,
