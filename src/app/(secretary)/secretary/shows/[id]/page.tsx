@@ -295,7 +295,7 @@ export default function OverviewPage() {
         <SecLabel>Classes</SecLabel>
         <div className="space-y-6">
           {show.showScope === 'general' && show.showRuleset !== 'wusv' && <BreedClassesCard showId={showId} status={show.status} />}
-          <ClassManager showId={showId} showType={show.showType} showScope={show.showScope} showRuleset={show.showRuleset} classes={show.showClasses ?? []} />
+          <ClassManager showId={showId} showType={show.showType} showScope={show.showScope} showRuleset={show.showRuleset} showBreeds={show.showBreeds} classes={show.showClasses ?? []} />
 
           {/* Add classes — prominent when empty, folded into ClassManager when classes exist */}
           {(show.showClasses?.length ?? 0) === 0 && (

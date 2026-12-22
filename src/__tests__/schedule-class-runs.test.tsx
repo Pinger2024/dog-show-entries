@@ -20,7 +20,6 @@ const classes = Array.from({ length: 360 }, (_, i) => ({
   sex: null,
   breedName: `Breed ${Math.floor(i / 3)}`,
   breedGroupName: GROUPS[Math.floor(i / 60)]!,
-  breedGroupSortOrder: Math.floor(i / 60),
 })) as unknown as ScheduleClass[];
 
 const show = {

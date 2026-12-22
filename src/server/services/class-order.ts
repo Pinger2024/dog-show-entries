@@ -7,12 +7,14 @@
  */
 import { asc, eq, sql } from 'drizzle-orm';
 import type { Database } from '@/server/db';
-import { breedGroups, showClasses, shows } from '@/server/db/schema';
+import { breedGroups, showBreeds, showClasses, shows } from '@/server/db/schema';
 import {
   classOrderContext,
+  isMultiBreedShow,
   numberShowClasses,
   orderAfterDrag,
   orderShowClasses,
+  placeForBreed,
   placeNewClasses,
   type BreedGroupOrder,
   type ClassOrderContext,
@@ -33,11 +35,63 @@ export async function loadBreedGroupOrder(db: ClassOrderDb): Promise<BreedGroupO
 }
 
 export async function loadClassOrderContext(db: ClassOrderDb, showId: string): Promise<ClassOrderContext> {
-  const [show, groups] = await Promise.all([
+  const [show, groups, breedRows] = await Promise.all([
     db.query.shows.findFirst({ where: eq(shows.id, showId), columns: { showScope: true, showRuleset: true } }),
     loadBreedGroupOrder(db),
+    db.query.showBreeds.findMany({ where: eq(showBreeds.showId, showId), columns: { breedId: true, displayOrder: true } }),
   ]);
-  return classOrderContext(show ?? {}, groups);
+  return classOrderContext(show ?? {}, groups, breedRows);
+}
+
+/** A breed with its group, as the order reads them. */
+type BreedRow = { id: string; name: string; group: { name: string } | null };
+
+/**
+ * A breed given classes at a multi-breed show becomes one of the show's breeds
+ * (show_breeds). The ONE writer, so every way of adding a class does it.
+ *
+ * `given`: a new show set up from an earlier schedule keeps that schedule's
+ * breed order (Mandy 8683, 22 Dec 2026). A breed added to such a show later
+ * goes where `placeForBreed` puts it. Any other show's breeds go by name, which
+ * is display_order 0.
+ */
+async function addShowBreeds(
+  db: ClassOrderDb,
+  showId: string,
+  breedIds: readonly string[],
+  breedById: ReadonlyMap<string, BreedRow>,
+  opts: { given: boolean },
+): Promise<void> {
+  const rows = await db.query.showBreeds.findMany({
+    where: eq(showBreeds.showId, showId),
+    columns: { breedId: true, displayOrder: true },
+    orderBy: [asc(showBreeds.displayOrder)],
+  });
+  const known = new Set(rows.map((r) => r.breedId));
+  const added = [...new Set(breedIds)].filter((id) => !known.has(id));
+  if (added.length === 0) return;
+
+  let order: string[] | null = null;
+  if (opts.given) {
+    order = [...rows.map((r) => r.breedId), ...added];
+  } else if (rows.some((r) => r.displayOrder > 0)) {
+    order = rows.map((r) => r.breedId);
+    for (const id of added) {
+      const breed = breedById.get(id);
+      const group = order.filter((other) => breedById.get(other)?.group?.name === breed?.group?.name);
+      const place = placeForBreed(group.map((other) => breedById.get(other)?.name ?? ''), breed?.name ?? '');
+      const before = group[place];
+      order.splice(before ? order.indexOf(before) : order.length, 0, id);
+    }
+  }
+  const place = new Map(order?.map((id, i) => [id, i + 1]));
+  await db
+    .insert(showBreeds)
+    .values((order ?? added).map((breedId) => ({ showId, breedId, ccOffered: false, displayOrder: place.get(breedId) ?? 0 })))
+    .onConflictDoUpdate({
+      target: [showBreeds.showId, showBreeds.breedId],
+      set: { displayOrder: sql`excluded.display_order`, updatedAt: new Date() },
+    });
 }
 
 /** A show's classes with everything the order reads. */
@@ -119,18 +173,18 @@ export async function applyShowClassOrder(
  * UPDATE for the rows already there. With `numbers`, every class is
  * renumbered down the new order; without, existing numbers stay and the new
  * classes have none until the secretary numbers them. `keepOrder`: see
- * `placeNewClasses`.
+ * `placeNewClasses`; `keepBreedOrder`: see `addShowBreeds`.
  */
 export async function insertClassesInOrder<V extends typeof showClasses.$inferInsert>(
   db: ClassOrderDb,
   showId: string,
   values: readonly V[],
-  opts: { numbers: boolean; keepOrder?: boolean },
+  opts: { numbers: boolean; keepOrder?: boolean; keepBreedOrder?: boolean },
 ) {
   if (values.length === 0) return [];
   return db.transaction(async (tx) => {
-    const [ctx, existing, defs, breedRows] = await Promise.all([
-      loadClassOrderContext(tx, showId),
+    const [show, existing, defs, breedRows] = await Promise.all([
+      tx.query.shows.findFirst({ where: eq(shows.id, showId), columns: { showScope: true } }),
       loadOrderableClasses(tx, showId),
       tx.query.classDefinitions.findMany({ columns: { id: true, type: true, name: true, sortOrder: true } }),
       tx.query.breeds.findMany({
@@ -140,6 +194,10 @@ export async function insertClassesInOrder<V extends typeof showClasses.$inferIn
     ]);
     const defById = new Map(defs.map((d) => [d.id, d]));
     const breedById = new Map(breedRows.map((b) => [b.id, b]));
+    if (isMultiBreedShow(show)) {
+      await addShowBreeds(tx, showId, values.flatMap((v) => v.breedId ?? []), breedById, { given: opts.keepBreedOrder ?? false });
+    }
+    const ctx = await loadClassOrderContext(tx, showId);
     const added = values.map((v, i) => ({
       id: `new:${i}`,
       value: v,

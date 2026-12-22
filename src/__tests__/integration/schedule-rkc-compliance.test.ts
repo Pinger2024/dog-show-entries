@@ -544,12 +544,12 @@ describe('RKC schedule compliance — wet weather statement', () => {
 
 const multiBreedClasses: ScheduleClass[] = [
   // Hound group breeds
-  { classNumber: 1, classLabel: '1', className: 'Puppy', classDescription: null, sex: 'dog', breedName: 'Beagle', classType: 'age', breedGroupName: 'Hound', breedGroupSortOrder: 2 },
-  { classNumber: 2, classLabel: '2', className: 'Open', classDescription: null, sex: 'dog', breedName: 'Beagle', classType: 'age', breedGroupName: 'Hound', breedGroupSortOrder: 2 },
+  { classNumber: 1, classLabel: '1', className: 'Puppy', classDescription: null, sex: 'dog', breedName: 'Beagle', classType: 'age', breedGroupName: 'Hound' },
+  { classNumber: 2, classLabel: '2', className: 'Open', classDescription: null, sex: 'dog', breedName: 'Beagle', classType: 'age', breedGroupName: 'Hound' },
   // Gundog group
-  { classNumber: 3, classLabel: '3', className: 'Puppy', classDescription: null, sex: 'dog', breedName: 'Cocker Spaniel', classType: 'age', breedGroupName: 'Gundog', breedGroupSortOrder: 1 },
+  { classNumber: 3, classLabel: '3', className: 'Puppy', classDescription: null, sex: 'dog', breedName: 'Cocker Spaniel', classType: 'age', breedGroupName: 'Gundog' },
   // Pastoral group
-  { classNumber: 4, classLabel: '4', className: 'Open', classDescription: null, sex: 'dog', breedName: 'German Shepherd Dog', classType: 'age', breedGroupName: 'Pastoral', breedGroupSortOrder: 3 },
+  { classNumber: 4, classLabel: '4', className: 'Open', classDescription: null, sex: 'dog', breedName: 'German Shepherd Dog', classType: 'age', breedGroupName: 'Pastoral' },
   // AVNSC and AVIBR — no breed group on the row
   { classNumber: 5, classLabel: '5', className: 'AVNSC', classDescription: null, sex: null, breedName: null, classType: 'age' },
   { classNumber: 6, classLabel: '6', className: 'AVIBR', classDescription: null, sex: null, breedName: null, classType: 'age' },
@@ -743,7 +743,7 @@ describe('RKC schedule compliance — multi-breed open show with Baby Puppy clas
   // just renders consistent rules for whatever is scheduled.)
   const classesWithBabyPuppy: ScheduleClass[] = [
     ...multiBreedClasses,
-    { classNumber: 7, classLabel: '7', className: 'Baby Puppy', classDescription: null, sex: 'dog', breedName: 'Beagle', classType: 'age', breedGroupName: 'Hound', breedGroupSortOrder: 2 },
+    { classNumber: 7, classLabel: '7', className: 'Baby Puppy', classDescription: null, sex: 'dog', breedName: 'Beagle', classType: 'age', breedGroupName: 'Hound' },
   ];
   const show = baseShow({
     showType: 'open',

@@ -5,12 +5,14 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
+  breedsRunAtoZ,
   classBlock,
   classOrderContext,
   isMultiBreedShow,
   numberShowClasses,
   orderAfterDrag,
   orderShowClasses,
+  placeForBreed,
   placeNewClasses,
   showBreedFold,
   type OrderableClass,
@@ -101,6 +103,35 @@ describe('multi-breed show — group → breed → group AV → variety → Spec
       'SAC',
       'JHA',
     ]);
+  });
+
+  it('a show set up from an earlier schedule keeps that schedule’s order, its groups and its breeds (Mandy 8683)', () => {
+    const given = classOrderContext({ showScope: 'general' }, GROUPS, [
+      { breedId: 'pug', displayOrder: 1 },
+      { breedId: 'beagle', displayOrder: 2 },
+      { breedId: 'basset', displayOrder: 3 },
+    ]);
+    expect(ids(orderShowClasses(all, given))).toEqual([
+      'Pug Open', // Toy came first on that schedule
+      'Beagle Open', 'Basset Open', 'AVNSC Hound',
+      'Puppy Stakes', 'AVNSC Nowhere', 'SAC', 'JHA',
+    ]);
+    // display_order 0 = none set: by name.
+    const none = classOrderContext({ showScope: 'general' }, GROUPS, [{ breedId: 'beagle', displayOrder: 0 }, { breedId: 'basset', displayOrder: 0 }]);
+    expect(ids(orderShowClasses(all, none)).slice(0, 2)).toEqual(['Basset Open', 'Beagle Open']);
+  });
+
+  it('a breed added later goes after the last one before it by name', () => {
+    expect(placeForBreed(['Beagle', 'Whippet'], 'Greyhound')).toBe(1);
+    expect(placeForBreed(['Whippet', 'Beagle'], 'Greyhound')).toBe(2);
+    expect(placeForBreed(['Whippet', 'Beagle'], 'Basset Hound')).toBe(0);
+    expect(placeForBreed([], 'Pug')).toBe(0);
+  });
+
+  it('knows whether each group’s breeds run A to Z', () => {
+    const row = (breedGroupName: string, breedName: string | null) => ({ breedGroupName, breedName });
+    expect(breedsRunAtoZ([row('Hound', 'Beagle'), row('Hound', 'Whippet'), row('Hound', null), row('Toy', 'Affenpinscher')])).toBe(true);
+    expect(breedsRunAtoZ([row('Hound', 'Whippet'), row('Hound', 'Beagle')])).toBe(false);
   });
 
   it('a drag within a section is kept; a drag across breeds lands back', () => {

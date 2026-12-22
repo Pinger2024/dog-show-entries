@@ -286,6 +286,8 @@ export const showsRouter = createTRPCRouter({
             },
             orderBy: [asc(showClasses.sortOrder)],
           },
+          // The class manager orders its breeds with these (lib/class-order.ts).
+          showBreeds: { columns: { breedId: true, displayOrder: true } },
           rings: true,
           judgeAssignments: {
             with: {
@@ -740,6 +742,8 @@ export const showsRouter = createTRPCRouter({
           { ...show!, firstEntryFee: entryFee ?? firstEntryFee ?? null },
           allBreed.plan,
           allBreed.ccBreedIds,
+          // An uploaded or copied schedule keeps its breed order; ticked breeds go by name.
+          { keepBreedOrder: !!classification },
         );
       }
 

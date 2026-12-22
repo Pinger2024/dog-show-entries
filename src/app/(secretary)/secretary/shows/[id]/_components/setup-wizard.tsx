@@ -462,6 +462,7 @@ function StepClasses({ showId, show }: { showId: string; show: Show }) {
         showType={show.showType}
         showScope={show.showScope}
         showRuleset={show.showRuleset}
+        showBreeds={show.showBreeds}
         classes={show.showClasses ?? []}
       />
     </>

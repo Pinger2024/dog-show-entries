@@ -122,9 +122,6 @@ export interface ScheduleClass {
    *  Null for breed-less classes (AVNSC, Variety, JH) and for single-breed
    *  shows where the heading is unnecessary. */
   breedGroupName?: string | null;
-  /** Sort order for the breed's group (used to render groups in the RKC's
-   *  conventional order regardless of breed name alphabetisation). */
-  breedGroupSortOrder?: number | null;
   /** Explicit RKC group chosen for breed-less AVNSC/AVIBR classes. */
   classGroup?: string | null;
   /** Whether this breed is offering Challenge Certificates at this show.
