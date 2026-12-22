@@ -14,6 +14,7 @@ import { showClassBlocks } from '@/lib/class-order';
 import { isLiveEntry } from '@/lib/entry-counts';
 import type { JudgeAssignmentKind } from '@/lib/judging/kinds';
 import { awardFilter } from '@/lib/top-awards';
+import { writeAward } from './achievements';
 import { loadClassOrderContext, loadOrderableClasses } from './class-order';
 
 /** `details` of a stored award. rkc-titles reads both to count Show Certificate of Excellence points. */
@@ -193,24 +194,25 @@ export async function setShowAward(db: Database, input: { showId: string; slotKe
       }
     }
     const gone = dogId ? replacedBy(sheet, area, slot, dogId) : slotHolders(sheet, area, slot);
-    if (gone.length) await tx.delete(achievements).where(inArray(achievements.id, gone.map((a) => a.id)));
-    if (!dogId) return;
+    const from = gone.length ? inArray(achievements.id, gone.map((a) => a.id)) : undefined;
+    if (!dogId) {
+      await writeAward(tx, from, null, resultsPublishedAt);
+      return;
+    }
 
     const details: AwardDetails = {
       ...(slot.place ? { groupPlace: slot.place } : {}),
       ...(area.kind === 'show' ? { groupSystem: awardShape(sheet) !== 'direct' } : {}),
     };
     const judges = judgesFor(await loadAwardJudges(tx, input.showId), area, slot);
-    await tx.insert(achievements).values({
+    await writeAward(tx, from, {
       showId: input.showId,
       dogId,
       type: slot.type,
       date: sheet.show.startDate,
       judgeId: judges.length === 1 ? judges[0]! : null, // left blank unless there is no doubt
       details: Object.keys(details).length ? details : null,
-      // After Publish Results nothing else would publish it (see recordTopAward).
-      publishedAt: resultsPublishedAt ? new Date() : null,
-    });
+    }, resultsPublishedAt);
   });
 }
 
