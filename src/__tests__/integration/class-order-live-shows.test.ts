@@ -109,8 +109,10 @@ export const CREATE_DEFS = [
 ] as const;
 
 async function runCreate(arrangement: 'separate_sex' | 'combined_sex'): Promise<Row[]> {
-  const { makeSecretaryWithOrgAndBreed, makeVenue } = await import('../helpers/factories');
-  const { user, org, breed } = await makeSecretaryWithOrgAndBreed();
+  const { makeBreed, makeSecretaryWithOrg, makeVenue } = await import('../helpers/factories');
+  const { user, org } = await makeSecretaryWithOrg();
+  // These lists hold Special Long Coat classes, which are the German Shepherd's.
+  const breed = await makeBreed({ name: 'German Shepherd Dog' });
   // Picked in a scrambled order: the server puts them in order, not the client.
   const defs = [];
   for (const d of [...CREATE_DEFS].reverse()) defs.push(await makeClassDef({ ...d }));
