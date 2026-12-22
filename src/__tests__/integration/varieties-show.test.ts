@@ -104,6 +104,8 @@ describe('the awards', () => {
   });
 
   it('go from each Best of Breed to Best in Show, with no group placings', async () => {
+    await give(`breed:${SMOOTH}|best_of_breed`, await run('Smooth', SMOOTH, 'dog'));
+    await give(`breed:${MINI}|best_of_breed`, await run('Mini', MINI, 'dog'));
     const all = (await areas()).flatMap((a) => a.slots.map((s) => s.key));
     expect(all.filter((k) => k.includes('group'))).toEqual([]);
     expect(all).toContain(`breed:${SMOOTH}|best_of_breed`);
