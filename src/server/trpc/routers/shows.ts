@@ -42,7 +42,7 @@ import { scheduleCatalogueRefresh } from '@/server/services/catalogue-jobs';
 import { listResultsShows, showIdsWithPublishedResults } from '@/server/services/results-shows';
 import { compareClassDefinitionDefault } from '@/lib/class-order';
 import { insertClassesInOrder } from '@/server/services/class-order';
-import { BABY_PUPPY_NOT_ALLOWED_MESSAGE, classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
+import { classNotAllowedReason } from '@/lib/class-allowed';
 import { buildWusvClassRows, loadWusvClassDefs } from '@/server/services/wusv-class-setup';
 import { newShowClassBreed } from '@/lib/show-class-breed';
 import { varietyClassOpenToDog } from '@/lib/variety-class';
@@ -591,9 +591,11 @@ export const showsRouter = createTRPCRouter({
         where: inArray(classDefinitions.id, chosenClassIds),
         columns: { name: true, sortOrder: true },
       });
-      if (chosen.some((cd) => !classNameAllowedAtShow(cd.name, showData))) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: BABY_PUPPY_NOT_ALLOWED_MESSAGE });
-      }
+      const showBreed = showData.breedId
+        ? await ctx.db.query.breeds.findFirst({ where: eq(breeds.id, showData.breedId), columns: { name: true } })
+        : null;
+      const refused = classNotAllowedReason(chosen.map((cd) => cd.name), { ...showData, breedName: showBreed?.name });
+      if (refused) throw new TRPCError({ code: 'BAD_REQUEST', message: refused });
       // Every all-breed set-up becomes one plan (lib/classification.ts).
       const allBreed = classification ?? (allBreedClassData && {
         plan: planFromTemplate(

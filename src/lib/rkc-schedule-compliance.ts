@@ -1,4 +1,4 @@
-import { babyPuppyAllowed } from './baby-puppy-rule';
+import { babyPuppyAllowed } from './class-allowed';
 import { varietyKind } from './variety-class';
 import { getRkcScheduleProfile } from '@/lib/rkc-schedule-profile';
 

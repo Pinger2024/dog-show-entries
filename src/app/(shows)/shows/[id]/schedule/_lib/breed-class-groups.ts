@@ -12,6 +12,7 @@
  */
 import { sectionClasses, type ClassSection, type SectionableClass } from '@/lib/class-labels';
 import type { JudgedClass } from '@/lib/judging/class-judge';
+import { classBreedHeading } from '@/lib/show-class-breed';
 
 const NO_GROUP = 999;
 
@@ -27,13 +28,14 @@ export interface BreedClassGroup<T> {
 }
 
 export function breedClassGroups<T extends BreedGroupClass>(
+  show: Parameters<typeof classBreedHeading>[0],
   classes: T[],
   specialAwardClassIds: Set<string>,
 ): BreedClassGroup<T>[] {
   const byBreed = new Map<string, { groupSortOrder: number; classes: T[] }>();
   for (const sc of classes) {
     if (specialAwardClassIds.has(sc.id)) continue;
-    const breedName = sc.breed?.name ?? 'Any Breed';
+    const breedName = classBreedHeading(show, sc);
     const entry = byBreed.get(breedName) ?? { groupSortOrder: sc.breed?.group?.sortOrder ?? NO_GROUP, classes: [] };
     entry.classes.push(sc);
     byBreed.set(breedName, entry);

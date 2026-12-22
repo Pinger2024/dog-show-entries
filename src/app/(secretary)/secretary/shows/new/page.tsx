@@ -530,11 +530,13 @@ function NewShowSteps() {
   }
 
   // Class choices belong to the kind of show they were made for. Changing the
-  // scope drops them; changing the type drops them when a chosen template isn't
-  // offered for the new type, so a hidden template can't be saved.
+  // scope drops them; changing the type or the breed drops them when a chosen
+  // template isn't offered any more, so a hidden template can't be saved.
+  const watchedBreedId = form.watch('breedId');
+  const watchedBreedName = allBreeds?.find((b) => b.id === watchedBreedId)?.name;
   const relevantTemplates = useMemo(
-    () => getRelevantTemplates(watchedShowType, watchedShowScope, watchedShowRuleset),
-    [watchedShowType, watchedShowScope, watchedShowRuleset],
+    () => getRelevantTemplates(watchedShowType, watchedShowScope, watchedShowRuleset, watchedBreedName),
+    [watchedShowType, watchedShowScope, watchedShowRuleset, watchedBreedName],
   );
   const classesChosenForScope = useRef(watchedShowScope);
   useEffect(() => {

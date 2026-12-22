@@ -851,6 +851,7 @@ export function ScheduleSettingsForm({ showId, onSaved }: ScheduleSettingsFormPr
                     <AwardsSection
                       bestAwards={bestAwards} setBestAwards={setBestAwards}
                       showType={showData?.showType}
+                      breedName={showData?.breed?.name}
                       awardsDescription={awardsDescription} setAwardsDescription={setAwardsDescription}
                       prizeMoney={prizeMoney} setPrizeMoney={setPrizeMoney}
                       hasBestVeteranInShow={hasBestVeteranInShow} setHasBestVeteranInShow={setHasBestVeteranInShow}
@@ -1343,7 +1344,7 @@ function PeopleSection({
 // ── Awards Section ───────────────────────────────────
 
 function AwardsSection({
-  bestAwards, setBestAwards, showType,
+  bestAwards, setBestAwards, showType, breedName,
   awardsDescription, setAwardsDescription, prizeMoney, setPrizeMoney,
   hasBestVeteranInShow, setHasBestVeteranInShow,
   bestVeteranInShowEligibility, setBestVeteranInShowEligibility,
@@ -1351,6 +1352,7 @@ function AwardsSection({
 }: {
   bestAwards: string[]; setBestAwards: (v: string[]) => void;
   showType: string | null | undefined;
+  breedName: string | null | undefined;
   awardsDescription: string; setAwardsDescription: (v: string) => void;
   prizeMoney: string; setPrizeMoney: (v: string) => void;
   hasBestVeteranInShow: boolean; setHasBestVeteranInShow: (v: boolean) => void;
@@ -1377,7 +1379,7 @@ function AwardsSection({
         <p className="text-xs text-muted-foreground">
           Tick the awards your show gives out. This is what the sponsors table and results recording page use.
         </p>
-        <AwardsPicker value={bestAwards} onChange={setBestAwards} showType={showType} showRuleset={isWusvShow ? 'wusv' : 'rkc'} />
+        <AwardsPicker value={bestAwards} onChange={setBestAwards} showType={showType} showRuleset={isWusvShow ? 'wusv' : 'rkc'} breedName={breedName} />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="awards" className="text-xs">Awards description text for the schedule</Label>

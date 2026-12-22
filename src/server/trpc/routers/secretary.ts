@@ -72,7 +72,7 @@ import { wizardStepPath, wizardStepLabel, type WizardStepKey } from '@/lib/show-
 import { isUnnumberedClassDef, looksLikeJuniorHandlingName, JUNIOR_HANDLING_USE_STANDARD_MESSAGE } from '@/lib/class-labels';
 import { compareClassDefinitionDefault } from '@/lib/class-order';
 import { applyShowClassOrder, insertClassesInOrder } from '@/server/services/class-order';
-import { BABY_PUPPY_NOT_ALLOWED_MESSAGE, classNameAllowedAtShow } from '@/lib/baby-puppy-rule';
+import { classNotAllowedReason } from '@/lib/class-allowed';
 import { buildWusvClassRows, loadWusvClassDefs } from '@/server/services/wusv-class-setup';
 import { newShowClassBreed } from '@/lib/show-class-breed';
 import { VARIETY_GROUP_NEEDED_MESSAGE, parseVarietyClassName, varietyNeedsGroup } from '@/lib/variety-class';
@@ -2139,6 +2139,7 @@ export const secretaryRouter = createTRPCRouter({
         ctx.db.query.shows.findFirst({
           where: eq(shows.id, input.showId),
           columns: { showScope: true, showRuleset: true, scheduleData: true, breedId: true },
+          with: { breed: { columns: { name: true } } },
         }),
         ctx.db.query.classDefinitions.findFirst({
           where: eq(classDefinitions.id, input.classDefinitionId),
@@ -2146,12 +2147,8 @@ export const secretaryRouter = createTRPCRouter({
         }),
       ]);
       if (!targetShow || !classDefinition) throw new TRPCError({ code: 'NOT_FOUND' });
-      if (!classNameAllowedAtShow(classDefinition.name, targetShow)) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: BABY_PUPPY_NOT_ALLOWED_MESSAGE,
-        });
-      }
+      const refused = classNotAllowedReason([classDefinition.name], { ...targetShow, breedName: targetShow.breed?.name });
+      if (refused) throw new TRPCError({ code: 'BAD_REQUEST', message: refused });
       if (varietyNeedsGroup(classDefinition.name) && input.classGroup == null && targetShow.scheduleData?.judgedOnGroupSystem) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: VARIETY_GROUP_NEEDED_MESSAGE });
       }
@@ -2208,14 +2205,11 @@ export const secretaryRouter = createTRPCRouter({
       const targetShow = await ctx.db.query.shows.findFirst({
         where: eq(shows.id, input.showId),
         columns: { showScope: true, showRuleset: true, breedId: true },
+        with: { breed: { columns: { name: true } } },
       });
       if (!targetShow) throw new TRPCError({ code: 'NOT_FOUND' });
-      if (classDefRows.some((row) => !classNameAllowedAtShow(row.name, targetShow))) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: BABY_PUPPY_NOT_ALLOWED_MESSAGE,
-        });
-      }
+      const refused = classNotAllowedReason(classDefRows.map((row) => row.name), { ...targetShow, breedName: targetShow.breed?.name });
+      if (refused) throw new TRPCError({ code: 'BAD_REQUEST', message: refused });
 
       const sortedClassDefIds = classDefRows.map((cd) => cd.id);
 

@@ -36,6 +36,7 @@ import { recordSvMeasurement } from '@/server/services/sv-measurement';
 import { formatSvMeasurement, svMeasurementBlock } from '@/lib/sv-measurement';
 import { settleResultWrite, takesRankedSvGrade } from '@/lib/sv-grading';
 import { judgeForClass } from '@/lib/judging/class-judge';
+import { classBreedHeading } from '@/lib/show-class-breed';
 
 /** Resolve a show slug or UUID to a UUID */
 async function resolveShowId(db: Database, idOrSlug: string): Promise<string> {
@@ -228,22 +229,29 @@ export const stewardRouter = createTRPCRouter({
           )]
         : null; // null = show all (no breed filtering)
 
-      const classes = await ctx.db.query.showClasses.findMany({
-        where: eq(showClasses.showId, input.showId),
-        with: {
-          classDefinition: true,
-          breed: true,
-          entryClasses: {
-            with: {
-              entry: {
-                columns: { id: true, status: true, deletedAt: true },
+      const [show, classes] = await Promise.all([
+        ctx.db.query.shows.findFirst({
+          where: eq(shows.id, input.showId),
+          columns: { showScope: true },
+          with: { breed: { columns: { name: true } } },
+        }),
+        ctx.db.query.showClasses.findMany({
+          where: eq(showClasses.showId, input.showId),
+          with: {
+            classDefinition: true,
+            breed: true,
+            entryClasses: {
+              with: {
+                entry: {
+                  columns: { id: true, status: true, deletedAt: true },
+                },
+                result: true,
               },
-              result: true,
             },
           },
-        },
-        orderBy: [asc(showClasses.sortOrder)],
-      });
+          orderBy: [asc(showClasses.sortOrder)],
+        }),
+      ]);
 
       // Filter to assigned breeds if applicable. Breed-null classes (Junior
       // Handling, Stakes, any-breed special awards) belong to no single breed, so
@@ -283,6 +291,7 @@ export const stewardRouter = createTRPCRouter({
           classNumber: sc.classNumber,
           classDefinition: sc.classDefinition,
           breed: sc.breed,
+          breedHeading: classBreedHeading(show!, sc),
           sex: sc.sex,
           sortOrder: sc.sortOrder,
           entryCount: confirmedEntries.length,
@@ -1060,7 +1069,7 @@ export const stewardRouter = createTRPCRouter({
       const showId = await resolveShowId(ctx.db, input.showId);
       const show = await ctx.db.query.shows.findFirst({
         where: eq(shows.id, showId),
-        with: { organisation: { columns: publicOrgColumns }, venue: true },
+        with: { organisation: { columns: publicOrgColumns }, venue: true, breed: { columns: { name: true } } },
       });
 
       if (!show) {
@@ -1175,7 +1184,7 @@ export const stewardRouter = createTRPCRouter({
           : (entry.dog?.registeredName ?? 'Unknown');
 
       for (const sc of classes) {
-        const breedName = sc.breed?.name ?? 'Any Breed';
+        const breedName = classBreedHeading(show, sc);
 
         if (!breedGroups.has(breedName)) {
           breedGroups.set(breedName, { breedName, classes: [] });

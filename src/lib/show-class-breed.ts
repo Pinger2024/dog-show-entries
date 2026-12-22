@@ -52,6 +52,19 @@ export function newShowClassBreed(
 
 
 /**
+ * The breed heading a class goes under on a results, steward or schedule page.
+ * ONE owner. A breed club's show has one breed, whichever of its classes happen
+ * to be saved with it: five pages read the class's own and split a German
+ * Shepherd show into "German Shepherd Dog" (Veteran) and "Any Breed" (the rest).
+ */
+export function classBreedHeading(
+  show: { showScope?: string | null; breed?: { name: string } | null },
+  cls: { breed?: { name: string } | null },
+): string {
+  return (isMultiBreedShow(show) ? cls.breed : (show.breed ?? cls.breed))?.name ?? 'Any Breed';
+}
+
+/**
  * The breed a class (or a judge-assignment row) is judged under — ONE owner,
  * read by the judge matcher (src/lib/judging/class-judge.ts) and every reader
  * that asks "which breed is this?" of a row that may name none.

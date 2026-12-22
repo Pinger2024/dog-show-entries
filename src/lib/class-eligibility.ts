@@ -21,7 +21,7 @@
  * Pure (no db imports).
  */
 import { differenceInMonths } from 'date-fns';
-import { isGsdBreed, isGsdOnlyClass } from './class-templates';
+import { isGsdBreed, isGsdOnlyClass } from './class-allowed';
 import { isJuniorHandler, svCoatDisplayName } from './class-labels';
 import { entryAgeError, isWithinAgeRange } from './date-utils';
 import { hasWorkingTitle, svAgeClassAllowed } from './sv-entry-readiness';

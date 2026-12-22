@@ -106,7 +106,7 @@ export default function StewardShowPage({
     typeof classes
   >();
   for (const sc of classes) {
-    const breedName = sc.breed?.name ?? 'Any Breed';
+    const breedName = sc.breedHeading;
     if (!breedMap.has(breedName)) breedMap.set(breedName, []);
     breedMap.get(breedName)!.push(sc);
   }

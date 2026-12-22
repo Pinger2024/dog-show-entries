@@ -1,4 +1,4 @@
-import { isGsdOnlyClass } from '@/lib/class-templates';
+import { isGsdOnlyClass } from '@/lib/class-allowed';
 
 /**
  * Pick the single age class to recommend for a dog, from the age-eligible
