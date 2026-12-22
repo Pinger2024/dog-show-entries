@@ -55,10 +55,11 @@ describe('NFC minimum age — one owner', () => {
 
     // 3 Nov 2026: the NFC floor and the competition rule are one decision,
     // `entryAgeError`, which calls isOldEnoughForNfc + nfcMinAgeMessage
-    // (guards/entry-age-gate-one-owner.test.ts).
+    // (guards/entry-age-gate-one-owner.test.ts). The exhibitor routers reach it
+    // through the class gate (services/entry-class-gate.ts).
     it(`${rel} calls the owner for the NFC age gate`, () => {
       const src = readFileSync(file, 'utf8');
-      expect(src).toMatch(/\bentryAgeError\(/);
+      expect(src).toMatch(/\b(entryAgeError|assertClassesOpenToEntry)\(/);
     });
   }
 

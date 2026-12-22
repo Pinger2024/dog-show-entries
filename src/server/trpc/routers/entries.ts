@@ -9,6 +9,8 @@ import {
 import { createTRPCRouter } from '../init';
 import { countPriorRegionalPayingDogs } from '@/server/services/regional-pricing';
 import { priceEntryClassChange } from '@/server/services/entry-change-pricing';
+import { assertClassesOpenToEntry } from '@/server/services/entry-class-gate';
+import { REGIONAL_ONE_CLASS_MESSAGE, oneClassOnly } from '@/lib/class-eligibility';
 import { entryWindowOpen } from '@/lib/show-status';
 import { entryWithdrawBlock, ENTRY_WITHDRAW_MESSAGES } from '@/lib/entry-edit-rules';
 import { renumberAfterRemoval } from '@/server/services/catalogue-numbering';
@@ -29,7 +31,6 @@ import {
   users,
   dogOwners,
   judgeAssignments,
-  dogSvProfile,
 } from '@/server/db/schema';
 import {
   createPaymentIntent,
@@ -37,10 +38,8 @@ import {
 } from '@/server/services/stripe';
 import { executeStripeRefund } from '@/server/services/stripe-refunds';
 import { amountChargedPence } from '@/lib/fee-calc';
-import { entryRequirements, pedigreeRequirementsMissing, entryBlockedMessage } from '@/lib/entry-requirements';
+import { entryRequirements, pedigreeRequirementsMissing } from '@/lib/entry-requirements';
 import { hasJudgingConflict } from '@/lib/judge-exhibitor-conflict';
-import { entryAgeError } from '@/lib/date-utils';
-import { svCoatDisplayName } from '@/lib/class-labels';
 import { dogAccessCondition } from '@/server/dog-access';
 import { dogsAlreadyEnteredAtShow } from '@/server/services/late-entry-surcharge';
 import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
@@ -151,9 +150,9 @@ export const entriesRouter = createTRPCRouter({
         }
       }
 
-      // Breed validation for individual classes (all show types). Fetched
-      // once and reused by the age check below. (Named to avoid shadowing the
-      // `entryClasses` schema table used by the inserts further down.)
+      // Which classes this dog may go in: breed, sex, coat, working title, age
+      // and what a regional entry's record must hold. ONE owner, shared with
+      // checkout and Edit Classes: assertClassesOpenToEntry.
       const entryShowClasses = await ctx.db.query.showClasses.findMany({
         where: and(
           inArray(showClasses.id, input.classIds),
@@ -161,49 +160,23 @@ export const entriesRouter = createTRPCRouter({
         ),
         with: { classDefinition: true },
       });
-      for (const sc of entryShowClasses) {
-        if (!sc.breedId || sc.classDefinition.type === 'junior_handler') continue;
-        if (sc.breedId !== dog.breedId) {
-          const dogName = dog.registeredName ?? 'This dog';
-          const breedName = dog.breed?.name ?? 'its breed';
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message: `${dogName} (${breedName}) cannot be entered in the class "${sc.classDefinition.name}" as it is restricted to a different breed.`,
-          });
-        }
-      }
-
-      // RKC age validation: competition age is judged against the specific
-      // class(es) entered, so Baby Puppy (4–6 months) isn't caught by the
-      // general 6-month floor.
-      if (dog.dateOfBirth) {
-        const showDate = new Date(show.startDate);
-        const dob = new Date(dog.dateOfBirth);
-        const dogName = dog.registeredName ?? 'This dog';
-
-        // ONE owner for the NFC floor and the competition rule:
-        // entryAgeError (src/lib/date-utils.ts).
-        const ageError = entryAgeError({
-          dogName,
-          dob,
-          showDate,
-          isNfc: input.isNfc,
-          classes: entryShowClasses.map((sc) => sc.classDefinition),
-        });
-        if (ageError) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: ageError });
-        }
-      }
+      await assertClassesOpenToEntry(ctx.db, {
+        show,
+        entryType: 'standard',
+        isNfc: input.isNfc,
+        dog,
+        classes: entryShowClasses,
+      });
 
       // WUSV / regional rule (Amanda 2026-05-26): one class per dog at a
       // regional show, and once a dog is on the show they can't be entered
       // again. Mirrors the same guard on the exhibitor checkout path in
       // orders.ts createOrder.
-      if (show.showRuleset === 'wusv' && !input.isNfc) {
+      if (oneClassOnly(show, { isNfc: input.isNfc })) {
         if (input.classIds.length > 1) {
           throw new TRPCError({
             code: 'BAD_REQUEST',
-            message: 'At a regional show, a dog can only be entered in one class. Please pick a single class.',
+            message: REGIONAL_ONE_CLASS_MESSAGE,
           });
         }
         if (await dogAlreadyOnRegional(ctx.db, input.dogId, input.showId)) {
@@ -278,46 +251,6 @@ export const entriesRouter = createTRPCRouter({
           code: 'BAD_REQUEST',
           message: 'One or more classes are invalid for this show',
         });
-      }
-
-      // WUSV coat type validation: if the class specifies a coat type, the dog must match
-      if (show.showRuleset === 'wusv' && dog.coatType) {
-        for (const sc of selectedClasses) {
-          if (sc.svCoatType && sc.svCoatType !== dog.coatType) {
-            const expected = svCoatDisplayName(sc.svCoatType);
-            const actual = svCoatDisplayName(dog.coatType);
-            throw new TRPCError({
-              code: 'BAD_REQUEST',
-              message: `This class is for ${expected} dogs but your dog is registered as ${actual}. Please select the correct class.`,
-            });
-          }
-        }
-      }
-
-      // SV regional entry requirements (Amanda 2026-05-28): every dog needs
-      // a registration number + microchip; Junior class and above need the
-      // hip/elbow/DNA triad; Working class also needs a working title.
-      // Single source of truth shared with the exhibitor checkout path.
-      {
-        const svProfile = await ctx.db.query.dogSvProfile.findFirst({
-          where: eq(dogSvProfile.dogId, dog.id),
-        });
-        const { sv: missing } = entryRequirements({
-          dog,
-          svProfile,
-          showRuleset: show.showRuleset,
-          entryType: 'standard',
-          isNfc: input.isNfc,
-          classNames: selectedClasses
-            .map((sc) => sc.classDefinition?.name)
-            .filter((n): n is string => !!n),
-        });
-        if (missing.length > 0) {
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message: entryBlockedMessage(dog.registeredName, missing),
-          });
-        }
       }
 
       // Calculate total fee for the new classes
@@ -508,6 +441,8 @@ export const entriesRouter = createTRPCRouter({
             },
           },
           payments: true,
+          // Edit Classes: which Junior Handling class the handler's age allows.
+          juniorHandlerDetails: { columns: { dateOfBirth: true } },
           // Extras (add-extras-to-entry, 2026-09-21) live on the entry's
           // order — read via that one relation, never a second query.
           order: {

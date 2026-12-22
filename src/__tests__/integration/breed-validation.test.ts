@@ -150,22 +150,28 @@ describe('orders.checkout breed validation — class-level (any show scope)', ()
     ).rejects.toThrow(/restricted to a different breed/);
   });
 
-  it('skips class breed check for junior_handler classes (any breed allowed)', async () => {
+  it('a Junior Handling class takes a handler whatever its breed says, and never a dog\'s own entry', async () => {
     const { exhibitor, show, showClass } = await setupExhibitorAndShow({
       showBreedId: null, // no show-level restriction
       showScope: 'group',
       classType: 'junior_handler',
       // classBreedId stays as showBreed but JH bypasses
     });
-    const wrongBreed = await makeBreed();
-    const dog = await makeDog({ ownerId: exhibitor.id, breedId: wrongBreed.id });
     const caller = createTestCaller(exhibitor);
-
     const result = await caller.orders.checkout({
       showId: show.id,
-      entries: [{ entryType: 'standard', dogId: dog.id, classIds: [showClass.id], isNfc: false }],
+      entries: [{ entryType: 'junior_handler', handlerName: 'Young Handler', handlerDob: '2016-05-01', classIds: [showClass.id], isNfc: false }],
     });
     expect(result).toBeDefined();
+
+    // No screen has ever offered this; the server now says so too (22 Dec 2026).
+    const dog = await makeDog({ ownerId: exhibitor.id, breedId: (await makeBreed()).id });
+    await expect(
+      caller.orders.checkout({
+        showId: show.id,
+        entries: [{ entryType: 'standard', dogId: dog.id, classIds: [showClass.id], isNfc: false }],
+      }),
+    ).rejects.toThrow(/Junior Handling/);
   });
 
   it('does not enforce the show-level breed gate on group shows', async () => {

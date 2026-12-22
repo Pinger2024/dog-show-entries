@@ -63,6 +63,13 @@ describe('entry class-change pricing — one owner', () => {
     expect(previewBody).not.toMatch(/ctx\.db\.(update|insert|delete)\(/);
   });
 
+  it('the edit page forgets the old entry once a change is saved, so the entry page shows the new class', () => {
+    const src = readFileSync(EDIT_PAGE, 'utf8');
+    expect(src).toContain('utils.entries.getById.invalidate({ id: entryId })');
+    // The one way back after a save. The other push is the "can't be changed" button.
+    expect(src.match(/void backToEntry\(\)|await backToEntry\(\)/g)).toHaveLength(2);
+  });
+
   it('the edit page does not compute a price — it uses previewUpdate', () => {
     const src = readFileSync(EDIT_PAGE, 'utf8');
     expect(src).toContain('previewUpdate');
