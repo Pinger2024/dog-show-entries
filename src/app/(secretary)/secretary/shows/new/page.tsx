@@ -119,7 +119,6 @@ const classSexArrangements = [
 ] as const;
 
 import { SHOW_TIMES } from '@/lib/show-times';
-import { demoFeatureOn } from '@/lib/demo-features';
 
 export const createShowSchema = z.object({
   // Step 1 - Basic Info
@@ -1465,9 +1464,7 @@ export default function NewShowPage() {
                   All-Breed Classes
                 </CardTitle>
                 <CardDescription>
-                  {demoFeatureOn('copyClasses')
-                    ? 'The quickest way is to copy a show you have run before. You can change any breed afterwards.'
-                    : 'Choose the breeds, then the classes they all start with. You can change any breed afterwards.'}
+                  The quickest way is to copy a show you have run before. You can change any breed afterwards.
                 </CardDescription>
               </CardHeader>
               <CardContent>

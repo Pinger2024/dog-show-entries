@@ -5,7 +5,6 @@ import { db } from '@/server/db';
 import { users } from '@/server/db/schema';
 import { readSchedule } from '@/lib/schedule-import/read-schedule';
 import { ScheduleTextError, scheduleLines } from '@/server/services/schedule-text';
-import { demoFeatureOn } from '@/lib/demo-features';
 
 // Reads the breeds and classes out of a previous show's schedule and hands them
 // back for the secretary to check. The file is not kept: a schedule carries
@@ -25,7 +24,6 @@ const PROBLEM: Record<ScheduleTextError['problem'], string> = {
 const problem = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function POST(request: NextRequest) {
-  if (!demoFeatureOn('copyClasses')) return problem('Not found', 404);
   const session = await auth();
   if (!session?.user?.id) return problem('Please sign in again.', 401);
   const user = await db.query.users.findFirst({ where: eq(users.id, session.user.id), columns: { role: true } });
