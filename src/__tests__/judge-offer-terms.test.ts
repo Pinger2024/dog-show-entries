@@ -318,20 +318,20 @@ describe('the breed names come from the breed line\'s own builder', () => {
     const r = buildJudgeBreedAndClassification(
       [{ kind: 'breed', breed: { name: 'Beagle' }, sex: 'dog' }, { kind: 'breed', breed: { name: 'Basset Hound' }, sex: null }],
       ['Beagle', 'Basset Hound'],
-      'Spring Open Show',
+      { name: 'Spring Open Show', showClasses: [] },
     );
     expect(r.breedNames).toEqual(['Beagle', 'Basset Hound']);
   });
 
   it('a single-breed show whose assignment has no breed id still names the breed', async () => {
     const { buildJudgeBreedAndClassification } = await import('@/lib/judge-breed-classification');
-    const r = buildJudgeBreedAndClassification([{ kind: 'breed', breed: null, sex: 'bitch' }], GSD, 'Spring Open Show');
+    const r = buildJudgeBreedAndClassification([{ kind: 'breed', breed: null, sex: 'bitch' }], GSD, { name: 'Spring Open Show', showClasses: [] });
     expect(r.breedNames).toEqual(GSD);
   });
 
   it('no named breed → empty, never the show name', async () => {
     const { buildJudgeBreedAndClassification } = await import('@/lib/judge-breed-classification');
-    const r = buildJudgeBreedAndClassification([], [], 'Spring Open Show');
+    const r = buildJudgeBreedAndClassification([], [], { name: 'Spring Open Show', showClasses: [] });
     expect(r.breedLine).toBe('Spring Open Show');
     expect(r.breedNames).toEqual([]);
   });

@@ -5,6 +5,7 @@ import { Resend } from 'resend';
 import { db } from '@/server/db';
 import { feedback } from '@/server/db/schema';
 import { INBOUND_EMAIL_DOMAIN } from '@/lib/email-addresses';
+import { replyToPerson } from '@/lib/email-reply-to';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -30,10 +31,8 @@ function extractEmail(address: string): string {
   return (match ? match[1] : address).trim().toLowerCase();
 }
 
-function addressedToUs(recipients: string[]): boolean {
-  const domainSuffix = `@${INBOUND_EMAIL_DOMAIN.toLowerCase()}`;
-  return recipients.some((addr) => extractEmail(addr).endsWith(domainSuffix));
-}
+const isOurs = (address: string): boolean =>
+  extractEmail(address).endsWith(`@${INBOUND_EMAIL_DOMAIN.toLowerCase()}`);
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
@@ -83,12 +82,18 @@ export async function POST(request: NextRequest) {
   const data = payload.data;
 
   const recipients = [...(data.to ?? []), ...(data.cc ?? [])];
-  if (!addressedToUs(recipients)) {
+  if (!recipients.some(isOurs)) {
     console.log(
       `[resend-webhook] Ignored — recipient not ours (to: ${(data.to ?? []).join(', ')}${data.cc ? `, cc: ${data.cc.join(', ')}` : ''})`
     );
     return NextResponse.json({ ignored: true, reason: 'recipient not ours' });
   }
+
+  // A reply to a club's email goes to the club, with this copy to us
+  // (src/lib/email-reply-to.ts). Say so, or we answer a question the club
+  // is already answering.
+  const alsoSentTo = [...new Set(recipients.filter((r) => !isOurs(r)).map(extractEmail))];
+  const copyNote = alsoSentTo.length > 0 ? `Also sent to ${alsoSentTo.join(', ')}.` : null;
 
   // Parse sender — could be "Name <email>" or just "email"
   const fromMatch = data.from.match(/^(.+?)\s*<(.+)>$/);
@@ -124,6 +129,7 @@ export async function POST(request: NextRequest) {
         textBody,
         htmlBody,
         inReplyToSubject,
+        notes: copyNote,
       })
       .onConflictDoNothing({ target: feedback.resendEmailId })
       .returning({ id: feedback.id });
@@ -139,7 +145,8 @@ export async function POST(request: NextRequest) {
 
     // Notify Michael about new feedback — only on a genuinely new row.
     const notifyEmail = process.env.FEEDBACK_NOTIFY_EMAIL;
-    if (isNewFeedback && notifyEmail) {
+    // …and not when Michael is the one who wrote it.
+    if (isNewFeedback && notifyEmail && extractEmail(fromEmail) !== notifyEmail.toLowerCase()) {
       // Escape HTML to prevent XSS via malicious email sender names/subjects
       const displaySender = fromName ? `${escapeHtml(fromName)} &lt;${escapeHtml(fromEmail)}&gt;` : escapeHtml(fromEmail);
       const preview = textBody ? escapeHtml(textBody.slice(0, 500)) : '(No text body)';
@@ -147,10 +154,11 @@ export async function POST(request: NextRequest) {
         .send({
           from: process.env.EMAIL_FROM ?? 'Remi <noreply@remishowmanager.co.uk>',
           to: notifyEmail,
+          replyTo: replyToPerson(fromEmail),
           subject: `New feedback from ${fromName ?? fromEmail}`,
           html: `<p><strong>From:</strong> ${displaySender}</p>
 <p><strong>Subject:</strong> ${escapeHtml(data.subject || '(No subject)')}</p>
-<hr>
+${copyNote ? `<p><strong>${escapeHtml(copyNote)}</strong> This is our copy.</p>\n` : ''}<hr>
 <p>${preview}</p>
 <hr>
 <p><a href="https://remishowmanager.co.uk/feedback">View in Remi</a></p>`,

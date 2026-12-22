@@ -17,7 +17,7 @@ import { computeSvClassRatings } from '@/lib/sv-grading';
 import { buildClassLabelMap, svCoatDisplayName, svDisplayAge } from '@/lib/class-labels';
 import { resend, FROM, emailHeader } from '@/server/services/email';
 import { BRAND } from '@/lib/brand';
-import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
+import { replyToPerson } from '@/lib/email-reply-to';
 import { isLiveEntry } from '@/lib/entry-counts';
 import { html, rawHtml, type SafeHtml } from '@/lib/html-escape';
 import { judgeForClass } from '@/lib/judging/class-judge';
@@ -234,7 +234,7 @@ export async function GET(
   const judging = buildJudgeBreedAndClassification(allAssignments, showBreedNamesForJudging({
     breed: show.breed,
     showClasses: showClassRows,
-  }), show.name);
+  }), { name: show.name, showClasses: showClassRows });
   const judgesTheBreed = allAssignments.some((a) => isBreedRow(a) || isRefereeRow(a));
   const breedsText = judgesTheBreed ? judging.breedLine : judging.classificationLine;
 
@@ -498,7 +498,7 @@ export async function POST(
       await resend.emails.send({
         from: emailFrom,
         to: toAddresses,
-        replyTo: FEEDBACK_REPLY_TO,
+        replyTo: replyToPerson(judge.contactEmail),
         subject: `Results Approved — ${judge.name} for ${show.name}`,
         html: html`
 <!DOCTYPE html>
@@ -594,7 +594,7 @@ export async function POST(
       await resend.emails.send({
         from: emailFrom,
         to: toAddresses,
-        replyTo: FEEDBACK_REPLY_TO,
+        replyTo: replyToPerson(judge.contactEmail),
         subject: `Results Query — ${judge.name} for ${show.name}`,
         html: html`
 <!DOCTYPE html>

@@ -17,6 +17,7 @@
  * client component as well as from server routers/services.
  */
 import { classNameWithGroup } from './variety-class';
+import { svCoatDisplayName } from './class-labels';
 import {
   KIND_META,
   isJudgeAssignmentKind,
@@ -50,6 +51,28 @@ export const judgeClassificationWith = {
   showClass: { with: { classDefinition: true } },
 } as const;
 
+/** The show, as the builder reads it: its name, and its classes' coats (a
+ *  regional splits every class by coat; no other show's class has one). */
+export interface ShowForClassification {
+  name: string;
+  showClasses: { svCoatType?: 'stock' | 'long_stock' | null }[];
+}
+
+/** For a query that loads the show only for this builder. */
+export const showCoatsWith = { showClasses: { columns: { svCoatType: true } } } as const;
+
+/**
+ * ", Long Coat and Short Coat" for a regional, '' for any other show. A judge
+ * asked a regional's offer "Only long coat?????" (15 Dec 2026, Mandy 8587):
+ * the club is the National Longcoat, and the offer named no coats.
+ */
+function coatsText(show: ShowForClassification | undefined): string {
+  const names = (['long_stock', 'stock'] as const)
+    .filter((coat) => show?.showClasses.some((sc) => sc.svCoatType === coat))
+    .map(svCoatDisplayName);
+  return names.length > 0 ? `, ${names.join(' and ')}` : '';
+}
+
 export interface JudgeBreedAndClassification {
   breedLine: string;
   classificationLine: string;
@@ -78,11 +101,11 @@ export function showBreedNamesForJudging(show: {
 export function buildJudgeBreedAndClassification(
   assignments: JudgeAssignmentForClassification[],
   showBreedNames: string[],
-  showName?: string,
+  show?: ShowForClassification,
 ): JudgeBreedAndClassification {
   const fallbackBreed = showBreedNames.length > 0
     ? showBreedNames.join(', ')
-    : (showName ?? 'All breeds');
+    : (show?.name ?? 'All breeds');
 
   const breeds = new Set<string>();
   const classifications = new Set<string>();
@@ -153,7 +176,7 @@ export function buildJudgeBreedAndClassification(
       const sexLabel = hasBoth || (hasDog && hasBitch)
         ? 'Dogs & Bitches'
         : hasDog ? 'Dogs' : hasBitch ? 'Bitches' : '';
-      classifications.add(sexLabel ? `${breed} ${sexLabel} classes` : `${breed} classes`);
+      classifications.add(`${sexLabel ? `${breed} ${sexLabel}` : breed} classes${coatsText(show)}`);
     }
   }
   for (const line of refereeLines) classifications.add(line);

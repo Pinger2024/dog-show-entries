@@ -7,7 +7,7 @@ import { users, passwordResetTokens } from '@/server/db/schema';
 import { emailHeader } from './email';
 import { findPersonByEmail } from './people';
 import { BRAND } from '@/lib/brand';
-import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
+import { REPLY_TO_REMI } from '@/lib/email-reply-to';
 import { APP_URL } from '@/lib/app-url';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -99,7 +99,7 @@ export async function requestPasswordReset(email: string, opts: { firstPassword?
   const result = await resend.emails.send({
     from: FROM,
     to: user.email,
-    replyTo: FEEDBACK_REPLY_TO,
+    replyTo: REPLY_TO_REMI,
     subject: copy.subject,
     text: [
       copy.textHeading,

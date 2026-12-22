@@ -9,7 +9,7 @@ import { verifyPasswordSignIn } from '@/server/services/password-sign-in';
 import * as schema from '@/server/db/schema';
 import { Resend as ResendClient } from 'resend';
 import { BRAND } from '@/lib/brand';
-import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
+import { REPLY_TO_REMI } from '@/lib/email-reply-to';
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
@@ -42,7 +42,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         await resend.emails.send({
           from,
           to: email,
-          replyTo: FEEDBACK_REPLY_TO,
+          replyTo: REPLY_TO_REMI,
           subject: 'Your Remi sign-in link',
           text: [
             'Sign in to Remi',

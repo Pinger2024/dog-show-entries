@@ -462,7 +462,7 @@ export function JudgesSection({ showId }: { showId: string }) {
     const { breedLine, classifications, breedNames } = buildJudgeBreedAndClassification(
       judgeAssignments,
       showBreedNames,
-      showData?.name,
+      showData && { name: showData.name, showClasses: showData.showClasses ?? [] },
     );
     return { breedLine, classificationLines: classifications, breedNames };
   }

@@ -14,7 +14,7 @@ import {
 } from '@/server/db/schema';
 import { generateToken, getBaseUrl, assignRole } from '@/server/lib/utils';
 import { BRAND } from '@/lib/brand';
-import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
+import { replyToPerson, REPLY_TO_REMI } from '@/lib/email-reply-to';
 
 const resend = process.env.RESEND_API_KEY
   ? new Resend(process.env.RESEND_API_KEY)
@@ -115,7 +115,7 @@ export const secretaryApplicationsRouter = createTRPCRouter({
             return resend.emails.send({
               from: 'Remi <noreply@remishowmanager.co.uk>',
               to: adminEmails,
-              replyTo: FEEDBACK_REPLY_TO,
+              replyTo: replyToPerson(ctx.session.user.email),
               subject: `New Secretary Registered: ${input.organisationName}`,
               html: `
                 <div style="font-family: 'Hanken Grotesk', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; background-color: ${BRAND.paper}; padding: 28px 24px; color: ${BRAND.ink}; border: 1px solid ${BRAND.line}; border-radius: 14px;">
@@ -293,7 +293,7 @@ export const secretaryApplicationsRouter = createTRPCRouter({
           const approvalResult = await resend.emails.send({
             from: 'Remi <noreply@remishowmanager.co.uk>',
             to: [application.contactEmail],
-            replyTo: FEEDBACK_REPLY_TO,
+            replyTo: REPLY_TO_REMI,
             subject: `Your Remi Secretary Application Has Been Approved!`,
             html: `
               <div style="font-family: 'Hanken Grotesk', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; background-color: ${BRAND.paper}; padding: 28px 24px; color: ${BRAND.ink}; border: 1px solid ${BRAND.line}; border-radius: 14px;">
@@ -354,7 +354,7 @@ export const secretaryApplicationsRouter = createTRPCRouter({
           const rejectionResult = await resend.emails.send({
             from: 'Remi <noreply@remishowmanager.co.uk>',
             to: [application.contactEmail],
-            replyTo: FEEDBACK_REPLY_TO,
+            replyTo: REPLY_TO_REMI,
             subject: `Update on Your Remi Secretary Application`,
             html: `
               <div style="font-family: 'Hanken Grotesk', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; background-color: ${BRAND.paper}; padding: 28px 24px; color: ${BRAND.ink}; border: 1px solid ${BRAND.line}; border-radius: 14px;">

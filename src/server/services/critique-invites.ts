@@ -58,9 +58,9 @@ export async function inviteJudgeForCritiques(
     db.query.judges.findFirst({ where: eq(judges.id, input.judgeId), columns: { id: true, name: true } }),
     db.query.shows.findFirst({
       where: eq(shows.id, input.showId),
-      columns: { id: true, name: true, startDate: true },
-      // The club's NAME only — never the whole organisation row.
-      with: { organisation: { columns: { name: true } } },
+      columns: { id: true, name: true, startDate: true, secretaryEmail: true },
+      // The club's name and contact address only — never the whole organisation row.
+      with: { organisation: { columns: { name: true, contactEmail: true } } },
     }),
   ]);
   if (!judge) throw new TRPCError({ code: 'NOT_FOUND', message: 'Judge not found' });
@@ -111,6 +111,7 @@ export async function inviteJudgeForCritiques(
       showDate: showRow.startDate,
       link,
       clubName: showRow.organisation?.name,
+      show: showRow,
     });
   } catch (err) {
     console.error(`[critiques] Failed to send invite email to ${input.email}:`, err);
@@ -231,8 +232,8 @@ export async function runCritiqueReminders(db: Database, today: string) {
     with: {
       judge: { columns: { name: true } },
       show: {
-        columns: { id: true, name: true, startDate: true, endDate: true, status: true, showRuleset: true, showType: true },
-        with: { organisation: { columns: { name: true } } },
+        columns: { id: true, name: true, startDate: true, endDate: true, status: true, showRuleset: true, showType: true, secretaryEmail: true },
+        with: { organisation: { columns: { name: true, contactEmail: true } } },
       },
     },
   });
@@ -262,6 +263,7 @@ export async function runCritiqueReminders(db: Database, today: string) {
         showDate: doc.show.startDate,
         link: critiqueLink(doc.uploadToken),
         clubName: doc.show.organisation?.name,
+        show: doc.show,
       });
       summary.reminded++;
     } catch (err) {

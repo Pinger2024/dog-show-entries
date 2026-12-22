@@ -11,6 +11,7 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import { db } from '@/server/db';
 import { orders } from '@/server/db/schema';
 import { publicOrgColumns } from '@/server/trpc/public-org-columns';
+import type { ReplyShow } from '@/lib/email-reply-to';
 import { isParkingKind } from '@/lib/sundry-kind';
 import { sanitizeFilename } from '@/lib/slugify';
 import { stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
@@ -21,6 +22,8 @@ export type GeneratedParkingPass = {
   filename: string;
   exhibitor: { name: string | null; email: string | null } | null;
   showName: string;
+  /** Whose club a reply to the pass goes to. */
+  show: ReplyShow;
 };
 
 /**
@@ -89,5 +92,6 @@ export async function generateParkingPassPdf(orderId: string): Promise<Generated
     filename,
     exhibitor: order.exhibitor,
     showName: order.show.name,
+    show: order.show,
   };
 }

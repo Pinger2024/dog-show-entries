@@ -262,6 +262,7 @@ export const critiquesRouter = createTRPCRouter({
           await sendCritiqueSubmittedEmail({
             secretaryEmail: doc.show.secretaryEmail,
             judgeName: doc.judge.name,
+            judgeEmail: doc.invitedEmail,
             showName: doc.show.name,
             showIdOrSlug: doc.show.slug ?? doc.show.id,
           });

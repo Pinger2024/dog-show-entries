@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { feedback } from '@/server/db/schema';
+import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
 import { testDb } from '../helpers/db';
 import { resendMocks } from '../helpers/resend-mocks';
 
@@ -89,6 +90,43 @@ describe('POST /api/webhooks/resend', () => {
     expect(row?.subject).toBe('Re: A bug I noticed');
     expect(row?.inReplyToSubject).toBe('A bug I noticed'); // "Re: " stripped
     expect(row?.source).toBe('email');
+  });
+
+  describe('a reply that also went to the club (Remi gets a copy)', () => {
+    const received = (email_id: string, from: string, to: string[]) => ({
+      type: 'email.received',
+      data: { email_id, from, to, subject: 'Re: Judging Offer', text: 'Only long coat?', html: '', created_at: new Date().toISOString() },
+    });
+    const NOTIFY = 'founder@example.com';
+    beforeEach(() => {
+      resendMocks.send.mockClear();
+      process.env.FEEDBACK_NOTIFY_EMAIL = NOTIFY;
+    });
+    const row = (id: string) => testDb.query.feedback.findFirst({ where: eq(feedback.resendEmailId, id) });
+    const notices = () => (resendMocks.send.mock.calls as unknown as [{ to: string; replyTo: string[]; html: string }][]).map((c) => c[0]);
+
+    it('says who else has it, in the inbox and in the notice, and a reply to the notice reaches the sender', async () => {
+      svixPayload = received('em_copy', 'Judge <judge@example.com>', ['Club Sec <sec@club.example.com>', 'feedback@inbound.remishowmanager.co.uk']);
+      await resendWebhookPOST(svixRequest() as never);
+      expect((await row('em_copy'))?.notes).toBe('Also sent to sec@club.example.com.');
+      expect(notices()).toHaveLength(1);
+      expect(notices()[0]!.html).toContain('Also sent to sec@club.example.com.');
+      expect(notices()[0]!.replyTo).toEqual(['judge@example.com', FEEDBACK_REPLY_TO]);
+    });
+
+    it('sent to Remi alone: no note', async () => {
+      svixPayload = received('em_ours', 'judge@example.com', ['feedback@inbound.remishowmanager.co.uk']);
+      await resendWebhookPOST(svixRequest() as never);
+      expect((await row('em_ours'))?.notes).toBeNull();
+      expect(notices()[0]!.html).not.toContain('Also sent to');
+    });
+
+    it("the founder's own reply is kept but never announced back to them", async () => {
+      svixPayload = received('em_founder', `Founder <${NOTIFY}>`, ['judge@example.com', 'feedback@inbound.remishowmanager.co.uk']);
+      await resendWebhookPOST(svixRequest() as never);
+      expect(await row('em_founder')).toBeTruthy();
+      expect(notices()).toHaveLength(0);
+    });
   });
 
   it('handles a from address without display name', async () => {

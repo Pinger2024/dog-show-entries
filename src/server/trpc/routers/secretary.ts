@@ -59,7 +59,7 @@ import { atcNumberForShow } from '@/lib/registration-flags';
 import { computePrizeCardCounts } from '@/lib/prize-card-counts';
 import { optionalTypedText, requiredTypedText } from '@/lib/typed-text';
 import { BRAND } from '@/lib/brand';
-import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
+import { replyToClub } from '@/lib/email-reply-to';
 import { checkOwnerRecord, type OwnerCheckIssue } from '@/lib/catalogue-data-checks';
 import {
   requiredGuarantorCount,
@@ -221,7 +221,7 @@ function buildJudgeBreedText(
   return [...new Set(parts)].join(', ') || 'All breeds';
 }
 
-import { buildJudgeBreedAndClassification, judgeClassificationWith } from '@/lib/judge-breed-classification';
+import { buildJudgeBreedAndClassification, judgeClassificationWith, showCoatsWith } from '@/lib/judge-breed-classification';
 import { judgeOfferDetails, judgeOfferShowWith, renderJudgeOfferEmail } from '@/server/services/judge-offer-email';
 
 /**
@@ -4951,7 +4951,7 @@ export const secretaryRouter = createTRPCRouter({
         const result = await resend.emails.send({
           from: emailFrom,
           to: input.judgeEmail,
-          replyTo: FEEDBACK_REPLY_TO,
+          replyTo: replyToClub(show),
           subject,
           html,
         });
@@ -5033,7 +5033,7 @@ export const secretaryRouter = createTRPCRouter({
         const result = await resend.emails.send({
           from: emailFrom,
           to: contract.judgeEmail,
-          replyTo: FEEDBACK_REPLY_TO,
+          replyTo: replyToClub(show),
           subject,
           html,
         });
@@ -5064,7 +5064,7 @@ export const secretaryRouter = createTRPCRouter({
       const contract = await ctx.db.query.judgeContracts.findFirst({
         where: eq(judgeContracts.id, input.contractId),
         with: {
-          show: { with: { venue: true, organisation: true, breed: true } },
+          show: { with: { venue: true, organisation: true, breed: true, ...showCoatsWith } },
           judge: true,
         },
       });
@@ -5101,7 +5101,7 @@ export const secretaryRouter = createTRPCRouter({
       const { breedLine, classificationLine } = buildJudgeBreedAndClassification(
         assignments,
         show.breed ? [show.breed.name] : [],
-        show.name,
+        show,
       );
 
       const ringNums = assignments.filter((a) => a.ring).map((a) => `Ring ${a.ring!.number}`);
@@ -5217,7 +5217,7 @@ export const secretaryRouter = createTRPCRouter({
         const result = await resend.emails.send({
           from: emailFrom,
           to: contract.judgeEmail,
-          replyTo: FEEDBACK_REPLY_TO,
+          replyTo: replyToClub(show),
           subject: `Appointment Confirmed — ${show.name}`,
           html,
         });
@@ -5571,7 +5571,7 @@ export const secretaryRouter = createTRPCRouter({
           const offerResult = await resend.emails.send({
             from: emailFrom,
             to: judge.contactEmail,
-            replyTo: FEEDBACK_REPLY_TO,
+            replyTo: replyToClub(show),
             subject,
             html,
           });
@@ -5604,7 +5604,7 @@ export const secretaryRouter = createTRPCRouter({
           eq(judgeContracts.stage, 'offer_accepted')
         ),
         with: {
-          show: { with: { venue: true, organisation: true, breed: true } },
+          show: { with: { venue: true, organisation: true, breed: true, ...showCoatsWith } },
           judge: true,
         },
       });
@@ -5646,7 +5646,7 @@ export const secretaryRouter = createTRPCRouter({
           const { breedLine, classificationLine } = buildJudgeBreedAndClassification(
             assignments,
             show.breed ? [show.breed.name] : [],
-            show.name,
+            show,
           );
           const ringsText = assignments.filter((a) => a.ring).map((a) => `Ring ${a.ring!.number}`).join(', ') || 'TBC';
           const orgName = show.organisation?.name ?? 'the Show Society';
@@ -5677,7 +5677,7 @@ export const secretaryRouter = createTRPCRouter({
           const confirmResult = await resend.emails.send({
             from: emailFrom,
             to: contract.judgeEmail,
-            replyTo: FEEDBACK_REPLY_TO,
+            replyTo: replyToClub(show),
             subject: `Appointment Confirmed — ${show.name}`,
             html: `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
 <body style="margin:0;padding:0;background-color:${BRAND.paper};font-family:'Hanken Grotesk',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
@@ -5805,7 +5805,7 @@ export const secretaryRouter = createTRPCRouter({
       });
 
       // What they judge, in the offer's words (buildJudgeBreedAndClassification).
-      const judging = buildJudgeBreedAndClassification(assignments, show.breed ? [show.breed.name] : [], show.name);
+      const judging = buildJudgeBreedAndClassification(assignments, show.breed ? [show.breed.name] : [], { name: show.name, showClasses: showClassRows });
       const judgesTheBreed = assignments.some((a) => isBreedRow(a) || isRefereeRow(a));
       const breedsText = judgesTheBreed ? judging.breedLine : judging.classificationLine;
       const totalEntries = classEntries.reduce((sum, c) => sum + c.entryCount, 0);
@@ -5822,7 +5822,7 @@ export const secretaryRouter = createTRPCRouter({
       const entryNumbersResult = await resend.emails.send({
         from: emailFrom,
         to: judge.contactEmail,
-        replyTo: FEEDBACK_REPLY_TO,
+        replyTo: replyToClub(show),
         subject: `Entry Numbers — ${show.name}`,
         html: `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
 <body style="margin:0;padding:0;background-color:${BRAND.paper};font-family:'Hanken Grotesk',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
@@ -5922,7 +5922,7 @@ export const secretaryRouter = createTRPCRouter({
       const thankYouResult = await resend.emails.send({
         from: emailFrom,
         to: judge.contactEmail,
-        replyTo: FEEDBACK_REPLY_TO,
+        replyTo: replyToClub(show),
         subject: `Thank You — ${show.name}`,
         html: `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
 <body style="margin:0;padding:0;background-color:${BRAND.paper};font-family:'Hanken Grotesk',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
@@ -7187,7 +7187,7 @@ export const secretaryRouter = createTRPCRouter({
 
       const show = await ctx.db.query.shows.findFirst({
         where: eq(shows.id, input.showId),
-        with: { organisation: true, breed: true },
+        with: { organisation: true, breed: true, ...showCoatsWith },
       });
 
       if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
@@ -7221,6 +7221,7 @@ export const secretaryRouter = createTRPCRouter({
             startDate: show.startDate,
             slug: show.slug,
             id: show.id,
+            secretaryEmail: show.secretaryEmail,
             organisation: show.organisation,
           },
           approvalToken: sharedToken,
@@ -7229,7 +7230,7 @@ export const secretaryRouter = createTRPCRouter({
           ...buildJudgeBreedAndClassification(
             assignments,
             show.breed ? [show.breed.name] : [],
-            show.name,
+            show,
           ),
         });
       } catch (error) {

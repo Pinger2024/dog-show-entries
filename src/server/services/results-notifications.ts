@@ -16,7 +16,7 @@ import { svCoatDisplayName, svDisplayAge } from '@/lib/class-labels';
 import { buildResultsSubject } from '@/lib/results-subject';
 import { resend, FROM, APP_URL, btn, emailHeader, emailFooter } from './email';
 import { BRAND } from '@/lib/brand';
-import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
+import { replyToClub, REPLY_TO_REMI } from '@/lib/email-reply-to';
 
 const placementColor: Record<number, string> = {
   1: BRAND.green,
@@ -90,7 +90,7 @@ export async function sendExhibitorResultsEmails(showId: string) {
   }
 
   const resultsUrl = `${APP_URL}/shows/${show.slug ?? show.id}/results`;
-  const emailPayloads: { from: string; to: string; replyTo: string; subject: string; html: string }[] = [];
+  const emailPayloads: { from: string; to: string; replyTo: string[]; subject: string; html: string }[] = [];
 
   for (const [, exhibitor] of byExhibitor) {
     const dogSections = exhibitor.entries.map((entry) => {
@@ -183,7 +183,7 @@ export async function sendExhibitorResultsEmails(showId: string) {
     emailPayloads.push({
       from: FROM,
       to: exhibitor.email,
-      replyTo: FEEDBACK_REPLY_TO,
+      replyTo: replyToClub(show),
       subject,
       html,
     });
@@ -324,7 +324,7 @@ export async function sendFollowerResultsNotifications(showId: string) {
     year: 'numeric',
   });
 
-  const emailPayloads: { from: string; to: string; replyTo: string; subject: string; html: string }[] = [];
+  const emailPayloads: { from: string; to: string; replyTo: string[]; subject: string; html: string }[] = [];
 
   for (const [, follower] of followerMap) {
     // Pick the best result for the subject line
@@ -371,7 +371,7 @@ export async function sendFollowerResultsNotifications(showId: string) {
     emailPayloads.push({
       from: FROM,
       to: follower.email,
-      replyTo: FEEDBACK_REPLY_TO,
+      replyTo: REPLY_TO_REMI,
       subject,
       html,
     });

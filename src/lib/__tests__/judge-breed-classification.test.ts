@@ -53,7 +53,7 @@ describe('buildJudgeBreedAndClassification', () => {
         { kind: 'breed', breed: { name: 'German Shepherd Dog' }, sex: 'bitch' },
       ],
       ['German Shepherd Dog'],
-      'GSD Champ Show',
+      { name: 'GSD Champ Show', showClasses: [{ svCoatType: null }] },
     );
     expect(result.breedLine).toBe('German Shepherd Dog');
     expect(result.classificationLine).toBe('German Shepherd Dog Dogs & Bitches classes');
@@ -79,7 +79,7 @@ describe('buildJudgeBreedAndClassification', () => {
         { kind: 'junior_handling', breed: null, sex: null }, // separate JH row
       ],
       ['German Shepherd Dog'],
-      'Midland Regional GSD Group',
+      { name: 'Midland Regional GSD Group', showClasses: [] },
     );
     expect(result.breedLine).toBe('German Shepherd Dog');
     expect(result.classificationLine).toBe(
@@ -143,7 +143,7 @@ describe('buildJudgeBreedAndClassification', () => {
   // renders, which is a real (desirable) change from what it rendered
   // before this fix.
   it('general (multi-breed) show: breedLine falls back to the full breed list, not the show name', () => {
-    const result = buildJudgeBreedAndClassification([], ['Labrador', 'Poodle'], 'Autumn All-Breeds Show');
+    const result = buildJudgeBreedAndClassification([], ['Labrador', 'Poodle'], { name: 'Autumn All-Breeds Show', showClasses: [] });
     expect(result.breedLine).toBe('Labrador, Poodle');
   });
 
@@ -153,5 +153,29 @@ describe('buildJudgeBreedAndClassification', () => {
       ['Labrador', 'Poodle'],
     );
     expect(result.classificationLine).toBe('Labrador Special Award Classes');
+  });
+
+  describe('a regional names the coats (a judge asked "Only long coat?????", 15 Dec 2026)', () => {
+    const GSD = ['German Shepherd Dog'];
+    const row = [{ kind: 'breed' as const, breed: null, sex: 'dog' }];
+    const regional = (coats: ('stock' | 'long_stock' | null)[]) => ({
+      name: 'National Longcoat GSD Regional Show',
+      showClasses: coats.map((svCoatType) => ({ svCoatType })),
+    });
+
+    it('both coats, Long Coat first', () => {
+      const r = buildJudgeBreedAndClassification(row, GSD, regional(['stock', 'long_stock', 'stock', null]));
+      expect(r.classificationLine).toBe('German Shepherd Dog Dogs classes, Long Coat and Short Coat');
+    });
+
+    it('one coat only', () => {
+      const r = buildJudgeBreedAndClassification(row, GSD, regional(['long_stock']));
+      expect(r.classificationLine).toBe('German Shepherd Dog Dogs classes, Long Coat');
+    });
+
+    it('a show whose classes have no coats reads as before', () => {
+      const r = buildJudgeBreedAndClassification(row, GSD, regional([null, null]));
+      expect(r.classificationLine).toBe('German Shepherd Dog Dogs classes');
+    });
   });
 });

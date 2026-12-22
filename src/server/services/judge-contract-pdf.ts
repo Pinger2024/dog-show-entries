@@ -18,7 +18,7 @@ import {
   JudgeContractPdf,
   type JudgeContractPdfData,
 } from '@/components/judge-contract/judge-contract-pdf';
-import { buildJudgeBreedAndClassification, judgeClassificationWith } from '@/lib/judge-breed-classification';
+import { buildJudgeBreedAndClassification, judgeClassificationWith, showCoatsWith } from '@/lib/judge-breed-classification';
 import { readStoredJudgeOfferTerms, alreadyAgreedAnswerText } from '@/lib/judge-offer-terms';
 
 export type GenerateResult =
@@ -34,7 +34,7 @@ export async function generateJudgeContractPdf(
   const contract = await db.query.judgeContracts.findFirst({
     where: eq(judgeContracts.id, contractId),
     with: {
-      show: { with: { venue: true, organisation: true, breed: true } },
+      show: { with: { venue: true, organisation: true, breed: true, ...showCoatsWith } },
       judge: true,
     },
   });
@@ -81,7 +81,7 @@ export async function generateJudgeContractPdf(
       showClass: a.showClass,
     })),
     showBreedNames,
-    show.name,
+    show,
   );
 
   const pdfData: JudgeContractPdfData = {
