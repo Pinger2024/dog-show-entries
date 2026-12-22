@@ -5,6 +5,7 @@ import { Check, ChevronsUpDown, Gavel, Loader2, Plus, Trash2, X } from 'lucide-r
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@/lib/utils';
+import { isVarietiesShow } from '@/lib/show-scope';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -102,8 +103,11 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
     onError: () => toast.error('Failed to remove assignment'),
   });
 
-  // Derive distinct breed groups from show classes
+  // Derive distinct breed groups from show classes. A breed club's varieties
+  // are not judged as a group.
+  const varieties = isVarietiesShow(showData);
   const breedGroups = useMemo(() => {
+    if (varieties) return [];
     const map = new Map<string, { id: string; name: string; sortOrder: number }>();
     for (const sc of showData?.showClasses ?? []) {
       const g = sc.breed?.group;
@@ -112,7 +116,7 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
       }
     }
     return [...map.values()].sort((a, b) => a.sortOrder - b.sortOrder);
-  }, [showData]);
+  }, [showData, varieties]);
 
   // Panel rows by what they ARE — kind and group — never by a judge_roles row.
   const assignmentIndex = useMemo(() => {
@@ -188,10 +192,11 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
     <>
       <Card>
         <CardHeader>
-          <CardTitle>Group &amp; Show Judges</CardTitle>
+          <CardTitle>{varieties ? 'Best in Show Judges' : <>Group &amp; Show Judges</>}</CardTitle>
           <CardDescription>
-            Assign judges for Best in Show, Best in Group, and sub-judge roles. These appear
-            on the &ldquo;BIS &amp; Group Judges&rdquo; panel page of the schedule.
+            {varieties
+              ? 'Who chooses Best in Show from each variety’s Best of Breed. They are named in the schedule.'
+              : <>Assign judges for Best in Show, Best in Group, and sub-judge roles. These appear on the &ldquo;BIS &amp; Group Judges&rdquo; panel page of the schedule.</>}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -217,7 +222,7 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
             </div>
           ))}
 
-          {breedGroups.length === 0 && (
+          {breedGroups.length === 0 && !varieties && (
             <p className="text-sm text-muted-foreground">
               Add breeds to your show first — groups will appear here once classes are set up.
             </p>
@@ -231,7 +236,7 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
               className="h-auto min-h-[2.75rem] whitespace-normal px-2 text-left text-sm"
               onClick={() => setShowMoreRoles((v) => !v)}
             >
-              {showMoreRoles ? 'Hide the other roles' : 'More roles — puppy, veteran and other group and show awards'}
+              {showMoreRoles ? 'Hide the other roles' : varieties ? 'More roles' : 'More roles — puppy, veteran and other group and show awards'}
             </Button>
           )}
         </CardContent>

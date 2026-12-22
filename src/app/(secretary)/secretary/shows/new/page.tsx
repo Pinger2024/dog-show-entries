@@ -1417,7 +1417,9 @@ function NewShowSteps() {
                   {isVarietiesShow({ showScope: watchedShowScope }) ? 'Classes for Each Variety' : 'All-Breed Classes'}
                 </CardTitle>
                 <CardDescription>
-                  The quickest way is to copy a show you have run before. You can change any breed afterwards.
+                  {isVarietiesShow({ showScope: watchedShowScope })
+                    ? 'Tick your varieties, then choose the classes they all start with. You can change any one of them afterwards.'
+                    : 'The quickest way is to copy a show you have run before. You can change any breed afterwards.'}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -1595,6 +1597,12 @@ function NewShowSteps() {
                     }
                     if (step === 3 && scheduleWaiting) {
                       toast.error('Press "Use these classes" first, or choose a different file.');
+                      return;
+                    }
+                    // Breeds ticked but no classes for them: carrying on would lose the ticks.
+                    const { selectedBreedIds, classDefinitionIds, classification } = allBreedData;
+                    if (step === 3 && isMultiBreedShow({ showScope: watchedShowScope }) && !classification && selectedBreedIds.length > 0 && classDefinitionIds.length === 0) {
+                      toast.error('Press "Choose Classes" first, so the breeds you ticked have classes.');
                       return;
                     }
                     const missing = getMissingFields();
