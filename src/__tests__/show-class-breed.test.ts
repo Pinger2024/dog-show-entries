@@ -116,14 +116,17 @@ describe('show class breed — one owner (guard)', () => {
     // All-breed wizard: every class carries the breed it is created for.
     const allBreed = create.slice(create.indexOf('all-breed shows (per-breed classes)'), create.indexOf('SV/WUSV ruleset auto-setup'));
     expect(allBreed).not.toMatch(/breedId: null/);
-    // Regional (SV) wizard: every class is Dog or Bitch.
+    // Regional (SV) wizard and the SV Classes page both build their rows from
+    // ONE owner, whose only sex-less rows are Junior Handling.
     const sv = create.slice(create.indexOf('SV/WUSV ruleset auto-setup'));
-    expect(sv).toContain('SV_CLASS_AUTO_CREATE_COMBOS');
+    expect(sv).toContain('buildWusvClassRows(');
     expect(sv.slice(0, sv.indexOf('insert(showClasses)'))).not.toMatch(/sex: null/);
-    // Regional class editor: its only sex-less classes are Junior Handling.
     const wusv = procedureBody(secretary, 'setupWusvClasses');
-    const sexless = wusv.split('values.push({').slice(1).filter((push) => /sex: null/.test(push.slice(0, push.indexOf('});'))));
-    expect(sexless.length).toBeGreaterThan(0);
-    for (const push of sexless) expect(wusv.slice(wusv.indexOf(push) - 200, wusv.indexOf(push))).toMatch(/Junior Handler/);
+    expect(wusv).toContain('buildWusvClassRows(');
+    expect(wusv).not.toContain('SV_CLASS_AUTO_CREATE_COMBOS');
+    const builder = readFileSync(join(process.cwd(), 'src/server/services/wusv-class-setup.ts'), 'utf8');
+    const sexless = builder.split('push({').slice(1).filter((p) => /sex: null/.test(p.slice(0, p.indexOf('});'))));
+    expect(sexless).toHaveLength(1);
+    expect(builder.slice(builder.indexOf(sexless[0]!) - 200, builder.indexOf(sexless[0]!))).toMatch(/Junior Handling/);
   });
 });
