@@ -708,7 +708,7 @@ export function AddJudgeWizard({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="mt-1 min-h-[2.75rem] px-2 text-sm"
+                  className="mt-1 h-auto min-h-[2.75rem] whitespace-normal px-2 text-left text-sm"
                   onClick={() => setShowMoreRoles((v) => !v)}
                 >
                   {showMoreRoles ? 'Hide the other roles' : 'More roles — referee, stakes and other classes'}

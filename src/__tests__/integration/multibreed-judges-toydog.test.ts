@@ -161,7 +161,7 @@ describe('multi-breed (Toydog shape): who judges what', () => {
     ]);
     // The results reports: breed-level people, and the Junior Handling judge.
     expect(reportJudgeNames(roster)).toEqual({
-      breed: ['Ann Dogs', 'Bea Bitches', 'Rea Referee', 'Cal Both', 'Pom Judge', 'Stu Stakes'],
+      breed: ['Cal Both', 'Pom Judge', 'Ann Dogs', 'Bea Bitches', 'Rea Referee', 'Stu Stakes'],
       jh: ['Hal Handler'],
     });
   });

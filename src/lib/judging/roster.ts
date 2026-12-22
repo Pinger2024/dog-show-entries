@@ -80,11 +80,32 @@ export interface RosterJudge {
 }
 
 export interface ShowRoster {
-  /** Each person once, in the order their first row comes. */
+  /** Each person once, in the order of their first line. */
   judges: RosterJudge[];
-  /** Every line, in row order (the adapters' order rules start from it). */
+  /** Every line, in roster order (the adapters' order rules start from it). */
   lines: RosterLine[];
   hasJuniorHandlerClasses: boolean;
+}
+
+const SEX_ORDER: Record<string, number> = { dog: 1, bitch: 2 };
+
+/** The order every list starts from: role, then group, then breed A to Z, the
+ *  dog judge before the bitch judge, then name. Decided here, not by the
+ *  query: rows come back in whatever order they sit on disk, and any edit
+ *  moves one, so names on a results sheet could swap round by themselves. */
+function inRosterOrder(rows: Iterable<RosterRow>): RosterRow[] {
+  const kindOrder = (r: RosterRow) =>
+    !isJudgeAssignmentKind(r.kind) ? 0 : ((r.kind === 'custom' ? r.judgeRole?.sortOrder : null) ?? KIND_META[r.kind].sortOrder);
+  const text = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').localeCompare(b ?? '');
+  return [...rows].sort(
+    (a, b) =>
+      kindOrder(a) - kindOrder(b) ||
+      (a.breedGroup?.sortOrder ?? 0) - (b.breedGroup?.sortOrder ?? 0) ||
+      text(a.breed?.name, b.breed?.name) ||
+      (SEX_ORDER[a.sex ?? ''] ?? 0) - (SEX_ORDER[b.sex ?? ''] ?? 0) ||
+      text(a.judge?.name, b.judge?.name) ||
+      text(a.id, b.id),
+  );
 }
 
 /** The roster. A row with no named judge, or no known kind, is left out. */
@@ -95,7 +116,7 @@ export function judgesForShow(
   const className = new Map(classes.map((c) => [c.id, classNameWithGroup(c)]));
   const judges = new Map<string, RosterJudge>();
   const lines: RosterLine[] = [];
-  for (const row of rows) {
+  for (const row of inRosterOrder(rows)) {
     const judgeId = row.judge?.id;
     const name = row.judge?.name;
     if (!judgeId || !name || !isJudgeAssignmentKind(row.kind)) continue;

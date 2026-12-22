@@ -228,7 +228,7 @@ export function GroupJudgesPanel({ showId }: GroupJudgesPanelProps) {
               type="button"
               variant="ghost"
               size="sm"
-              className="min-h-[2.75rem] px-2 text-sm"
+              className="h-auto min-h-[2.75rem] whitespace-normal px-2 text-left text-sm"
               onClick={() => setShowMoreRoles((v) => !v)}
             >
               {showMoreRoles ? 'Hide the other roles' : 'More roles — puppy, veteran and other group and show awards'}

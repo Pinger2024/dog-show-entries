@@ -222,14 +222,14 @@ describe('judgesForShow adapters', () => {
 
   it('one person once, every role a line', () => {
     expect(roster.judges.map((j) => [j.name, j.lines.map((l) => l.kind)])).toEqual([
+      ['Cavalier', ['breed', 'breed']],
       ['Pugdog', ['breed']],
       ['Pugbitch', ['breed']],
       ['Referee', ['referee']],
-      ['Cavalier', ['breed', 'breed']],
+      ['Junior', ['junior_handling']],
       ['Stakes', ['class']],
       ['Shields', ['group']],
       ['Wildman', ['best_in_show', 'best_puppy_in_show', 'best_veteran_in_show']],
-      ['Junior', ['junior_handling']],
     ]);
   });
 
@@ -255,7 +255,7 @@ describe('judgesForShow adapters', () => {
 
   it('results names: who judged dogs, and who judged Junior Handling', () => {
     expect(reportJudgeNames(roster)).toEqual({
-      breed: ['Pugdog', 'Pugbitch', 'Referee', 'Cavalier', 'Stakes'],
+      breed: ['Cavalier', 'Pugdog', 'Pugbitch', 'Referee', 'Stakes'],
       jh: ['Junior'],
     });
   });
