@@ -90,6 +90,9 @@ export interface AwardChoice {
 const PLACES = ['1st', '2nd', '3rd', '4th'] as const;
 const GROUP_TYPES: ReadonlySet<string> = new Set(['group_placement', 'puppy_group_placement']);
 
+/** At a one-group show these are first in the group. */
+const FIRST_IN_GROUP: Partial<Record<string, AchievementType>> = { best_in_show: 'group_placement', best_puppy_in_show: 'puppy_group_placement' };
+
 type Shape = 'group_system' | 'one_group' | 'direct';
 
 /** The groups with classes at the show, in the show's order. */
@@ -146,15 +149,13 @@ export function awardAreas(sheet: AwardSheet): AwardArea[] {
       ? ([['best_imported_register', 'Best Imported Register'], ['best_imported_register_puppy', 'Best Imported Register Puppy', { optional: true }]] as [AchievementType, string, { optional?: boolean }?][])
       : []),
   ];
-  // At a show with one group, first in the group is Best in Show.
-  const from = shape === 'one_group' ? 2 : 1;
+  // At a show with one group, first in the group is Best in Show, so the other
+  // places are given with it.
+  const oneGroup = shape === 'one_group';
   const places = (type: AchievementType, name: string, optional: boolean) =>
-    PLACES.flatMap((p, i) => (i + 1 >= from ? [[type, `${name} ${p}`, { place: i + 1, optional }] as [AchievementType, string, { place: number; optional: boolean }]] : []));
+    PLACES.flatMap((p, i) => (oneGroup && i === 0 ? [] : [[type, `${name} ${p}`, { place: i + 1, optional }] as [AchievementType, string, { place: number; optional: boolean }]]));
   for (const group of groupsAt(sheet)) {
-    const slots = [
-      ...variety(group),
-      ...(shape === 'direct' ? [] : [...places('group_placement', 'Group', false), ...places('puppy_group_placement', 'Puppy Group', true)]),
-    ];
+    const slots = [...variety(group), ...(shape === 'group_system' ? [...places('group_placement', 'Group', false), ...places('puppy_group_placement', 'Puppy Group', true)] : [])];
     if (slots.length) areas.push(area('group', group, group, slots));
   }
 
@@ -162,12 +163,20 @@ export function awardAreas(sheet: AwardSheet): AwardArea[] {
     ...variety(null),
     ['best_in_show', 'Best in Show'],
     ['reserve_best_in_show', 'Reserve Best in Show'],
+    ...(oneGroup ? places('group_placement', 'Group', true) : []),
     ['best_puppy_in_show', 'Best Puppy in Show', { optional: true }],
     ['reserve_best_puppy_in_show', 'Reserve Best Puppy in Show', { optional: true }],
+    ...(oneGroup ? places('puppy_group_placement', 'Puppy Group', true) : []),
     ['best_veteran_in_show', 'Best Veteran in Show', { optional: true }],
     ['reserve_best_veteran_in_show', 'Reserve Best Veteran in Show', { optional: true }],
   ]));
   return areas;
+}
+
+/** The lines to write winners on in a printed catalogue: each group, then Best in Show. A breed's own are printed with the breed. */
+export function awardWriteIns(show: AwardSheet['show'], classes: readonly Omit<SheetClass, 'results'>[]): Pick<AwardArea, 'kind' | 'name' | 'slots'>[] {
+  const sheet: AwardSheet = { show, classes: classes.map((c) => ({ ...c, results: [] })), dogs: new Map(), awards: [], ccBreeds: new Set() };
+  return awardAreas(sheet).filter((a) => a.kind !== 'breed');
 }
 
 /** Is this stored award one this area gives? */
@@ -185,16 +194,16 @@ export function slotHolders(sheet: AwardSheet, area: AwardArea, slot: Pick<Award
 
 /** The stored awards that recording this dog in this slot replaces: the slot's own, and the dog's other place in the same group. */
 export function replacedBy(sheet: AwardSheet, area: AwardArea, slot: AwardSlot, dogId: string): SheetAward[] {
-  const moved = GROUP_TYPES.has(slot.type)
-    ? sheet.awards.filter((a) => a.type === slot.type && a.dogId === dogId && inArea(sheet, area, a))
-    : [];
+  const placeType = GROUP_TYPES.has(slot.type) ? slot.type : awardShape(sheet) === 'one_group' ? FIRST_IN_GROUP[slot.type] : undefined;
+  const moved = placeType ? sheet.awards.filter((a) => a.type === placeType && a.dogId === dogId && inArea(sheet, area, a)) : [];
   return [...new Set([...slotHolders(sheet, area, slot), ...moved])];
 }
 
 /** Who can be given this award now. */
 export function awardChoice(sheet: AwardSheet, area: AwardArea, slot: AwardSlot): AwardChoice {
   const choice = (dogIds: Iterable<string>, waitingFor: string): AwardChoice => {
-    const ids = [...new Set(dogIds)];
+    // A group's awards go to its own breeds, even if a dog was put in another group's class.
+    const ids = [...new Set(dogIds)].filter((id) => area.kind !== 'group' || sheet.dogs.get(id)?.groupName === area.name);
     return { dogIds: ids, waitingFor: ids.length ? null : waitingFor };
   };
   const winners = (types: readonly AchievementType[], place: number | null = null, groupName?: string) =>
@@ -245,7 +254,8 @@ export function awardChoice(sheet: AwardSheet, area: AwardArea, slot: AwardSlot)
     case 'puppy_group_placement': {
       const puppy = slot.type === 'puppy_group_placement';
       return choice(
-        winners(puppy ? PUPPY_BESTS : BESTS, null, area.name),
+        // At a one-group show the Best in Show dog has first place already.
+        without(winners(puppy ? PUPPY_BESTS : BESTS, null, area.groupName ?? undefined), area.kind === 'show' ? [puppy ? 'best_puppy_in_show' : 'best_in_show'] : []),
         puppy ? 'Record each Best Puppy in Breed first.' : 'Record each Best of Breed first.',
       );
     }

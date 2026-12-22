@@ -15,8 +15,8 @@ interface PanelProps {
   areas: ShowAwards;
   isPending: boolean;
   onSet: (slotKey: string, dogId: string | null) => void;
-  /** Ringside only: show an award to the public as it is given. */
-  onPublish?: (slotKey: string, published: boolean) => void;
+  /** Ringside only: show a breed's or a group's awards to the public as they are given. */
+  onPublish?: (areaKey: string, published: boolean) => void;
 }
 
 const dogLine = (d: { catalogueNumber: string | null; name: string }) => `${d.catalogueNumber ? `${d.catalogueNumber} ` : ''}${d.name}`;
@@ -25,7 +25,7 @@ const dogLine = (d: { catalogueNumber: string | null; name: string }) => `${d.ca
 const isDone = (area: Area) =>
   area.slots.some((s) => s.holder && (area.kind === 'breed' ? s.type === 'best_of_breed' : area.kind === 'show' ? s.type === 'best_in_show' : true));
 
-function AwardPick({ slot, showBreed, isPending, onSet, onPublish }: { slot: Slot; showBreed: boolean } & Omit<PanelProps, 'areas'>) {
+function AwardPick({ slot, showBreed, isPending, onSet }: { slot: Slot; showBreed: boolean } & Pick<PanelProps, 'isPending' | 'onSet'>) {
   const { holder, choices, waitingFor } = slot;
   // A recorded winner is always listed, even when the rules no longer offer it.
   const options = holder && !choices.some((c) => c.dogId === holder.dogId) ? [...choices, holder] : choices;
@@ -36,34 +36,20 @@ function AwardPick({ slot, showBreed, isPending, onSet, onPublish }: { slot: Slo
         {options.length === 0 ? (
           <p className="text-sm text-muted-foreground sm:pt-3">{waitingFor}</p>
         ) : (
-          <div className="flex items-center gap-2">
-            <Select value={holder?.dogId ?? 'none'} disabled={isPending} onValueChange={(v) => onSet(slot.key, v === 'none' ? null : v)}>
-              <SelectTrigger className="h-11 min-w-0 flex-1 text-sm" aria-label={slot.fullName}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Choose the winner</SelectItem>
-                {options.map((c) => (
-                  <SelectItem key={c.dogId} value={c.dogId}>
-                    {dogLine(c)}
-                    {showBreed && c.breedName ? ` (${c.breedName})` : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {holder && onPublish && (
-              <Button
-                type="button"
-                variant={holder.isPublished ? 'outline' : 'default'}
-                className="h-11 shrink-0 gap-1"
-                disabled={isPending}
-                onClick={() => onPublish(slot.key, !holder.isPublished)}
-              >
-                {holder.isPublished ? <CheckCircle2 className="size-4" /> : <Send className="size-4" />}
-                {holder.isPublished ? 'Live' : 'Publish'}
-              </Button>
-            )}
-          </div>
+          <Select value={holder?.dogId ?? 'none'} disabled={isPending} onValueChange={(v) => onSet(slot.key, v === 'none' ? null : v)}>
+            <SelectTrigger className="h-11 w-full text-sm" aria-label={slot.fullName}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Choose the winner</SelectItem>
+              {options.map((c) => (
+                <SelectItem key={c.dogId} value={c.dogId}>
+                  {dogLine(c)}
+                  {showBreed && c.breedName ? ` (${c.breedName})` : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
         {holder?.outOfDate && (
           <p className="flex items-start gap-1.5 text-sm text-se-honey-deep">
@@ -73,6 +59,23 @@ function AwardPick({ slot, showBreed, isPending, onSet, onPublish }: { slot: Slo
         )}
       </div>
     </div>
+  );
+}
+
+/** An area's awards, and one button to show them all to the public. */
+function AreaAwards({ area, onPublish, ...rest }: { area: Area } & Omit<PanelProps, 'areas'>) {
+  const held = area.slots.filter((s) => s.holder);
+  const live = held.length > 0 && held.every((s) => s.holder?.isPublished);
+  return (
+    <>
+      {area.slots.map((slot) => <AwardPick key={slot.key} slot={slot} showBreed={area.kind !== 'breed'} {...rest} />)}
+      {onPublish && held.length > 0 && (
+        <Button type="button" variant={live ? 'outline' : 'default'} className="h-11 w-full gap-2" disabled={rest.isPending} onClick={() => onPublish(area.key, !live)}>
+          {live ? <CheckCircle2 className="size-4 text-se-fresh-deep" /> : <Send className="size-4" />}
+          {live ? 'Live to the public. Tap to hide' : `Publish ${area.kind === 'group' ? `the ${area.name} Group` : area.name}`}
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -94,9 +97,7 @@ function BreedRow({ area, ...rest }: { area: Area } & Omit<PanelProps, 'areas'>)
       </button>
       {open && (
         <div className="space-y-4 border-t p-3">
-          {area.slots.map((slot) => (
-            <AwardPick key={slot.key} slot={slot} showBreed={false} {...rest} />
-          ))}
+          <AreaAwards area={area} {...rest} />
         </div>
       )}
     </div>
@@ -175,7 +176,7 @@ export function ShowAwardsPanel({ areas, ...rest }: PanelProps) {
         current.areas.map((area) => (
           <div key={area.key} className="space-y-4 rounded-lg border bg-white p-3">
             {area.kind === 'group' && <h3 className="text-base font-semibold">{area.name} Group</h3>}
-            {area.slots.map((slot) => <AwardPick key={slot.key} slot={slot} showBreed {...rest} />)}
+            <AreaAwards area={area} {...rest} />
           </div>
         ))
       )}

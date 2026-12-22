@@ -158,7 +158,8 @@ async function judgeOf(db: Tx, showId: string, area: AwardArea, slot: AwardSlot)
     const group = await db.query.breedGroups.findFirst({ where: eq(breedGroups.name, area.name), columns: { id: true } });
     return only(rows.filter((r) => r.kind === kind && r.breedGroupId === group?.id));
   }
-  const kind = slot.type.replace(/^reserve_/, '') as JudgeAssignmentKind;
+  // At a one-group show the group's places are the Best in Show judge's.
+  const kind = ({ group_placement: 'best_in_show', puppy_group_placement: 'best_puppy_in_show' }[slot.type as string] ?? slot.type.replace(/^reserve_/, '')) as JudgeAssignmentKind;
   return only(rows.filter((r) => r.kind === kind));
 }
 
@@ -203,14 +204,11 @@ export async function setShowAward(db: Database, input: { showId: string; slotKe
   });
 }
 
-/** Show an award to the public, or take it back. */
-export async function setShowAwardPublished(db: Database, input: { showId: string; slotKey: string; published: boolean }): Promise<void> {
+/** Show a breed's, a group's or the show's own awards to the public together, or take them back. */
+export async function setShowAwardsPublished(db: Database, input: { showId: string; areaKey: string; published: boolean }): Promise<void> {
   const { sheet } = await loadAwardSheet(db, input.showId);
-  for (const area of awardAreas(sheet)) {
-    const slot = area.slots.find((s) => s.key === input.slotKey);
-    const held = slot ? slotHolders(sheet, area, slot) : [];
-    if (held.length) {
-      await db.update(achievements).set({ publishedAt: input.published ? new Date() : null }).where(inArray(achievements.id, held.map((a) => a.id)));
-    }
-  }
+  const area = awardAreas(sheet).find((a) => a.key === input.areaKey);
+  const held = area ? area.slots.flatMap((slot) => slotHolders(sheet, area, slot)) : [];
+  if (held.length === 0) return;
+  await db.update(achievements).set({ publishedAt: input.published ? new Date() : null }).where(inArray(achievements.id, held.map((a) => a.id)));
 }

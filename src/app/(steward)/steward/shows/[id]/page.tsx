@@ -12,6 +12,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  Search,
   Send,
   Trophy,
   Users,
@@ -25,6 +26,8 @@ import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, isMostPromis
 import { ShowAwardsPanel } from '@/components/awards/show-awards-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { Progress } from '@/components/ui/progress';
 import {
   Select,
@@ -47,6 +50,11 @@ export default function StewardShowPage({
   params: Promise<{ id: string }>;
 }) {
   const { id: showId } = use(params);
+  // A group or all-breed show has hundreds of classes, so its page is in
+  // parts with a find box. What was typed is still there on coming back from a class.
+  const findKey = `steward-find:${showId}`;
+  const [part, setPart] = useState<'classes' | 'awards' | 'judges'>('classes');
+  const [find, setFind] = useState(() => (typeof window === 'undefined' ? '' : (window.sessionStorage.getItem(findKey) ?? '')));
   const { data: classes, isLoading } =
     trpc.steward.getShowClasses.useQuery({ showId });
   const { data: summary } =
@@ -115,6 +123,22 @@ export default function StewardShowPage({
     a.localeCompare(b)
   );
 
+  const multiBreed = isMultiBreedShow(showData);
+  const wanted = multiBreed ? find.trim().toLowerCase() : '';
+  const listed = !wanted
+    ? breeds
+    : /^\d+$/.test(wanted)
+      ? breeds
+          .map(([name, rows]) => [name, rows.filter((sc) => String(sc.classNumber ?? '').startsWith(wanted))] as [string, typeof rows])
+          .filter(([, rows]) => rows.length > 0)
+      : breeds.filter(([name]) => name.toLowerCase().includes(wanted));
+  const lockedBanner = lockStatus?.locked && (
+    <div className="mt-4 flex items-center gap-2 rounded-lg border border-se-honey-line bg-se-honey-soft p-3 text-sm text-se-honey-deep">
+      <Lock className="size-4 shrink-0" />
+      <p>Results have been published. Contact the secretary to make changes.</p>
+    </div>
+  );
+
   return (
     <div>
       <Link
@@ -144,9 +168,44 @@ export default function StewardShowPage({
         )}
       </div>
 
+      {multiBreed && (
+        <>
+          {lockedBanner}
+          <div role="tablist" className="mt-4 grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-muted p-1">
+            {([['classes', 'Classes'], ['awards', 'Awards'], ...(judgeApprovals?.length ? [['judges', 'Judges']] : [])] as [typeof part, string][]).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={part === key}
+                onClick={() => setPart(key)}
+                className={cn('min-h-[2.75rem] rounded-md text-sm font-semibold', part === key ? 'bg-white shadow-sm' : 'text-muted-foreground')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {part === 'classes' && (
+            <div className="relative mt-4">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={find}
+                onChange={(e) => { setFind(e.target.value); window.sessionStorage.setItem(findKey, e.target.value); }}
+                placeholder="Find a breed or class number"
+                aria-label="Find a breed or class number"
+                className="h-11 pl-9"
+              />
+              {listed.length === 0 && <p className="mt-3 text-sm text-muted-foreground">Nothing at this show matches that.</p>}
+            </div>
+          )}
+          {part === 'awards' && <StewardShowAwards showId={showId} />}
+        </>
+      )}
+
       {/* Classes grouped by breed */}
+      {(!multiBreed || part === 'classes') && (
       <div className="mt-4 sm:mt-6 space-y-4 sm:space-y-6">
-        {breeds.map(([breedName, breedClasses]) => (
+        {listed.map(([breedName, breedClasses]) => (
           <div key={breedName}>
             {breeds.length > 1 && (
               <h2 className="mb-2 text-xs sm:text-sm font-semibold uppercase tracking-wider text-muted-foreground">
@@ -221,19 +280,12 @@ export default function StewardShowPage({
           </div>
         ))}
       </div>
-
-      {/* Locked banner */}
-      {lockStatus?.locked && (
-        <div className="mt-4 flex items-center gap-2 rounded-lg border border-se-honey-line bg-se-honey-soft p-3 text-sm text-se-honey-deep">
-          <Lock className="size-4 shrink-0" />
-          <p>Results have been published. Contact the secretary to make changes.</p>
-        </div>
       )}
 
-      {judged > 0 && isMultiBreedShow(showData) && <StewardShowAwards showId={showId} />}
+      {!multiBreed && lockedBanner}
 
       {/* A breed club's top awards */}
-      {judged > 0 && showData && !isMultiBreedShow(showData) && (
+      {judged > 0 && showData && !multiBreed && (
         <TopAwardsSection
           showId={showId}
           showDate={showData.startDate}
@@ -249,7 +301,7 @@ export default function StewardShowPage({
       )}
 
       {/* Judge Approval Section */}
-      {judgeApprovals && judgeApprovals.length > 0 && (
+      {judgeApprovals && judgeApprovals.length > 0 && (!multiBreed || part === 'judges') && (
         <JudgeApprovalSection
           showId={showId}
           judges={judgeApprovals}
@@ -271,15 +323,15 @@ function StewardShowAwards({ showId }: { showId: string }) {
     onError: (err: { message: string }) => { toast.error(err.message); },
   };
   const setAward = trpc.steward.setShowAward.useMutation(done);
-  const setPublished = trpc.steward.setShowAwardPublished.useMutation(done);
+  const setPublished = trpc.steward.setShowAwardsPublished.useMutation(done);
   if (!areas) return null;
   return (
-    <div className="mt-6 sm:mt-8">
+    <div className="mt-4">
       <ShowAwardsPanel
         areas={areas}
         isPending={setAward.isPending || setPublished.isPending}
         onSet={(slotKey, dogId) => setAward.mutate({ showId, slotKey, dogId })}
-        onPublish={(slotKey, published) => setPublished.mutate({ showId, slotKey, published })}
+        onPublish={(areaKey, published) => setPublished.mutate({ showId, areaKey, published })}
       />
     </div>
   );
