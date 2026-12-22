@@ -31,6 +31,7 @@ import { isUuid } from '@/lib/slugify';
 import { cn } from '@/lib/utils';
 import { getInitials } from '@/lib/user-utils';
 import { getBreadcrumbs } from '@/lib/nav-utils';
+import { demoFeatureOn } from '@/lib/demo-features';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
@@ -60,7 +61,9 @@ const personalNavItems = [
 const adminNavItems = [
   { href: '/admin', label: 'Overview', mobileLabel: 'Admin', icon: Activity },
   { href: '/admin/shows', label: 'All Shows', mobileLabel: 'Shows', icon: CalendarDays },
-  { href: '/admin/prospects', label: 'Clubs to contact', mobileLabel: 'Clubs', icon: Building2 },
+  ...(demoFeatureOn('clubsToContact')
+    ? [{ href: '/admin/prospects', label: 'Clubs to contact', mobileLabel: 'Clubs', icon: Building2 }]
+    : []),
   { href: '/admin/users', label: 'Users', mobileLabel: 'Users', icon: Users },
   { href: '/feedback', label: 'Feedback', mobileLabel: 'Feedback', icon: Inbox },
   { href: '/backlog', label: 'Backlog', mobileLabel: 'Backlog', icon: ListTodo },

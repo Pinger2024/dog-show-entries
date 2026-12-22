@@ -10,6 +10,7 @@
  * Shown on group and general RKC shows (`lateEntrySurchargeOffered`, the ONE
  * visibility rule), or on any show that already has one saved so it can be
  * cleared. A single-breed show's fee settings are exactly as before.
+ * On the demo only until Mandy answers 8408 (lib/demo-features.ts).
  */
 import { useId } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -18,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { lateEntrySurchargeOffered } from '@/lib/fee-calc';
 import { parseLondonDateTimeInput, toLondonDateTimeInput } from '@/lib/date-utils';
 import { lateEntrySurchargeSentence } from '@/lib/fee-wording';
+import { demoFeatureOn } from '@/lib/demo-features';
 import { penceToPoundsInput, poundsInputToPence } from './first-entry-fee-bands';
 
 /** What the two boxes hold. */
@@ -81,7 +83,7 @@ export function LateEntrySurchargeSettings({
 }) {
   const id = useId();
   const saved = show.lateEntrySurchargePence != null || show.lateEntrySurchargeFrom != null;
-  if (!lateEntrySurchargeOffered(show) && !saved && !value.on) return null;
+  if (!saved && !value.on && !(lateEntrySurchargeOffered(show) && demoFeatureOn('lateEntryCharge'))) return null;
 
   const pence = poundsInputToPence(value.pounds);
   const fromIso = value.from ? parseLondonDateTimeInput(value.from) : null;

@@ -8,6 +8,7 @@ import type { ClassificationPlan } from '@/lib/classification';
 import { AllBreedClassSetup, type AllBreedClassData } from '@/components/shows/all-breed-class-setup';
 import { ClassificationEditor } from '@/components/shows/classification-editor';
 import { ScheduleUpload } from '@/components/shows/schedule-upload';
+import { demoFeatureOn } from '@/lib/demo-features';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -28,7 +29,7 @@ export function AllBreedStart({
   const [way, setWay] = useState<'upload' | 'pick' | null>(value.selectedBreedIds.length > 0 ? 'pick' : null);
   const [copying, setCopying] = useState<string | null>(null);
   const utils = trpc.useUtils();
-  const { data: earlier } = trpc.secretary.previousClassifications.useQuery({ organisationId }, { enabled: !!organisationId });
+  const { data: earlier } = trpc.secretary.previousClassifications.useQuery({ organisationId }, { enabled: !!organisationId && demoFeatureOn('copyClasses') });
 
   const use = (found: { plan: ClassificationPlan; ccBreedIds: string[]; sourceName: string }) => {
     onChange({
@@ -96,6 +97,10 @@ export function AllBreedStart({
       </div>
     );
   }
+
+  // Copying an earlier schedule or show waits on Mandy (lib/demo-features.ts):
+  // until then an all-breed show starts from its breeds, with nothing to choose.
+  if (!demoFeatureOn('copyClasses')) return <AllBreedClassSetup {...setup} />;
 
   if (way === 'upload') return <ScheduleUpload onUse={use} onBack={() => setWay(null)} onWaiting={onScheduleWaiting} />;
 
