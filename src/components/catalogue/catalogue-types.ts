@@ -1,3 +1,5 @@
+import type { ClassBlock } from '@/lib/class-order';
+
 /**
  * Shared type definitions for catalogue rendering.
  *
@@ -125,6 +127,13 @@ export interface ShowClassInfo {
    *  can use the real predicates instead of matching a regex against the
    *  display name. */
   classDefinitionType?: string | null;
+  /** The next three are filled in for a show of more than one breed, where the
+   *  classes arrive in the show's own order. Read them through catalogueBlocks
+   *  (./catalogue-blocks.ts). `block` is showClassBlocks' (lib/class-order.ts),
+   *  `judge` is judgeForClass's (lib/judging/class-judge.ts). */
+  showClassId?: string;
+  block?: Pick<ClassBlock, 'key' | 'kind' | 'groupName' | 'breedName'>;
+  judge?: string | null;
 }
 
 /** Class-level sponsorship/trophy data used by the trophies page and inline class display */

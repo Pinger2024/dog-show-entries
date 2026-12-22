@@ -9,6 +9,8 @@ import {
 } from './catalogue-utils';
 import type { ClassGroup } from './catalogue-utils';
 import { sectionClasses, classNameAbbreviation, sexLetter, type ClassSectionKey } from '@/lib/class-labels';
+import { isMultiBreedShow } from '@/lib/class-order';
+import { BlockClassPages } from './catalogue-block-pages';
 
 interface Props {
   show: CatalogueShowInfo;
@@ -545,7 +547,10 @@ export function CatalogueJudging({ show, entries }: Props) {
     }
     return null;
   };
-  const activeSections = buildJudgingSections(allClasses).map((section) => ({
+  // Under their breeds at an all-breed show, each breed with its own Best of
+  // Breed to write in, so there is no one challenge for the show.
+  const allBreed = isMultiBreedShow(show);
+  const activeSections = (allBreed ? [] : buildJudgingSections(allClasses)).map((section) => ({
     ...section,
     judge:
       section.key === 'special'
@@ -555,7 +560,7 @@ export function CatalogueJudging({ show, entries }: Props) {
           : undefined,
   }));
 
-  const challengeRegister = buildChallengeRegister(allClasses);
+  const challengeRegister = allBreed ? [] : buildChallengeRegister(allClasses);
 
   // Build judge list for cover
   const judgeList: { name: string; label: string }[] = [];
@@ -572,7 +577,7 @@ export function CatalogueJudging({ show, entries }: Props) {
   }
 
   // Class legend for cover — compact list of all classes
-  const legend = allClasses.map((c) => ({
+  const legend = (allBreed ? [] : allClasses).map((c) => ({
     label: c.classLabel ?? (c.classNumber != null ? String(c.classNumber) : ''),
     name: c.className,
     sex: c.sex,
@@ -650,7 +655,10 @@ export function CatalogueJudging({ show, entries }: Props) {
           large shows this could hit react-pdf's overflow bug, but the
           judging catalogue is dense enough that even 200+ entries fit
           comfortably within safe node counts. ── */}
-      <Page size="A5" style={s.page} wrap>
+      {allBreed && (
+        <BlockClassPages show={show} entries={entries} pageStyle={s.page} footerStyle={s.footer} footerRender={footerRender} />
+      )}
+      {!allBreed && <Page size="A5" style={s.page} wrap>
         {activeSections.map((section, sectionIdx) => (
           // Junior Handling starts on a fresh page so its band isn't stranded
           // at the foot of the last Bitches page (Mandy/Michael 2026-06-19).
@@ -757,7 +765,7 @@ export function CatalogueJudging({ show, entries }: Props) {
           render={footerRender}
           fixed
         />
-      </Page>
+      </Page>}
 
       {/* ── CHALLENGE REGISTER — final page, only when there's a dog or
           bitch section to print (a JH/SAC-only "show" can't happen in

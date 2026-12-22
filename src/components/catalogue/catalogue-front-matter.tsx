@@ -1881,12 +1881,21 @@ export function ExhibitorIndexPage({ show, entries, breedName, compact }: Exhibi
   return (
     <PageFrame size="A5" style={styles.frontMatterPage} wrap>
       <SectionBand title={title} />
+      <ExhibitorIndexTable rows={sorted} />
+      <CatalogueFolio />
+    </PageFrame>
+  );
+}
+
+function ExhibitorIndexTable({ rows }: { rows: ReturnType<typeof buildExhibitorIndexRows> }) {
+  return (
+    <>
       <View style={{ flexDirection: 'row', borderBottomWidth: 1.5, borderBottomColor: C.primary, paddingBottom: 3, marginBottom: 4 }}>
         <Text style={{ fontFamily: 'Inter', fontSize: 6.5, fontWeight: 'bold', width: '40%', color: C.textDark }}>Exhibitor</Text>
         <Text style={{ fontFamily: 'Inter', fontSize: 6.5, fontWeight: 'bold', width: '20%', color: C.textDark }}>Cat No(s)</Text>
         <Text style={{ fontFamily: 'Inter', fontSize: 6.5, fontWeight: 'bold', width: '40%', color: C.textDark }}>Classes</Text>
       </View>
-      {sorted.map((ex, idx) => (
+      {rows.map((ex, idx) => (
         <KeepTogether key={idx} style={{ flexDirection: 'row', paddingVertical: 1.5, borderBottomWidth: 0.5, borderBottomColor: C.ruleLight }}>
           <View style={{ width: '40%', paddingRight: 4 }}>
             <Text style={{ fontFamily: 'Inter', fontSize: 7, fontWeight: 'bold', color: C.textDark }}>{ex.name}</Text>
@@ -1900,9 +1909,7 @@ export function ExhibitorIndexPage({ show, entries, breedName, compact }: Exhibi
           </Text>
         </KeepTogether>
       ))}
-
-      <CatalogueFolio />
-    </PageFrame>
+    </>
   );
 }
 
@@ -1923,7 +1930,8 @@ export function isMultiBreedChampionship(
  * The returned function is a closure with private first-occurrence state: it
  * renders an index the first time a breed is seen and `null` on subsequent
  * calls, so callers can invoke it once per breed page without worrying about
- * deduping. When `enabled` is false (non-champ shows, single-breed champ shows),
+ * deduping. It goes under the breed's heading, in the flow: a page of its own for
+ * each breed left most of a hundred pages empty at an all-breed show. When `enabled` is false (non-champ shows, single-breed champ shows),
  * it always returns `null` and skips the bucketing work entirely.
  */
 export function createBreedIndexRenderer(
@@ -1948,11 +1956,9 @@ export function createBreedIndexRenderer(
     if (!breedEntries || breedEntries.length === 0) return null;
     rendered.add(breedName);
     return (
-      <ExhibitorIndexPage
-        show={show}
-        entries={breedEntries}
-        breedName={breedName}
-      />
+      <View style={{ marginBottom: 6 }}>
+        <ExhibitorIndexTable rows={buildExhibitorIndexRows(breedEntries)} />
+      </View>
     );
   };
 }
