@@ -10,7 +10,7 @@
  * question at a time, the schedule's rules shown as guidance, and warnings
  * that never stop anyone booking (Mandy, Dec 2026).
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Loader2, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -68,19 +68,21 @@ function readGroupForm(v: GroupFormValue): { ok: true; details: GroupBookingDeta
   return { ok: true, details: { kennelName: r.kennelName, coat: r.coat, dogs: r.dogs } };
 }
 
-function ChoiceButtons<T extends string>({
+export function ChoiceButtons<T extends string>({
   name,
   options,
   value,
   onChange,
+  className,
 }: {
   name: string;
+  className?: string;
   options: Array<{ value: T; label: string }>;
   value: T | null;
   onChange: (v: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={name} className="grid grid-cols-2 gap-2">
+    <div role="radiogroup" aria-label={name} className={cn('grid grid-cols-2 gap-2', className)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -106,10 +108,13 @@ export function GroupBookingForm({
   value,
   onChange,
   idPrefix,
+  reminder = 'You can still book - this is just a reminder of the rules.',
 }: {
   value: GroupFormValue;
   onChange: (v: GroupFormValue) => void;
   idPrefix: string;
+  /** Under the warnings: they never stop anyone. */
+  reminder?: string;
 }) {
   const set = (patch: Partial<GroupFormValue>) => onChange({ ...value, ...patch });
   const warnings = groupBookingWarnings({ dogs: value.dogs.map((name) => ({ name })) });
@@ -188,7 +193,7 @@ export function GroupBookingForm({
           {warnings.map((w) => (
             <p key={w}>{w}</p>
           ))}
-          <p className="mt-1 text-se-honey-deep">You can still book - this is just a reminder of the rules.</p>
+          <p className="mt-1 text-se-honey-deep">{reminder}</p>
         </div>
       )}
     </div>
@@ -208,6 +213,9 @@ export function GroupBookingDialog({
   submitLabel,
   pending,
   onSubmit,
+  before,
+  checkBefore,
+  reminder,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -217,6 +225,11 @@ export function GroupBookingDialog({
   submitLabel: string;
   pending?: boolean;
   onSubmit: (details: GroupBookingDetails) => void;
+  /** Questions asked above the group's own (the secretary's paper form). */
+  before?: ReactNode;
+  /** What is still missing from `before`, in plain words; null when nothing. */
+  checkBefore?: () => string | null;
+  reminder?: string;
 }) {
   // The parent remounts this (key) per group, so the initial value is read once.
   const [value, setValue] = useState<GroupFormValue>(initial);
@@ -229,7 +242,9 @@ export function GroupBookingDialog({
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
+        {before}
         <GroupBookingForm
+          reminder={reminder}
           value={value}
           onChange={(v) => {
             setValue(v);
@@ -250,6 +265,11 @@ export function GroupBookingDialog({
             className="min-h-[2.75rem] text-base"
             disabled={pending}
             onClick={() => {
+              const missing = checkBefore?.();
+              if (missing) {
+                setProblem(missing);
+                return;
+              }
               const read = readGroupForm(value);
               if (!read.ok) {
                 setProblem(read.message);

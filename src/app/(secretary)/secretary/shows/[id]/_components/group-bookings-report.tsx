@@ -9,7 +9,7 @@
  * catalogue prints: paid orders only.
  */
 import { useMemo, useState } from 'react';
-import { Link2, Pencil } from 'lucide-react';
+import { Link2, Loader2, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { namesMatch } from '@/lib/critique-match';
 import { trpc } from '@/lib/trpc';
@@ -23,6 +23,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   GroupBookingDialog,
@@ -37,6 +47,8 @@ import {
   type GroupBookingDetails,
   type GroupBookingRecord,
 } from '@/lib/group-bookings';
+import { manualPaymentPhrase, type ManualPaymentMethod } from '@/lib/manual-payment-method';
+import { AddPaperKennelGroup } from './add-paper-kennel-group';
 
 export type ReportGroup = GroupBookingRecord & {
   id: string;
@@ -44,13 +56,30 @@ export type ReportGroup = GroupBookingRecord & {
   resolvedDogs: ResolvedGroupDog[];
   itemName: string;
   booker: { name: string | null; email: string | null; phone: string | null };
+  /** Set when the secretary added it from a paper form. */
+  paper: { paymentMethod: ManualPaymentMethod | null } | null;
 };
 
 function toDetails(g: ReportGroup): GroupBookingDetails {
   return { kennelName: g.kennelName, coat: g.coat, dogs: g.dogs };
 }
 
-export function GroupBookingsReport({ showId, groups }: { showId: string; groups: ReportGroup[] }) {
+/** "Booked by ..." or, for a paper form, who sent it and how they paid. */
+export function groupBookedByText(g: Pick<ReportGroup, 'booker' | 'paper'>): string {
+  const contact = [g.booker.name ?? 'unknown', g.booker.email, g.booker.phone].filter(Boolean).join(' · ');
+  if (!g.paper) return `Booked by ${contact}`;
+  return `Paper form from ${contact}${g.paper.paymentMethod ? `. ${manualPaymentPhrase(g.paper.paymentMethod)}` : ''}`;
+}
+
+export function GroupBookingsReport({
+  showId,
+  showStatus,
+  groups,
+}: {
+  showId: string;
+  showStatus: string;
+  groups: ReportGroup[];
+}) {
   const utils = trpc.useUtils();
   const [editing, setEditing] = useState<ReportGroup | null>(null);
   const [linking, setLinking] = useState<{ group: ReportGroup; dogIndex: number } | null>(null);
@@ -62,6 +91,17 @@ export function GroupBookingsReport({ showId, groups }: { showId: string; groups
     },
     onError: (err) => toast.error(err.message),
   });
+  const [removing, setRemoving] = useState<ReportGroup | null>(null);
+  const remove = trpc.secretary.removePaperKennelGroup.useMutation({
+    onSuccess: () => {
+      toast.success('Group removed');
+      utils.secretary.getExtrasSummary.invalidate({ showId });
+      utils.secretary.getShowStats.invalidate({ showId });
+      setRemoving(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const addPaper = <AddPaperKennelGroup showId={showId} showStatus={showStatus} />;
 
   if (groups.length === 0) {
     return (
@@ -73,6 +113,7 @@ export function GroupBookingsReport({ showId, groups }: { showId: string; groups
             appear here with its dogs.
           </CardDescription>
         </CardHeader>
+        <CardContent className="pt-0">{addPaper}</CardContent>
       </Card>
     );
   }
@@ -91,6 +132,7 @@ export function GroupBookingsReport({ showId, groups }: { showId: string; groups
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 pt-0">
+          {addPaper}
           {list.map((g) => {
             const warnings = groupBookingWarnings(g);
             return (
@@ -141,11 +183,18 @@ export function GroupBookingsReport({ showId, groups }: { showId: string; groups
                     Change
                   </Button>
                 </div>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Booked by {g.booker.name ?? 'unknown'}
-                  {g.booker.email ? ` · ${g.booker.email}` : ''}
-                  {g.booker.phone ? ` · ${g.booker.phone}` : ''}
-                </p>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
+                  <p className="min-w-0 break-words text-sm text-muted-foreground">{groupBookedByText(g)}</p>
+                  {g.paper && (
+                    <button
+                      type="button"
+                      className="min-h-[2.75rem] shrink-0 text-sm text-destructive underline underline-offset-2"
+                      onClick={() => setRemoving(g)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
                 {warnings.length > 0 && (
                   <p className="mt-1 text-sm text-se-honey-deep">{warnings.join(' ')}</p>
                 )}
@@ -165,6 +214,32 @@ export function GroupBookingsReport({ showId, groups }: { showId: string; groups
         />
       )}
 
+      <AlertDialog open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this group?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {removing ? groupBookingTitle(removing) : ''} will come out of the catalogue and out of the show&apos;s
+              money. If you took a payment for it, give that back to the breeder yourself.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={remove.isPending}>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={remove.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (removing) remove.mutate({ showId, id: removing.id });
+              }}
+            >
+              {remove.isPending && <Loader2 className="size-4 animate-spin" />}
+              Remove group
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {editing && (
         <GroupBookingDialog
           key={editing.id}
@@ -174,7 +249,8 @@ export function GroupBookingsReport({ showId, groups }: { showId: string; groups
           }}
           initial={groupFormFromDetails(toDetails(editing))}
           title={`Change this ${KENNEL_GROUP_LABEL}`}
-          description={`Booked by ${editing.booker.name ?? 'unknown'}. The price and payment don't change.`}
+          description={`${editing.paper ? 'Paper form from' : 'Booked by'} ${editing.booker.name ?? 'unknown'}. The price and payment don't change.`}
+          reminder="You can still save it - this is just a reminder of the rules."
           submitLabel="Save changes"
           pending={update.isPending}
           onSubmit={(details) => update.mutate({ showId, id: editing.id, details })}

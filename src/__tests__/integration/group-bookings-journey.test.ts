@@ -333,7 +333,7 @@ describe('Kennel Groups - booking journey', () => {
         exhibitorEmail: exhibitor.email,
         sundryItems: [{ sundryItemId: kennel.id, quantity: 1 }],
       }),
-    ).rejects.toThrow(/can't be added to a manual entry.*book them online/);
+    ).rejects.toThrow(/can't be added to a manual entry.*Kennel & Progeny Groups page/);
     expect(await testDb.query.orders.findMany({ where: eq(orders.showId, show.id) })).toHaveLength(0);
   });
 });

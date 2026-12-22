@@ -30,6 +30,7 @@ import {
 import { entryWindowOpen } from '@/lib/show-status';
 import { getPaidOrderIdsForShow, isPaidOrder } from '@/server/services/show-metrics';
 import { isGroupKind, type SundryKind } from '@/lib/sundry-kind';
+import type { ManualPaymentMethod } from '@/lib/manual-payment-method';
 import {
   carryDogLinks,
   normaliseGroupBooking,
@@ -116,8 +117,44 @@ export async function linesIncludeGroups(
   return [...items.values()].some((i) => isGroupKind(i.kind));
 }
 
-function rowValues(orderId: string, showId: string, sundryItemId: string, r: GroupBookingRecord) {
+/** What the secretary typed from a paper form. */
+export type PaperBooking = {
+  bookerName: string;
+  bookerEmail: string | null;
+  /** Null only when the group is free. */
+  paymentMethod: ManualPaymentMethod | null;
+  recordedByUserId: string;
+};
+
+/**
+ * A paper booking whose breeder has no Remi account is filed under the
+ * secretary who typed it in. It is not HER booking: it never shows in her own
+ * My Entries, and reports name the breeder.
+ */
+export function isFiledForSomeoneElse(
+  row: { paperBookerName: string | null; paperBookerEmail: string | null; recordedByUserId: string | null },
+  account: { id: string; email: string | null },
+): boolean {
+  if (row.paperBookerName === null || row.recordedByUserId !== account.id) return false;
+  return (row.paperBookerEmail ?? '').toLowerCase() !== (account.email ?? '').toLowerCase();
+}
+
+/**
+ * Who a paper booking's order is really for, by order id. Every secretary
+ * list that names an order's buyer checks this first: the account on the order
+ * may be the secretary who typed the form in.
+ */
+export async function paperBookersByOrder(db: Database, showId: string): Promise<Map<string, BookedGroup['booker']>> {
+  const groups = await listBookedGroupsForShow(db, showId);
+  return new Map(groups.filter((g) => g.paper).map((g) => [g.orderId, g.booker]));
+}
+
+function rowValues(orderId: string, showId: string, sundryItemId: string, r: GroupBookingRecord, paper?: PaperBooking) {
   return {
+    paperBookerName: paper?.bookerName ?? null,
+    paperBookerEmail: paper?.bookerEmail ?? null,
+    paperPaymentMethod: paper?.paymentMethod ?? null,
+    recordedByUserId: paper?.recordedByUserId ?? null,
     orderId,
     showId,
     sundryItemId,
@@ -152,6 +189,8 @@ export async function writeOrderSundryLines(
     lines: readonly SundryLineToWrite[];
     groupBookings?: readonly GroupBookingInput[];
     stagedFromPaymentId?: string;
+    /** The secretary is adding these from a paper form. */
+    paper?: PaperBooking;
   },
 ): Promise<{ orderSundryItemIds: string[] }> {
   const { orderId, lines, stagedFromPaymentId } = params;
@@ -184,7 +223,10 @@ export async function writeOrderSundryLines(
         taken.set(line.sundryItemId, start + records.length);
         if (records.length > 0) {
           await tx.insert(orderGroupBookings).values(
-            records.map((r) => ({ ...rowValues(orderId, showId, line.sundryItemId, r), orderSundryItemId: osi!.id })),
+            records.map((r) => ({
+              ...rowValues(orderId, showId, line.sundryItemId, r, params.paper),
+              orderSundryItemId: osi!.id,
+            })),
           );
         }
       } else {
@@ -320,9 +362,15 @@ export async function listMyGroupBookings(db: Database, userId: string) {
       dogs: orderGroupBookings.dogs,
       showStatus: shows.status,
       entryCloseDate: shows.entryCloseDate,
+      accountId: users.id,
+      accountEmail: users.email,
+      paperBookerName: orderGroupBookings.paperBookerName,
+      paperBookerEmail: orderGroupBookings.paperBookerEmail,
+      recordedByUserId: orderGroupBookings.recordedByUserId,
     })
     .from(orderGroupBookings)
     .innerJoin(orders, eq(orderGroupBookings.orderId, orders.id))
+    .innerJoin(users, eq(orders.exhibitorId, users.id))
     .innerJoin(shows, eq(orderGroupBookings.showId, shows.id))
     .innerJoin(sundryItems, eq(orderGroupBookings.sundryItemId, sundryItems.id))
     .where(
@@ -333,11 +381,18 @@ export async function listMyGroupBookings(db: Database, userId: string) {
       ),
     )
     .orderBy(asc(orderGroupBookings.createdAt), asc(orderGroupBookings.id));
-  return rows.map(({ showStatus, entryCloseDate, dogs, ...g }) => ({
-    ...g,
-    dogs: publicGroupDogs(dogs ?? []),
-    canEdit: entryWindowOpen({ status: showStatus, entryCloseDate }),
-  }));
+  return rows
+    .filter((r) => !isFiledForSomeoneElse(r, { id: r.accountId, email: r.accountEmail }))
+    .map((r) => ({
+      id: r.id,
+      orderId: r.orderId,
+      showId: r.showId,
+      itemName: r.itemName,
+      coat: r.coat,
+      kennelName: r.kennelName,
+      dogs: publicGroupDogs(r.dogs ?? []),
+      canEdit: entryWindowOpen({ status: r.showStatus, entryCloseDate: r.entryCloseDate }),
+    }));
 }
 
 /**
@@ -408,6 +463,8 @@ export type BookedGroup = GroupBookingRecord & {
   sundryItemId: string;
   itemName: string;
   booker: { name: string | null; email: string | null; phone: string | null };
+  /** Set when the secretary added it from a paper form; null = booked online. */
+  paper: { paymentMethod: ManualPaymentMethod | null } | null;
   createdAt: Date;
 };
 
@@ -423,6 +480,11 @@ const bookedColumns = {
   bookerName: users.name,
   bookerEmail: users.email,
   bookerPhone: users.phone,
+  accountId: users.id,
+  paperBookerName: orderGroupBookings.paperBookerName,
+  paperBookerEmail: orderGroupBookings.paperBookerEmail,
+  paperPaymentMethod: orderGroupBookings.paperPaymentMethod,
+  recordedByUserId: orderGroupBookings.recordedByUserId,
 };
 
 function toBooked(r: {
@@ -430,7 +492,10 @@ function toBooked(r: {
   coat: GroupBookingRecord['coat']; kennelName: string;
   dogs: GroupBookingRecord['dogs']; createdAt: Date;
   bookerName: string | null; bookerEmail: string | null; bookerPhone: string | null;
+  accountId: string; paperBookerName: string | null; paperBookerEmail: string | null;
+  paperPaymentMethod: ManualPaymentMethod | null; recordedByUserId: string | null;
 }): BookedGroup {
+  const someoneElse = isFiledForSomeoneElse(r, { id: r.accountId, email: r.bookerEmail });
   return {
     id: r.id,
     orderId: r.orderId,
@@ -440,7 +505,10 @@ function toBooked(r: {
     kennelName: r.kennelName,
     dogs: r.dogs ?? [],
     createdAt: r.createdAt,
-    booker: { name: r.bookerName, email: r.bookerEmail, phone: r.bookerPhone },
+    booker: someoneElse
+      ? { name: r.paperBookerName, email: r.paperBookerEmail, phone: null }
+      : { name: r.bookerName ?? r.paperBookerName, email: r.bookerEmail, phone: r.bookerPhone },
+    paper: r.paperBookerName === null ? null : { paymentMethod: r.paperPaymentMethod },
   };
 }
 
