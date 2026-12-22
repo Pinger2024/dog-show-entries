@@ -53,6 +53,9 @@ import { buildClassLabelMap, buildCatalogueClassDefinitions, sortEntryClassesByS
 import { isJuniorHandlingClass } from '@/components/catalogue/catalogue-utils';
 import { judgeListForCatalogue } from '@/lib/schedule-judges';
 import { judgesForShow, toScheduleJudges } from '@/lib/judging/roster';
+import { judgeForClass } from '@/lib/judging/class-judge';
+import { isMultiBreedShow, showClassBlocks } from '@/lib/class-order';
+import { loadClassOrderContext, loadOrderableClasses } from '@/server/services/class-order';
 import { prepareAdvertsForRender } from '@/lib/advert-orientation';
 import { padPdfToMultiple, stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
 import { getTonalWash } from '@/server/services/sv-tonal-wash';
@@ -401,7 +404,10 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
   const personName = new Map(roster.judges.map((j) => [j.judgeId, j.name]));
   for (const line of roster.lines) {
     if (line.kind !== 'breed' || !line.breedName) continue;
-    judgesByBreedName[line.breedName] = personName.get(line.judgeId)!;
+    const name = personName.get(line.judgeId)!;
+    const already = judgesByBreedName[line.breedName];
+    // An all-breed show's breed can have one judge for dogs and one for bitches.
+    judgesByBreedName[line.breedName] = isMultiBreedShow(show) && already && already !== name ? `${already} & ${name}` : name;
     if (line.ringNumber) judgeRingNumbers[line.breedName] = String(line.ringNumber);
   }
 
@@ -554,7 +560,27 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
     customTitle: ss.customTitle,
   }));
 
-  const allShowClasses: ShowClassInfo[] = showClassRows.map((sc) => ({
+  // An all-breed show's classes print under their breed, in the show's own
+  // order, with their judge (components/catalogue/catalogue-blocks.ts).
+  const printedPlace = new Map<string, { place: number } & Required<Pick<ShowClassInfo, 'block'>>>();
+  if (isMultiBreedShow(show)) {
+    const [rows, order] = await Promise.all([loadOrderableClasses(db, showId), loadClassOrderContext(db, showId)]);
+    for (const { block, classes } of showClassBlocks(rows, order)) {
+      const { key, kind, groupName, breedName } = block;
+      for (const c of classes) printedPlace.set(c.id, { place: printedPlace.size, block: { key, kind, groupName, breedName } });
+    }
+  }
+  const whoJudges = judgeForClass(show, judgeAssignmentRows);
+  const allBreedFields = (sc: (typeof showClassRows)[number]) => {
+    const at = printedPlace.get(sc.id);
+    if (!at) return {};
+    const judge = whoJudges(sc);
+    return { showClassId: sc.id, block: at.block, judge: judge ? (personName.get(judge.id) ?? judge.name) : null };
+  };
+
+  const allShowClasses: ShowClassInfo[] = showClassRows
+    .toSorted((a, b) => (printedPlace.get(a.id)?.place ?? 0) - (printedPlace.get(b.id)?.place ?? 0))
+    .map((sc) => ({
     className: sc.classDefinition?.name ?? 'Unknown Class',
     classNumber: sc.classNumber,
     classLabel: classLabelMap.get(sc.id) ?? '',
@@ -562,6 +588,7 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
     sex: sc.sex,
     svCoatType: (sc as { svCoatType?: 'stock' | 'long_stock' | null }).svCoatType ?? null,
     classDefinitionType: sc.classDefinition?.type ?? null,
+    ...allBreedFields(sc),
   }));
 
   const scheduleData = show.scheduleData;

@@ -27,6 +27,8 @@ import {
 } from './catalogue-front-matter';
 import type { ClassSponsorshipInfo } from './catalogue-types';
 import { catalogueBackMatter } from '@/lib/catalogue-back-matter';
+import { isMultiBreedShow } from '@/lib/class-order';
+import { BlockClassPages } from './catalogue-block-pages';
 
 interface Props {
   show: CatalogueShowInfo;
@@ -511,7 +513,9 @@ export function CatalogueRingside({ show, entries, compact }: Props) {
     }
   }
 
-  const sections = buildRingsideSections(allClasses, show.judgeDisplayList ?? []);
+  // Under their breeds at an all-breed show (catalogueBlocks, below).
+  const allBreed = isMultiBreedShow(show);
+  const sections = allBreed ? [] : buildRingsideSections(allClasses, show.judgeDisplayList ?? []);
 
   // Best Awards now render via the shared BestsWriteInPage (same as the
   // By-Class catalogue), so the old inline split-by-sex computation has been
@@ -677,6 +681,9 @@ export function CatalogueRingside({ show, entries, compact }: Props) {
         })}
         <Text style={s.footer} render={footerRender} fixed />
       </Page>
+      {allBreed && (
+        <BlockClassPages show={show} entries={entries} pageStyle={s.page} footerStyle={s.footer} footerRender={footerRender} />
+      )}
 
       {/* Best Awards write-in page — the SAME component the By-Class catalogue
           uses, so both formats read identically (Michael 2026-06-19). Whether

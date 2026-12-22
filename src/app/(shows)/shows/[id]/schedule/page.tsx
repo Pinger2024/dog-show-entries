@@ -19,6 +19,7 @@ import { trpc } from '@/lib/trpc/client';
 import { formatCurrency, parseLocalDate } from '@/lib/date-utils';
 import { firstEntryFeeRows, lateEntrySurchargeSentence } from '@/lib/fee-wording';
 import { displayShowTypeLabel } from '@/lib/show-types';
+import { entryWindowOpen } from '@/lib/show-status';
 import { buildClassLabelMap, CLASS_SECTION_SCREEN_TITLES, sectionClasses } from '@/lib/class-labels';
 import { breedClassGroups, breedGroupJudgeNames } from './_lib/breed-class-groups';
 import { sortOfficers } from '@/components/schedule/shared/officers';
@@ -122,7 +123,8 @@ export default function SchedulePage({
       if (!name) continue;
       if (!seen.has(name)) seen.set(name, []);
       const breed = ja.breed?.name;
-      if (breed) seen.get(name)!.push(breed);
+      // Once, though a judge has a line each for dogs and for bitches.
+      if (breed && !seen.get(name)!.includes(breed)) seen.get(name)!.push(breed);
     }
     return Array.from(seen.entries()).map(([name, breeds]) => ({ name, breeds }));
   }, [show?.judgeAssignments]);
@@ -213,12 +215,14 @@ export default function SchedulePage({
             View Full Schedule PDF
           </a>
         </Button>
-        <Button variant="outline" className="min-h-[2.75rem] flex-1" asChild>
-          <Link href={`${showPath}/enter`}>
-            <Ticket className="size-4" />
-            Enter This Show
-          </Link>
-        </Button>
+        {entryWindowOpen(show) && (
+          <Button variant="outline" className="min-h-[2.75rem] flex-1" asChild>
+            <Link href={`${showPath}/enter`}>
+              <Ticket className="size-4" />
+              Enter This Show
+            </Link>
+          </Button>
+        )}
       </div>
 
       {/* ── Timing ── */}
@@ -433,12 +437,14 @@ export default function SchedulePage({
 
       {/* ── Download PDF + Enter ── */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center border-t pt-6">
-        <Button asChild className="min-h-[2.75rem]">
-          <Link href={`${showPath}/enter`}>
-            <Ticket className="size-4" />
-            Enter This Show
-          </Link>
-        </Button>
+        {entryWindowOpen(show) && (
+          <Button asChild className="min-h-[2.75rem]">
+            <Link href={`${showPath}/enter`}>
+              <Ticket className="size-4" />
+              Enter This Show
+            </Link>
+          </Button>
+        )}
         <Button variant="outline" className="min-h-[2.75rem]" asChild>
           <a href={`/api/schedule/${show.id}`} target="_blank" rel="noopener noreferrer">
             <Download className="size-4" />
