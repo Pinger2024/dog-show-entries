@@ -506,7 +506,14 @@ describe('Kennel Groups - catalogue', () => {
       ['long_stock', 'Zeta Kennel'],
       ['stock', 'Zeta Kennel'],
     ]);
-    expect(groups[0]).toMatchObject({ bookerName: 'Bob Beta', dogs: ['long_stock One', 'long_stock Two', 'long_stock Three'].map((name) => ({ name, catalogueNumber: null })) });
+    // The kennel name only - never who booked it (Mandy, 22 Dec 2026: "catalogue
+    // should just have the name of the kennel ie Hundark"). toEqual, so the
+    // booker can't come back in the catalogue's data either.
+    expect(groups[0]).toEqual({
+      coat: 'long_stock', kennelName: 'Alpha Kennel',
+      dogs: ['long_stock One', 'long_stock Two', 'long_stock Three'].map((name) => ({ name, catalogueNumber: null })),
+    });
+    expect(JSON.stringify(snap)).not.toContain('Bob Beta');
 
     // Bob's order refunded: his group leaves the catalogue. (The webhook
     // helper swapped getStripe's stub for one without refunds; put one back.)
@@ -535,10 +542,16 @@ describe('Kennel Groups - catalogue', () => {
     });
     await testDb.update(shows).set({ status: 'entries_closed' }).where(eq(shows.id, show.id));
 
-    const text = pdfText(await renderCatalogueFromSnapshot(await buildCatalogueSnapshot(testDb, show.id), 'by-class'));
+    const snapshot = await buildCatalogueSnapshot(testDb, show.id);
+    // The marked catalogue has the page too (Mandy, 22 Dec 2026).
+    const marked = pdfText(await renderCatalogueFromSnapshot(snapshot, 'marked')).replace(/\s+/g, ' ');
+    expect(marked).toMatch(/Long Coat Haus Lang 1\. LONG_STOCK ONE/);
+
+    const text = pdfText(await renderCatalogueFromSnapshot(snapshot, 'by-class'));
     const flat = text.replace(/\s+/g, ' ');
     expect(flat).toMatch(/Kennel Groups/i);
-    expect(flat).toMatch(/Long Coat Haus Lang Breeder: Bea Breeder 1\. LONG_STOCK ONE/);
+    expect(flat).toMatch(/Long Coat Haus Lang 1\. LONG_STOCK ONE/);
+    expect(flat).not.toMatch(/Breeder|Bea/);
     expect(flat).toMatch(/Short Coat Haus Kurz/);
     expect(flat.indexOf('Haus Lang')).toBeLessThan(flat.indexOf('Haus Kurz'));
     // No confirmed Progeny Groups at this show, so no Progeny Groups page.
