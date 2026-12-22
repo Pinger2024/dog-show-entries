@@ -4,6 +4,7 @@ import { eq, and, isNull } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { dogs, dogPhotos, dogTitles } from '@/server/db/schema';
 import { getPublicDogSummary } from '@/server/services/public-dog-summary';
+import { isUuid } from '@/lib/slugify';
 import { DogProfileClient } from './dog-profile-client';
 
 const BASE_URL = 'https://remishowmanager.co.uk';
@@ -19,6 +20,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
+  if (!isUuid(id)) return { title: 'Dog Not Found' };
 
   const [dog, primaryPhoto, titles, showCount] = await Promise.all([
     db?.query.dogs.findFirst({
@@ -87,7 +89,8 @@ export default async function DogProfilePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const exists = await db?.query.dogs.findFirst({
+  // A mistyped or half-copied link is "no such dog", not a broken page.
+  const exists = isUuid(id) && await db?.query.dogs.findFirst({
     where: and(eq(dogs.id, id), isNull(dogs.deletedAt)),
     columns: { id: true },
   });

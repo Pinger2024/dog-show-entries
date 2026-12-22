@@ -17,6 +17,7 @@ import { computeSvClassRatings } from '@/lib/sv-grading';
 import { buildClassLabelMap, svCoatDisplayName, svDisplayAge } from '@/lib/class-labels';
 import { resend, FROM, emailHeader } from '@/server/services/email';
 import { BRAND } from '@/lib/brand';
+import { adminNotifyEmail } from '@/lib/email-addresses';
 import { replyToPerson } from '@/lib/email-reply-to';
 import { isLiveEntry } from '@/lib/entry-counts';
 import { html, rawHtml, type SafeHtml } from '@/lib/html-escape';
@@ -491,7 +492,7 @@ export async function POST(
     // Notify secretary
     try {
       const emailFrom = FROM;
-      const adminEmail = process.env.FEEDBACK_NOTIFY_EMAIL ?? 'michael@prometheus-it.com';
+      const adminEmail = adminNotifyEmail();
       const secretaryEmail = show.secretaryEmail;
       const toAddresses = [adminEmail, ...(secretaryEmail && secretaryEmail !== adminEmail ? [secretaryEmail] : [])];
 
@@ -587,7 +588,7 @@ export async function POST(
     // Notify secretary
     try {
       const emailFrom = FROM;
-      const adminEmail = process.env.FEEDBACK_NOTIFY_EMAIL ?? 'michael@prometheus-it.com';
+      const adminEmail = adminNotifyEmail();
       const secretaryEmail = show.secretaryEmail;
       const toAddresses = [adminEmail, ...(secretaryEmail && secretaryEmail !== adminEmail ? [secretaryEmail] : [])];
 

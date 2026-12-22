@@ -14,6 +14,7 @@ import { LATE_ENTRY_CHARGE_LABEL } from '@/lib/fee-wording';
 import { manualPaymentPhrase, type ManualPaymentMethod } from '@/lib/manual-payment-method';
 import { buildClassLabelMap } from '@/lib/class-labels';
 import { BRAND } from '@/lib/brand';
+import { adminNotifyEmail } from '@/lib/email-addresses';
 import { clubAddress, replyToClub, replyToPerson, REPLY_TO_REMI, type ReplyShow } from '@/lib/email-reply-to';
 import { APP_URL } from '@/lib/app-url';
 import { groupBookingTitle, type GroupBookingRecord } from '@/lib/group-bookings';
@@ -1074,7 +1075,7 @@ export async function sendPrintOrderAdminNotificationEmail(printOrderId: string)
   const orderRef = formatOrderRef(order.id);
   const show = order.show;
   const deliveryAddr = formatDeliveryAddress(order);
-  const adminEmail = process.env.FEEDBACK_NOTIFY_EMAIL ?? 'michael@prometheus-it.com';
+  const adminEmail = adminNotifyEmail();
 
   const itemRows = order.items.map((item) => `
     <tr>

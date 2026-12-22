@@ -32,6 +32,8 @@ import {
   type CatalogueFormat,
 } from '@/server/services/catalogue-snapshot';
 import { isCatalogueFormat } from '@/server/services/catalogue-jobs';
+import { faultDetail } from '@/lib/faults';
+import { reportFault } from '@/server/services/fault-alerts';
 import { runCataloguePreflight, type PreflightReport, type PreflightFormat } from '@/lib/catalogue-preflight';
 
 const STALE_RUNNING_MINUTES = 15;
@@ -193,6 +195,16 @@ export async function processJob(db: Database, job: RawDocumentRenderJobRow): Pr
       .update(schema.documentRenderJobs)
       .set({ status: exhausted ? 'failed' : 'queued', error: message })
       .where(eq(schema.documentRenderJobs.id, job.id));
+    if (exhausted) {
+      const show = await db.query.shows.findFirst({ where: eq(schema.shows.id, job.show_id), columns: { name: true } });
+      // Awaited: this process ends when the queue is empty.
+      await reportFault({
+        kind: 'document',
+        where: `${show?.name ?? 'A show'}: ${job.document_type}, ${job.format}`,
+        detail: faultDetail(err),
+        key: `document|${job.id}`,
+      });
+    }
   }
 }
 
