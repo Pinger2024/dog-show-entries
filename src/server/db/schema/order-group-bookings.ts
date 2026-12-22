@@ -13,8 +13,10 @@ import { orderSundryItems } from './order-sundry-items';
 import { sundryItems } from './sundry-items';
 import { payments } from './payments';
 import { shows } from './shows';
+import { users } from './users';
 import { coatTypeEnum } from './enums';
 import type { GroupDog } from '@/lib/group-bookings';
+import type { ManualPaymentMethod } from '@/lib/manual-payment-method';
 
 /**
  * The details of each Kennel Group booked at a regional show
@@ -50,6 +52,14 @@ export const orderGroupBookings = pgTable(
     coat: coatTypeEnum('coat').notNull(),
     kennelName: text('kennel_name').notNull(),
     dogs: jsonb('dogs').$type<GroupDog[]>().notNull().default([]),
+    /** Set only when the secretary added this from a paper form (Mandy, 22 Dec
+     *  2026): the name on the form, the email if they gave one, how the club
+     *  was paid, and who typed it in. All null for one booked online. The
+     *  order is the breeder's when they are on Remi, else the secretary's. */
+    paperBookerName: text('paper_booker_name'),
+    paperBookerEmail: text('paper_booker_email'),
+    paperPaymentMethod: text('paper_payment_method').$type<ManualPaymentMethod>(),
+    recordedByUserId: uuid('recorded_by_user_id').references(() => users.id, { onDelete: 'set null' }),
     /** Reserved for the judging slice - not written yet. */
     placement: integer('placement'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
