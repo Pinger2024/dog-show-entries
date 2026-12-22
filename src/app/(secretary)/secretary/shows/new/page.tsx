@@ -495,6 +495,8 @@ function NewShowSteps() {
   }, [watchedStartDate, showDays, form]);
 
   function getMissingFields(): string[] {
+    // A show must not be able to bypass choosing its venue (Mandy, 28 Oct 2026).
+    if (step === 1 && !watchedVenueId) return ['Venue — choose one or add a new one'];
     if (step !== 0) return [];
     const missing: string[] = [];
     if (!watchedName) missing.push('Show Name');
@@ -504,29 +506,6 @@ function NewShowSteps() {
     if (!watchedStartDate) missing.push('Show Date');
     if (!watchedEndDate) missing.push('End Date');
     return missing;
-  }
-
-  function canProceed(): boolean {
-    switch (step) {
-      case 0:
-        return !!(
-          watchedName &&
-          watchedShowType &&
-          watchedShowScope &&
-          currentOrgId &&
-          watchedStartDate &&
-          watchedEndDate
-        );
-      case 1:
-        // A show must not be able to bypass choosing its venue (Mandy, 28 Oct 2026).
-        return !!watchedVenueId;
-      case 2:
-        return true; // Fees can be 0
-      case 3:
-        return true; // Classes can be added later
-      default:
-        return true;
-    }
   }
 
   // Class choices belong to the kind of show they were made for. Changing the

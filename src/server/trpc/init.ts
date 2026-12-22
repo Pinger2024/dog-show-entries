@@ -1,7 +1,9 @@
 import { initTRPC, TRPCError } from '@trpc/server';
 import superjson from 'superjson';
 import { eq } from 'drizzle-orm';
+import { ZodError } from 'zod';
 import { db } from '@/server/db';
+import { plainInputError } from '@/lib/input-error';
 import type { Database } from '@/server/db';
 import { getImpersonatedUserId } from '@/lib/impersonation';
 import * as schema from '@/server/db/schema';
@@ -127,6 +129,8 @@ const t = initTRPC.context<TRPCContext>().create({
       console.error('[trpc] internal error:', error.message, error.cause ?? '');
       return { ...shape, message: SAFE_FALLBACK_MESSAGE };
     }
+    // An answer that failed the input checks: its own message is a block of JSON.
+    if (error.cause instanceof ZodError) return { ...shape, message: plainInputError(error.cause.issues) };
     return shape;
   },
 });

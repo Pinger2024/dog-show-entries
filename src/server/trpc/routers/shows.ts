@@ -519,7 +519,7 @@ export const showsRouter = createTRPCRouter({
         // Required: a show must not be able to bypass choosing its venue
         // (Mandy, 28 Oct 2026 — a show created without one had no screen
         // that could add it, and the schedule prints the venue).
-        venueId: z.string().uuid({ message: 'Please choose the venue or add a new one' }),
+        venueId: z.string({ error: 'Please choose the venue or add a new one' }).uuid('Please choose the venue or add a new one'),
         startDate: z.string(),
         endDate: z.string(),
         entriesOpenDate: z.string().datetime().optional(),
