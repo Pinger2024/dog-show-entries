@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { faultPage } from '@/lib/faults';
 import { faultPerson, reportFault } from '@/server/services/fault-alerts';
+import { SlidingWindowLimiter, clientIpFrom } from '@/server/services/rate-limit';
+
+/** Anyone can post here, signed in or not, so one address can only have so
+ *  many passed on. The rest are still in the log. */
+const perAddress = new SlidingWindowLimiter(3, 60 * 60_000);
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
 
@@ -21,7 +26,9 @@ export async function POST(request: Request) {
     );
     // A digest means the fault was on the server, which has already told
     // (instrumentation.ts), with the real message.
-    if (boundary.endsWith('error.tsx') && !digest) {
+    const address = clientIpFrom(request.headers) ?? 'unknown';
+    if (boundary.endsWith('error.tsx') && !digest && perAddress.allows(address)) {
+      perAddress.record(address);
       const session = await auth().catch(() => null);
       await reportFault({ kind: 'page', detail: message, where: faultPage(url), who: faultPerson(session?.user) });
     }
