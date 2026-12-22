@@ -6,6 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { memberships, orders } from '@/server/db/schema';
 import { generateParkingPassPdf } from '@/server/services/parking-pass-pdf';
 import { makePdfResponse } from '@/lib/pdf-utils';
+import { idFromLink } from '@/lib/slugify';
 
 /**
  * Download a purchased parking pass. Available immediately after purchase —
@@ -17,7 +18,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ orderId: string }> }
 ) {
-  const { orderId } = await params;
+  const orderId = idFromLink((await params).orderId);
 
   if (!db) {
     return NextResponse.json({ error: 'Database not available' }, { status: 500 });

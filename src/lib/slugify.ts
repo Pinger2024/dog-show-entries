@@ -25,3 +25,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export function isUuid(value: string): boolean {
   return UUID_RE.test(value);
 }
+
+const NOBODYS_ID = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * An id from a web address, safe to look up. The database refuses a half-copied
+ * one with an error, so the person got a blank failure and not the route's own
+ * "this link is not valid". Nothing has the all-zero id, so that is what it
+ * looks up instead.
+ */
+export const idFromLink = (value: string): string => (isUuid(value) ? value : NOBODYS_ID);

@@ -10,6 +10,7 @@ import { emailHeader } from '@/server/services/email';
 import { html, rawHtml, type SafeHtml } from '@/lib/html-escape';
 import { BRAND } from '@/lib/brand';
 import { displayShowTypeLabel } from '@/lib/show-types';
+import { adminNotifyEmail } from '@/lib/email-addresses';
 import { replyToPerson } from '@/lib/email-reply-to';
 import { isContractOfferExpired } from '@/lib/judge-contract-offer';
 import { buildJudgeBreedAndClassification, judgeClassificationWith, showBreedNamesForJudging } from '@/lib/judge-breed-classification';
@@ -22,6 +23,7 @@ import {
   SOCIETY_TERMS_HEADING,
   type JudgeOfferTerms,
 } from '@/lib/judge-offer-terms';
+import { idFromLink } from '@/lib/slugify';
 
 // Built with `html` (src/lib/html-escape.ts): show, club and judge names and
 // the secretary's notes are user-typed, so every interpolation is escaped.
@@ -285,7 +287,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> }
 ) {
-  const { token } = await params;
+  const token = idFromLink((await params).token);
   const action = request.nextUrl.searchParams.get('action');
 
   const contract = await loadContract(token);
@@ -389,7 +391,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> }
 ) {
-  const { token } = await params;
+  const token = idFromLink((await params).token);
 
   const formData = await request.formData();
   const action = formData.get('action') as string;
@@ -493,7 +495,7 @@ export async function POST(
       const emailFrom = process.env.EMAIL_FROM ?? 'Remi <noreply@remishowmanager.co.uk>';
 
       // Notify both the system admin and the show secretary if one is set
-      const adminEmail = process.env.FEEDBACK_NOTIFY_EMAIL ?? 'michael@prometheus-it.com';
+      const adminEmail = adminNotifyEmail();
       const secretaryEmail = show.secretaryEmail;
       const toAddresses = [adminEmail, ...(secretaryEmail && secretaryEmail !== adminEmail ? [secretaryEmail] : [])];
       const notifyEmail = toAddresses;
@@ -588,7 +590,7 @@ export async function POST(
     try {
       const resend = new Resend(process.env.RESEND_API_KEY);
       const emailFrom = process.env.EMAIL_FROM ?? 'Remi <noreply@remishowmanager.co.uk>';
-      const adminEmail = process.env.FEEDBACK_NOTIFY_EMAIL ?? 'michael@prometheus-it.com';
+      const adminEmail = adminNotifyEmail();
       const secretaryEmail = show.secretaryEmail;
       const notifyEmail = [adminEmail, ...(secretaryEmail && secretaryEmail !== adminEmail ? [secretaryEmail] : [])];
 

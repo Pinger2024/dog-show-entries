@@ -17,12 +17,14 @@ import { computeSvClassRatings } from '@/lib/sv-grading';
 import { buildClassLabelMap, svCoatDisplayName, svDisplayAge } from '@/lib/class-labels';
 import { resend, FROM, emailHeader } from '@/server/services/email';
 import { BRAND } from '@/lib/brand';
+import { adminNotifyEmail } from '@/lib/email-addresses';
 import { replyToPerson } from '@/lib/email-reply-to';
 import { isLiveEntry } from '@/lib/entry-counts';
 import { html, rawHtml, type SafeHtml } from '@/lib/html-escape';
 import { judgeForClass } from '@/lib/judging/class-judge';
 import { isBreedRow, isRefereeRow } from '@/lib/judging/kinds';
 import { buildJudgeBreedAndClassification, showBreedNamesForJudging } from '@/lib/judge-breed-classification';
+import { idFromLink } from '@/lib/slugify';
 
 // Everything on these pages is built with `html` (src/lib/html-escape.ts),
 // which escapes every interpolated value — dog names, show/club/judge names
@@ -119,7 +121,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> }
 ) {
-  const { token } = await params;
+  const token = idFromLink((await params).token);
 
   // Look up assignment by approval token
   const assignment = await db.query.judgeAssignments.findFirst({
@@ -428,7 +430,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> }
 ) {
-  const { token } = await params;
+  const token = idFromLink((await params).token);
   const formData = await request.formData();
   const action = formData.get('action') as string;
   const note = (formData.get('note') as string)?.trim() || null;
@@ -491,7 +493,7 @@ export async function POST(
     // Notify secretary
     try {
       const emailFrom = FROM;
-      const adminEmail = process.env.FEEDBACK_NOTIFY_EMAIL ?? 'michael@prometheus-it.com';
+      const adminEmail = adminNotifyEmail();
       const secretaryEmail = show.secretaryEmail;
       const toAddresses = [adminEmail, ...(secretaryEmail && secretaryEmail !== adminEmail ? [secretaryEmail] : [])];
 
@@ -587,7 +589,7 @@ export async function POST(
     // Notify secretary
     try {
       const emailFrom = FROM;
-      const adminEmail = process.env.FEEDBACK_NOTIFY_EMAIL ?? 'michael@prometheus-it.com';
+      const adminEmail = adminNotifyEmail();
       const secretaryEmail = show.secretaryEmail;
       const toAddresses = [adminEmail, ...(secretaryEmail && secretaryEmail !== adminEmail ? [secretaryEmail] : [])];
 

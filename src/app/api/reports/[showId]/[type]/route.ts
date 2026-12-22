@@ -5,7 +5,7 @@ import { eq, asc } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
 import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer';
 import React from 'react';
-import { sanitizeFilename } from '@/lib/slugify';
+import { idFromLink, sanitizeFilename } from '@/lib/slugify';
 import { authenticatePdfRequest, makePdfResponse } from '@/lib/pdf-utils';
 import { stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
 import { syncCatalogueNumbers } from '@/server/services/catalogue-numbering';
@@ -82,7 +82,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ showId: string; type: string }> },
 ) {
-  const { showId, type } = await params;
+  const { showId: linkId, type } = await params;
+  const showId = idFromLink(linkId);
   if (!TYPES.includes(type as ReportType)) {
     return NextResponse.json({ error: 'Unknown report. Use catalogue-order, class-breakdown or catalogue-orders.' }, { status: 400 });
   }

@@ -22,12 +22,13 @@ import { auth } from '@/lib/auth';
 import { db } from '@/server/db';
 import { shows, memberships } from '@/server/db/schema';
 import { and } from 'drizzle-orm';
+import { idFromLink } from '@/lib/slugify';
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ showId: string }> }
 ) {
-  const { showId } = await params;
+  const showId = idFromLink((await params).showId);
 
   const session = await auth();
   if (!session?.user?.id) {
