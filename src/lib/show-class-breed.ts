@@ -22,7 +22,7 @@
  *
  * Pure (no db imports) so tests and client code can use it.
  */
-import { isMultiBreedShow } from './class-order';
+import { isMultiBreedShow, showBreedFold } from './class-order';
 
 export interface ShowForClassBreed {
   showScope: string | null;
@@ -61,7 +61,8 @@ export function classBreedHeading(
   show: { showScope?: string | null; breed?: { name: string } | null },
   cls: { breed?: { name: string } | null },
 ): string {
-  return (isMultiBreedShow(show) ? cls.breed : (show.breed ?? cls.breed))?.name ?? 'Any Breed';
+  const fold = showBreedFold(show, [cls], (c) => ({ breedName: c.breed?.name }), { breedName: show.breed?.name });
+  return fold(cls)?.breedName ?? 'Any Breed';
 }
 
 /**
