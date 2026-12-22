@@ -17,6 +17,7 @@ import {
   makeShowClass,
   makeClassDef,
   makeDog,
+  svReadyDogFields,
 } from '../helpers/factories';
 
 async function flagShow() {
@@ -112,5 +113,77 @@ describe('orders.checkout — RKC registration flags persist', () => {
     expect(row?.naf).toBe(false);
     expect(row?.taf).toBe(false);
     expect(row?.cnaf).toBe(false);
+  });
+});
+
+/** A regional (WUSV rules) show with a Baby Puppy class, and an SV-ready pup. */
+async function regionalShow() {
+  const exhibitor = await makeUser({ role: 'exhibitor' });
+  const org = await makeOrg();
+  const breed = await makeBreed({ name: 'German Shepherd Dog' });
+  const show = await makeShow({
+    organisationId: org.id,
+    breedId: breed.id,
+    showScope: 'single_breed',
+    showRuleset: 'wusv',
+    status: 'entries_open',
+    juniorHandlerFee: 0,
+    startDate: '2026-09-05',
+    endDate: '2026-09-05',
+    regionalFeeConfig: {
+      tiers: [
+        { standardPence: 2000, memberPence: 2000 },
+        { standardPence: 2000, memberPence: 2000 },
+        { standardPence: 1600, memberPence: 1600 },
+        { standardPence: 0, memberPence: 0 },
+      ],
+      memberships: [],
+      firstTimeEnabled: false,
+      firstTimeFeePence: 0,
+      donationsEnabled: false,
+    },
+  });
+  const bpDef = await makeClassDef({ name: 'Baby Puppy', type: 'sv_age', minAgeMonths: 4, maxAgeMonths: 6 });
+  const showClass = await makeShowClass({
+    showId: show.id,
+    classDefinitionId: bpDef.id,
+    breedId: breed.id,
+    entryFee: 1000,
+  });
+  const dog = await makeDog({
+    ...svReadyDogFields,
+    ownerId: exhibitor.id,
+    breedId: breed.id,
+    dateOfBirth: '2026-04-30',
+    kcRegNumber: 'SZ-ATC-TEST',
+    microchipNumber: '981000000123',
+    sireName: 'Test Sire',
+    damName: 'Test Dam',
+    breederName: 'Test Breeder',
+    colour: 'Black and Gold',
+  });
+  return { exhibitor, show, showClass, dog };
+}
+
+describe('orders.checkout — regional shows take no ATC number', () => {
+  it('does not store an ATC number on a regional entry (Mandy 2026-12-10)', async () => {
+    const { exhibitor, show, showClass, dog } = await regionalShow();
+
+    await createTestCaller(exhibitor).orders.checkout({
+      showId: show.id,
+      entries: [
+        {
+          entryType: 'standard',
+          dogId: dog.id,
+          classIds: [showClass.id],
+          isNfc: false,
+          atcNumber: 'ATC01234SWE',
+        },
+      ],
+    });
+
+    const [row] = await testDb.select().from(entries).where(eq(entries.showId, show.id));
+    expect(row).toBeDefined();
+    expect(row?.atcNumber).toBeNull();
   });
 });
