@@ -20,7 +20,7 @@ import { progenyGroupConsentAsked } from '@/lib/progeny-groups';
 import { appendRegistrationFlags, atcAppliesToShow, registrationFlagSuffix } from '@/lib/registration-flags';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
-import { formatSvClassName, svCoatDisplayName } from '@/lib/class-labels';
+import { buildClassLabelMap, formatSvClassName, svClassHeading, svCoatDisplayName } from '@/lib/class-labels';
 import { cn, formatDogName } from '@/lib/utils';
 import { formatCurrency, isAgeEligibleOnShowDay, isAgeRestrictedClass } from '@/lib/date-utils';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -49,6 +49,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  SelectGroup,
+  SelectLabel,
 } from '@/components/ui/select';
 import {
   Dialog,
@@ -58,7 +60,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { isGsdOnlyClass, isGsdBreed } from '@/lib/class-templates';
+import { classClosedToEntry, classRefusal } from '@/lib/class-eligibility';
 import {
   DEFAULT_MANUAL_PAYMENT_METHOD,
   MANUAL_PAYMENT_METHODS,
@@ -561,6 +563,8 @@ export default function EntriesPage() {
           <TransferClassDialog
             entry={transferringEntry}
             showId={showId}
+            showDate={showData?.startDate ?? null}
+            showRuleset={showData?.showRuleset ?? null}
             onClose={() => setTransferringEntry(null)}
           />
         )}
@@ -1210,21 +1214,20 @@ function AddEntryDialog({
               <label className="text-sm font-medium">Classes</label>
               <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border p-3">
                 {classesData && classesData.length > 0 ? (() => {
-                  // "Special Long Coat" classes only apply to German Shepherd Dogs
-                  const isGsd = isGsdBreed(selectedDogBreedName ?? '');
-
-                  // Filter: correct sex, exclude JH classes, apply age eligibility, GSD-only classes
+                  // Which classes a dog may go in: lib/class-eligibility.ts. Counted by
+                  // reason, so an empty list says why.
                   let filteredBySex = 0;
                   let filteredByAge = 0;
                   let filteredByBreedClass = 0;
                   const eligible = classesData.filter((sc) => {
-                    if (sc.classDefinition?.type === 'junior_handler') return false;
-                    if (isGsdOnlyClass(sc.classDefinition?.name ?? '') && !isGsd) {
-                      filteredByBreedClass++;
-                      return false;
-                    }
-                    if (sc.sex && selectedDogSex && sc.sex !== selectedDogSex) {
-                      filteredBySex++;
+                    const closed = classClosedToEntry(sc, {
+                      entryType: 'standard',
+                      dog: { sex: selectedDogSex, breedId: selectedDogBreedId, breedName: selectedDogBreedName },
+                    });
+                    // A working title may simply not be recorded yet; the secretary decides.
+                    if (closed && closed.why !== 'needs_title') {
+                      if (closed.why === 'sex') filteredBySex++;
+                      else if (closed.why !== 'handling') filteredByBreedClass++;
                       return false;
                     }
                     if (sc.classDefinition && isAgeRestrictedClass(sc.classDefinition) && selectedDogDob && showDate) {
@@ -1445,10 +1448,14 @@ function SecretaryProgenyConsent({
 function TransferClassDialog({
   entry,
   showId,
+  showDate,
+  showRuleset,
   onClose,
 }: {
   entry: EntryItem;
   showId: string;
+  showDate: string | null;
+  showRuleset: string | null;
   onClose: () => void;
 }) {
   const [selectedEntryClassId, setSelectedEntryClassId] = useState(
@@ -1478,10 +1485,30 @@ function TransferClassDialog({
     entry.entryClasses.map((ec) => ec.showClass?.id).filter(Boolean)
   );
 
-  // Available target classes (exclude current classes)
-  const availableClasses = (classesData ?? []).filter(
-    (sc) => !currentClassIds.has(sc.id)
-  );
+  // Every class can still be picked (the paper is in the secretary's hand), but
+  // the ones that suit this dog come first and the rest say why they don't —
+  // ONE owner: classRefusal (lib/class-eligibility.ts). The name carries the
+  // number and the coat: a regional has two "Working Dog" classes (Mandy 8046).
+  const labels = buildClassLabelMap(classesData ?? [], showRuleset);
+  const classLabel = (sc: { id: string; sex?: string | null; svCoatType?: 'stock' | 'long_stock' | null; classDefinition?: { name: string } | null }) =>
+    svClassHeading({ classLabel: labels.get(sc.id) || null, className: sc.classDefinition?.name ?? 'Unknown', sex: sc.sex, svCoatType: sc.svCoatType });
+  const targets = (classesData ?? [])
+    .filter((sc) => !currentClassIds.has(sc.id))
+    .map((sc) => ({
+      sc,
+      concern: classRefusal(
+        sc,
+        {
+          entryType: entry.entryType,
+          isNfc: entry.isNfc,
+          dog: entry.dog && { ...entry.dog, breedName: entry.dog.breed?.name, workingTitle: entry.dog.svProfile?.workingTitle },
+        },
+        showDate ?? new Date(),
+      ),
+    }));
+  const suits = targets.filter((t) => !t.concern);
+  const others = targets.filter((t) => t.concern);
+  const concern = targets.find((t) => t.sc.id === newShowClassId)?.concern;
 
   const currentEntryClass = entry.entryClasses.find(
     (ec) => ec.id === selectedEntryClassId
@@ -1510,7 +1537,7 @@ function TransferClassDialog({
                 <SelectContent>
                   {entry.entryClasses.map((ec) => (
                     <SelectItem key={ec.id} value={ec.id}>
-                      {ec.showClass?.classDefinition?.name ?? 'Unknown'}
+                      {ec.showClass ? classLabel(ec.showClass) : 'Unknown'}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1523,7 +1550,7 @@ function TransferClassDialog({
             <div className="rounded-lg bg-muted/50 p-3">
               <p className="text-xs text-muted-foreground">Current class</p>
               <p className="font-medium">
-                {currentEntryClass.showClass?.classDefinition?.name ?? 'Unknown'}
+                {currentEntryClass.showClass ? classLabel(currentEntryClass.showClass) : 'Unknown'}
               </p>
             </div>
           )}
@@ -1536,14 +1563,29 @@ function TransferClassDialog({
                 <SelectValue placeholder="Select target class..." />
               </SelectTrigger>
               <SelectContent>
-                {availableClasses.map((sc) => (
-                  <SelectItem key={sc.id} value={sc.id}>
-                    {sc.classDefinition?.name ?? 'Unknown'}
-                    {sc.sex ? ` (${sc.sex === 'dog' ? 'Dog' : 'Bitch'})` : ''}
-                  </SelectItem>
-                ))}
+                {suits.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>Classes that suit this entry</SelectLabel>
+                    {suits.map(({ sc }) => (
+                      <SelectItem key={sc.id} value={sc.id}>{classLabel(sc)}</SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
+                {others.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>Other classes</SelectLabel>
+                    {others.map(({ sc }) => (
+                      <SelectItem key={sc.id} value={sc.id}>{classLabel(sc)}</SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
               </SelectContent>
             </Select>
+            {concern && (
+              <p role="alert" className="mt-2 rounded-lg border border-se-honey-line bg-se-honey-soft px-3 py-2.5 text-sm text-se-honey-deep">
+                <span className="font-semibold">Please check.</span> {concern} You can still move the entry if this is right.
+              </p>
+            )}
           </div>
 
           {/* Reason */}

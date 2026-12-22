@@ -50,6 +50,8 @@ import {
 } from '@/lib/regional-fee-calc';
 import { feeBandShow } from '@/server/services/show-cc-breeds';
 import { entryClassChangeBlock, ENTRY_CLASS_CHANGE_MESSAGES } from '@/lib/entry-edit-rules';
+import { REGIONAL_ONE_CLASS_MESSAGE, oneClassOnly } from '@/lib/class-eligibility';
+import { assertClassesOpenToEntry } from '@/server/services/entry-class-gate';
 
 export type EntryChangePricing = {
   /** The entry as loaded (show, entryClasses, payments) — reuse, don't re-fetch. */
@@ -77,6 +79,8 @@ async function loadEntry(database: typeof Database, entryId: string) {
       show: true,
       entryClasses: true,
       payments: true,
+      dog: { with: { breed: true } },
+      juniorHandlerDetails: { columns: { dateOfBirth: true } },
     },
   });
 }
@@ -84,7 +88,7 @@ async function loadEntry(database: typeof Database, entryId: string) {
 async function loadNewClasses(database: typeof Database, classIds: string[], showId: string) {
   return database.query.showClasses.findMany({
     where: and(inArray(showClasses.id, classIds), eq(showClasses.showId, showId)),
-    with: { classDefinition: { columns: { type: true, name: true } } },
+    with: { classDefinition: { columns: { type: true, name: true, minAgeMonths: true, maxAgeMonths: true } } },
   });
 }
 
@@ -127,6 +131,24 @@ export async function priceEntryClassChange(
     throw new TRPCError({
       code: 'BAD_REQUEST',
       message: 'One or more classes are invalid',
+    });
+  }
+
+  // The same class rules as checkout — on what is being ADDED only, so an entry
+  // is never stuck over a class it already holds (Mandy 8046).
+  if (oneClassOnly(entry.show, entry) && classIds.length > 1) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: REGIONAL_ONE_CLASS_MESSAGE });
+  }
+  const held = new Set(entry.entryClasses.map((ec) => ec.showClassId));
+  const added = newClasses.filter((cls) => !held.has(cls.id));
+  if (added.length > 0) {
+    await assertClassesOpenToEntry(database, {
+      show: entry.show,
+      entryType: entry.entryType,
+      isNfc: entry.isNfc,
+      dog: entry.dog,
+      handlerDob: entry.juniorHandlerDetails?.dateOfBirth,
+      classes: added,
     });
   }
 

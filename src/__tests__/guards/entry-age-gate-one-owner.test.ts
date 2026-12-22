@@ -19,9 +19,9 @@ const CREATION_PATHS = [
 ];
 
 // Writers of entry_classes that change an EXISTING entry's classes rather
-// than create one. They run none of the checkout gates today — the known
-// class-change gap (Mandy 8046, project_regional_edit_classes_2026-10-16),
-// which is its own fix. Listed so a NEW writer fails here and gets a decision.
+// than create one. The webhook only applies a change priceEntryClassChange has
+// already gated, once its top-up is paid. Listed so a NEW writer fails here and
+// gets a decision.
 const CLASS_CHANGE_WRITERS = [
   path.join('src', 'app', 'api', 'webhooks', 'stripe', 'route.ts'),
 ];
@@ -32,8 +32,17 @@ const serverFiles = () =>
   );
 
 describe('the entry age gate has one owner', () => {
-  it.each(CREATION_PATHS)('%s calls entryAgeError', (file) => {
-    expect(readFileSync(file, 'utf8')).toMatch(/\bentryAgeError\(/);
+  // The exhibitor paths reach it through the class gate, which runs every class
+  // rule in one go; the secretary's path calls it directly (it only warns about
+  // the rest).
+  it.each([
+    [path.join(ROUTERS, 'entries.ts'), /\bassertClassesOpenToEntry\(/],
+    [path.join(ROUTERS, 'orders.ts'), /\bassertClassesOpenToEntry\(/],
+    [path.join('src', 'server', 'services', 'entry-change-pricing.ts'), /\bassertClassesOpenToEntry\(/],
+    [path.join('src', 'server', 'services', 'entry-class-gate.ts'), /\bentryAgeError\(/],
+    [path.join(ROUTERS, 'secretary.ts'), /\bentryAgeError\(/],
+  ])('%s runs the age gate', (file, call) => {
+    expect(readFileSync(file, 'utf8')).toMatch(call);
   });
 
   it('no server path calls the parts of the gate directly', () => {
