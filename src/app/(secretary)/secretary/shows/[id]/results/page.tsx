@@ -34,7 +34,9 @@ import { svCoatDisplayName } from '@/lib/class-labels';
 import { computeSvClassRatings, isSvDisqualified } from '@/lib/sv-grading';
 import { RESULTS_PUBLICATION_LABEL, RESULTS_LIVE_NOTE } from '@/lib/results-publication';
 import { SE_H } from '@/components/show-experience/tokens';
-import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, isPuppyOnShowDate, awardFilter, inAwardGroup } from '@/lib/top-awards';
+import { isMultiBreedShow } from '@/lib/class-order';
+import { ShowAwardsPanel } from '@/components/awards/show-awards-panel';
+import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, inAwardGroup } from '@/lib/top-awards';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ClassAbsentees } from '@/components/shows/class-absentees';
@@ -58,59 +60,6 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { isShowLive } from '@/lib/show-status';
-
-// ── Achievement award groupings ──────────────────────────
-
-const SHOW_LEVEL_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'best_in_show', label: 'Best in Show' },
-  { type: 'reserve_best_in_show', label: 'Reserve Best in Show' },
-  { type: 'best_puppy_in_show', label: 'Best Puppy in Show' },
-  // New 2026 — RKC F(1).27 Best Veteran in Show progression
-  { type: 'best_veteran_in_show', label: 'Best Veteran in Show' },
-  { type: 'reserve_best_veteran_in_show', label: 'Reserve Best Veteran in Show' },
-  { type: 'best_long_coat_in_show', label: 'Best Long Coat in Show' },
-];
-
-const BREED_LEVEL_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'best_of_breed', label: 'Best of Breed' },
-  { type: 'best_puppy_in_breed', label: 'Best Puppy in Breed' },
-  { type: 'best_veteran_in_breed', label: 'Best Veteran in Breed' },
-];
-
-const CHAMPIONSHIP_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'dog_cc', label: 'Dog CC' },
-  { type: 'reserve_dog_cc', label: 'Reserve Dog CC' },
-  { type: 'best_puppy_dog', label: 'Best Puppy Dog' },
-  { type: 'best_long_coat_dog', label: 'Best Long Coat Dog' },
-  { type: 'bitch_cc', label: 'Bitch CC' },
-  { type: 'reserve_bitch_cc', label: 'Reserve Bitch CC' },
-  { type: 'best_puppy_bitch', label: 'Best Puppy Bitch' },
-  { type: 'best_long_coat_bitch', label: 'Best Long Coat Bitch' },
-];
-
-/**
- * Show-level awards cascade from breed-level awards:
- * - Best in Show → Dog CC + Bitch CC winners
- * - Reserve Best in Show → Dog CC + Reserve Dog CC + Bitch CC + Reserve Bitch CC
- * - Best Puppy in Show → Best Puppy Dog + Best Puppy Bitch
- * - Best Long Coat in Show → Best Long Coat Dog + Best Long Coat Bitch
- */
-function getShowAwardCandidateIds(
-  type: AchievementType,
-  achievements: { type: string; dogId: string | null }[],
-): string[] {
-  const sourceTypes: Record<string, string[]> = {
-    best_in_show: ['dog_cc', 'bitch_cc', 'best_of_breed'],
-    reserve_best_in_show: ['dog_cc', 'reserve_dog_cc', 'bitch_cc', 'reserve_bitch_cc', 'best_of_breed'],
-    best_puppy_in_show: ['best_puppy_dog', 'best_puppy_bitch', 'best_puppy_in_breed'],
-    best_long_coat_in_show: ['best_long_coat_dog', 'best_long_coat_bitch'],
-  };
-  const sources = sourceTypes[type];
-  if (!sources) return [];
-  return achievements
-    .filter((a) => sources.includes(a.type) && a.dogId)
-    .map((a) => a.dogId!);
-}
 
 // ── Sub-components ────────────────────────────────────────
 
@@ -248,6 +197,22 @@ function ClassPublishButton({
   );
 }
 
+// ── A group or all-breed show's awards ────────────────────
+
+function SecretaryShowAwards({ showId }: { showId: string }) {
+  const utils = trpc.useUtils();
+  const { data: areas } = trpc.secretary.getShowAwards.useQuery({ showId }, { refetchInterval: 10_000 });
+  const setAward = trpc.secretary.setShowAward.useMutation({
+    onSettled: () => {
+      utils.secretary.getShowAwards.invalidate({ showId });
+      utils.steward.getPublicShowAchievements.invalidate({ showId });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  if (!areas) return null;
+  return <ShowAwardsPanel areas={areas} isPending={setAward.isPending} onSet={(slotKey, dogId) => setAward.mutate({ showId, slotKey, dogId })} />;
+}
+
 // ── Best Awards Section ───────────────────────────────────
 
 function BestAwardsSection({
@@ -288,34 +253,6 @@ function BestAwardsSection({
 }) {
   const [expanded, setExpanded] = useState(true);
   const utils = trpc.useUtils();
-  const isChampionship = showType === 'championship';
-
-  // Derive puppy class winner dogIds from live results for filtering. (The
-  // veteran band is not derived here — it comes from buildPlacementIndex.)
-  // Prefers AGE on the show's start date when a result's DOB is known — the
-  // RKC puppy band ("six and not exceeding twelve calendar months", see
-  // isPuppyOnShowDate) is authoritative regardless of which class the dog
-  // actually ran in (Scotland 30 Aug 2026: a 12-month-old winner ran "Junior
-  // Bitch", not anything named "Puppy"). DOB missing falls back to the
-  // previous class-name inference — never silently widening who counts.
-  const puppyClassWinnerIds = useMemo(() => {
-    if (!classResults) return new Set<string>();
-    const ids = new Set<string>();
-    for (const group of classResults) {
-      for (const cls of group.classes) {
-        const name = cls.className.toLowerCase();
-        const isPuppyClassName = (name.includes('puppy') || name.includes('minor')) && !name.includes('post');
-        for (const r of cls.results) {
-          if (!r.dogId) continue;
-          const isPuppy = r.dogDateOfBirth != null
-            ? isPuppyOnShowDate(r.dogDateOfBirth, showDate)
-            : isPuppyClassName;
-          if (isPuppy) ids.add(r.dogId);
-        }
-      }
-    }
-    return ids;
-  }, [classResults, showDate]);
 
   const recordMut = trpc.secretary.recordAchievement.useMutation({
     onSuccess: () => {
@@ -337,10 +274,6 @@ function BestAwardsSection({
     onError: (err) => toast.error(err.message),
   });
 
-  // Group dogs by breed for breed-level awards
-  const breedNames = [...new Set(confirmedDogs.map((d) => d.breedName).filter(Boolean))] as string[];
-  breedNames.sort((a, b) => a.localeCompare(b));
-
   // An award has one holder in its scope — the server's recordTopAward
   // replaces the previous one. Rows saved before that fix can still hold the
   // same award twice, so show the most recently recorded (her latest choice)
@@ -355,12 +288,9 @@ function BestAwardsSection({
     return holdersOf(existingAchievements, type)[0];
   }
 
-  /** `scopeRows` — the rows this picker row covers: the whole show, or one
-   *  breed's rows for a per-breed award on a multi-breed show (so "None" on
-   *  breed Y's Best of Breed can never remove breed X's). */
-  function handleAwardChange(type: AchievementType, dogId: string, scopeRows = existingAchievements) {
+  function handleAwardChange(type: AchievementType, dogId: string) {
     if (dogId === 'none') {
-      for (const holder of holdersOf(scopeRows, type)) {
+      for (const holder of holdersOf(existingAchievements, type)) {
         removeMut.mutate({ showId, achievementId: holder.id });
       }
     } else {
@@ -400,7 +330,7 @@ function BestAwardsSection({
               show's OWN configured Best Awards list — matches what the show
               actually gives (BAGSD: Best Dog/Bitch + reserves + Best Puppy in
               Show + Best Long Coat in Show, not CCs). */}
-          {breedNames.length === 1 && (() => {
+          {(() => {
             const topAwards = resolveTopAwards(showType, customAwards, showRuleset);
             if (topAwards.length === 0) return null;
 
@@ -444,95 +374,6 @@ function BestAwardsSection({
               </div>
             );
           })()}
-          {breedNames.length > 1 && (
-          <>
-          {/* Show-level awards — candidates cascade from breed-level achievements */}
-          <div className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-se-honey-deep">
-              Show Awards
-            </h4>
-            {SHOW_LEVEL_AWARDS
-              .filter((award) => award.type !== 'best_long_coat_in_show' || isChampionship)
-              .map((award) => {
-                // Cascade: show awards only from relevant breed-level award winners
-                const sourceDogIds = getShowAwardCandidateIds(award.type, existingAchievements);
-                const candidates = sourceDogIds.length > 0
-                  ? confirmedDogs.filter((d) => sourceDogIds.includes(d.dogId))
-                  : confirmedDogs; // fallback to all if no breed awards recorded yet
-                return (
-                  <AwardRow
-                    key={award.type}
-                    label={award.label}
-                    type={award.type}
-                    existing={getExisting(award.type)}
-                    candidates={candidates}
-                    isPending={isPending}
-                    onSelect={(dogId) => handleAwardChange(award.type, dogId)}
-                  />
-                );
-              })}
-          </div>
-
-          {/* Breed-level awards per breed */}
-          {breedNames.map((breedName) => {
-            const breedDogs = confirmedDogs.filter((d) => d.breedName === breedName);
-            // For breed-level awards, we need to filter by breed
-            // But achievements are global — find the one matching this breed
-            const breedAchievements = existingAchievements.filter(
-              (a) => a.dog?.breed?.name === breedName
-            );
-
-            return (
-              <div key={breedName} className="space-y-2 border-t border-se-honey-line pt-3">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {breedName}
-                </h4>
-                {BREED_LEVEL_AWARDS.map((award) => {
-                  const existing = holdersOf(breedAchievements, award.type)[0];
-                  return (
-                    <AwardRow
-                      key={`${breedName}-${award.type}`}
-                      label={award.label}
-                      type={award.type}
-                      existing={existing}
-                      candidates={breedDogs}
-                      isPending={isPending}
-                      onSelect={(dogId) => handleAwardChange(award.type, dogId, breedAchievements)}
-                    />
-                  );
-                })}
-                {isChampionship && (
-                  <>
-                    {CHAMPIONSHIP_AWARDS.map((award) => {
-                      const sexFilter = awardFilter(award.type).sex;
-                      let filtered = sexFilter
-                        ? breedDogs.filter((d) => d.sex === sexFilter)
-                        : breedDogs;
-                      // Best Puppy awards: only show dogs from puppy-age classes
-                      if (award.type === 'best_puppy_dog' || award.type === 'best_puppy_bitch') {
-                        const puppyFiltered = filtered.filter((d) => puppyClassWinnerIds.has(d.dogId));
-                        if (puppyFiltered.length > 0) filtered = puppyFiltered;
-                      }
-                      const existing = holdersOf(breedAchievements, award.type)[0];
-                      return (
-                        <AwardRow
-                          key={`${breedName}-${award.type}`}
-                          label={award.label}
-                          type={award.type}
-                          existing={existing}
-                          candidates={filtered}
-                          isPending={isPending}
-                          onSelect={(dogId) => handleAwardChange(award.type, dogId, breedAchievements)}
-                        />
-                      );
-                    })}
-                  </>
-                )}
-              </div>
-            );
-          })}
-          </>
-          )}
         </div>
       )}
     </div>
@@ -952,7 +793,8 @@ export default function SecretaryResultsPage() {
       )}
 
       {/* Best Awards Section */}
-      {showData && confirmedDogs && confirmedDogs.length > 0 && (
+      {isMultiBreedShow(showData) && <SecretaryShowAwards showId={showId} />}
+      {showData && !isMultiBreedShow(showData) && confirmedDogs && confirmedDogs.length > 0 && (
         <BestAwardsSection
           showId={showId}
           showDate={showData.startDate}

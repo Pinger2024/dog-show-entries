@@ -73,6 +73,14 @@ export const ACHIEVEMENT_TYPES = [
   // Dog/Bitch (Mandy, 2 Dec 2026). Appended per the ordering rule above; the
   // enum value is added by startup-migrations.ts.
   'best_opposite_sex',
+  // The group round of a group or all-breed show (lib/award-plan.ts). A
+  // placing's 1 to 4 is in the row's details.groupPlace, as group_placement's.
+  'best_avnsc',
+  'best_avnsc_puppy',
+  'best_imported_register',
+  'best_imported_register_puppy',
+  'puppy_group_placement',
+  'reserve_best_puppy_in_show',
 ] as const;
 
 export type AchievementType = typeof ACHIEVEMENT_TYPES[number];
@@ -190,6 +198,13 @@ export const achievementLabels: Record<string, string> = {
   reserve_best_veteran_in_show: 'Reserve Best Veteran in Show',
   best_of_breed: 'Best of Breed',
   best_opposite_sex: 'Best Opposite Sex',
+  best_avnsc: 'Best AVNSC',
+  best_avnsc_puppy: 'Best AVNSC Puppy',
+  best_imported_register: 'Best Imported Register',
+  best_imported_register_puppy: 'Best Imported Register Puppy',
+  group_placement: 'Group Placing',
+  puppy_group_placement: 'Puppy Group Placing',
+  reserve_best_puppy_in_show: 'Reserve Best Puppy in Show',
   best_puppy_in_breed: 'Best Puppy in Breed',
   best_veteran_in_breed: 'Best Veteran in Breed',
   best_veteran_in_group: 'Best Veteran in Group',

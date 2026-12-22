@@ -32,6 +32,7 @@ import { isLiveEntry } from '@/lib/entry-counts';
 import { sortEntries } from '@/components/catalogue/catalogue-utils';
 import { classResultsPublishState } from '@/lib/class-results-publish-state';
 import { recordTopAward, removeTopAwardHolder } from '@/server/services/achievements';
+import { getShowAwards, setShowAward, setShowAwardPublished } from '@/server/services/show-awards';
 import { recordSvMeasurement } from '@/server/services/sv-measurement';
 import { formatSvMeasurement, svMeasurementBlock } from '@/lib/sv-measurement';
 import { settleResultWrite, takesRankedSvGrade } from '@/lib/sv-grading';
@@ -934,6 +935,30 @@ export const stewardRouter = createTRPCRouter({
       await verifyStewardAssignment(ctx.db, ctx.session.user.id, input.showId);
       await assertResultsNotLocked(ctx.db, input.showId);
       return recordTopAward(ctx.db, input);
+    }),
+
+  /** A group or all-breed show's awards, for the awards screen (services/show-awards.ts). */
+  getShowAwards: stewardProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyStewardAssignment(ctx.db, ctx.session.user.id, input.showId);
+      return getShowAwards(ctx.db, input.showId);
+    }),
+
+  setShowAward: stewardProcedure
+    .input(z.object({ showId: z.string().uuid(), slotKey: z.string().min(1), dogId: z.string().uuid().nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyStewardAssignment(ctx.db, ctx.session.user.id, input.showId);
+      await assertResultsNotLocked(ctx.db, input.showId);
+      await setShowAward(ctx.db, input);
+    }),
+
+  setShowAwardPublished: stewardProcedure
+    .input(z.object({ showId: z.string().uuid(), slotKey: z.string().min(1), published: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyStewardAssignment(ctx.db, ctx.session.user.id, input.showId);
+      await assertResultsNotLocked(ctx.db, input.showId);
+      await setShowAwardPublished(ctx.db, input);
     }),
 
   removeAchievement: stewardProcedure
