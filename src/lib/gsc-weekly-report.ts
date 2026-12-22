@@ -26,7 +26,7 @@
  */
 
 import { escapeHtml } from './html-escape';
-import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
+import { REPLY_TO_REMI } from '@/lib/email-reply-to';
 
 type GscRow = {
   keys?: string[];
@@ -324,7 +324,7 @@ export async function sendWeeklyReport(): Promise<{
       to: recipients,
       subject,
       html,
-      reply_to: FEEDBACK_REPLY_TO,
+      reply_to: REPLY_TO_REMI,
     }),
   });
 

@@ -14,7 +14,7 @@ import { LATE_ENTRY_CHARGE_LABEL } from '@/lib/fee-wording';
 import { manualPaymentPhrase, type ManualPaymentMethod } from '@/lib/manual-payment-method';
 import { buildClassLabelMap } from '@/lib/class-labels';
 import { BRAND } from '@/lib/brand';
-import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
+import { clubAddress, replyToClub, replyToPerson, REPLY_TO_REMI, type ReplyShow } from '@/lib/email-reply-to';
 import { APP_URL } from '@/lib/app-url';
 import { groupBookingTitle, type GroupBookingRecord } from '@/lib/group-bookings';
 import { listGroupBookingsForOrder } from '@/server/services/group-bookings';
@@ -414,7 +414,7 @@ export async function sendEntryConfirmationEmail(
     const result = await resend.emails.send({
       from: FROM,
       to: exhibitor.email,
-      replyTo: FEEDBACK_REPLY_TO,
+      replyTo: replyToClub(show),
       subject: `Entry Confirmed — ${show.name}`,
       html,
     });
@@ -433,8 +433,7 @@ export async function sendEntryConfirmationEmail(
 /**
  * Send a receipt after extras (sundry items) are added to an ALREADY-PAID
  * entry (add-extras-to-entry, design doc 2026-09-21). Modelled directly on
- * `sendEntryConfirmationEmail` above — same sender/reply-to conventions
- * (FROM, FEEDBACK_REPLY_TO) — but scoped to just the items purchased in this
+ * `sendEntryConfirmationEmail` above (same sender, same reply address) but scoped to just the items purchased in this
  * top-up, not the whole order.
  */
 export async function sendExtrasAddedEmail(
@@ -527,7 +526,7 @@ export async function sendExtrasAddedEmail(
     const result = await resend.emails.send({
       from: FROM,
       to: order.exhibitor.email,
-      replyTo: FEEDBACK_REPLY_TO,
+      replyTo: replyToClub(order.show),
       subject: `Extras Added — ${order.show.name}`,
       html,
     });
@@ -588,7 +587,7 @@ export async function sendSecretaryNotificationEmail(orderId: string) {
   // Find secretary email: the show's named secretary first (the person actually
   // running THIS show — clubs often appoint a different secretary per show),
   // then the org contact email, then first active secretary member.
-  let secretaryEmail = show.secretaryEmail || org?.contactEmail;
+  let secretaryEmail = clubAddress(show);
   if (!secretaryEmail && org) {
     const secretaryMembership = await db.query.memberships.findFirst({
       where: and(
@@ -692,7 +691,7 @@ export async function sendSecretaryNotificationEmail(orderId: string) {
     const result = await resend.emails.send({
       from: FROM,
       to: secretaryEmail,
-      replyTo: FEEDBACK_REPLY_TO,
+      replyTo: replyToPerson(exhibitor?.email),
       subject: `New Entry — ${exhibitor?.name ?? 'Exhibitor'} → ${show.name}`,
       html,
     });
@@ -727,7 +726,8 @@ type ExtrasOnlyOrder = {
     slug: string | null;
     name: string;
     startDate: string | Date | null;
-    organisation?: { name: string | null } | null;
+    secretaryEmail: string | null;
+    organisation: { name: string | null; contactEmail: string | null } | null;
     venue?: { name: string; postcode: string | null } | null;
   };
   orderSundryItems: {
@@ -855,7 +855,7 @@ async function sendExtrasOnlyReceiptEmail(order: ExtrasOnlyOrder, source: OrderP
     const result = await resend.emails.send({
       from: FROM,
       to: exhibitor.email,
-      replyTo: FEEDBACK_REPLY_TO,
+      replyTo: replyToClub(show),
       subject: `Your order for ${show.name}`,
       html,
     });
@@ -917,7 +917,7 @@ async function sendExtrasOnlySecretaryEmail({
     const result = await resend.emails.send({
       from: FROM,
       to,
-      replyTo: FEEDBACK_REPLY_TO,
+      replyTo: replyToPerson(exhibitor?.email),
       subject: `New order (extras, no dog) — ${buyer} → ${show.name}`,
       html,
     });
@@ -1037,7 +1037,7 @@ export async function sendPrintOrderConfirmationEmail(printOrderId: string) {
     const result = await resend.emails.send({
       from: FROM,
       to: order.orderedBy.email,
-      replyTo: FEEDBACK_REPLY_TO,
+      replyTo: REPLY_TO_REMI,
       subject: `Print Order Confirmed — ${show.name} (${orderRef})`,
       html,
     });
@@ -1152,6 +1152,7 @@ export async function sendPrintOrderAdminNotificationEmail(printOrderId: string)
     const result = await resend.emails.send({
       from: FROM,
       to: adminEmail,
+      replyTo: REPLY_TO_REMI,
       subject: `Print Order Action Required — ${show.name} (${orderRef})${order.paymentMethod === PRINT_PAYMENT_METHODS.DEDUCTED_FROM_PAYOUT ? ' [Deducted from payout]' : ''}`,
       html,
     });
@@ -1258,7 +1259,7 @@ export async function sendPrintOrderDispatchEmail(printOrderId: string) {
     const result = await resend.emails.send({
       from: FROM,
       to: order.orderedBy.email,
-      replyTo: FEEDBACK_REPLY_TO,
+      replyTo: REPLY_TO_REMI,
       subject: `Your Print Order Has Shipped! — ${show.name} (${orderRef})`,
       html,
     });
@@ -1283,7 +1284,8 @@ export async function sendJudgeApprovalRequestEmail(params: {
     startDate: string;
     slug: string | null;
     id: string;
-    organisation: { name: string } | null;
+    secretaryEmail: string | null;
+    organisation: { name: string; contactEmail: string | null } | null;
   };
   approvalToken: string;
   // Derived by callers via buildJudgeBreedAndClassification — the ONE
@@ -1348,7 +1350,7 @@ export async function sendJudgeApprovalRequestEmail(params: {
   const result = await resend.emails.send({
     from: FROM,
     to: judge.email,
-    replyTo: FEEDBACK_REPLY_TO,
+    replyTo: replyToClub(show),
     subject: `Results Approval — ${show.name}`,
     html,
   });
@@ -1374,7 +1376,10 @@ export async function sendCatalogueReadyEmail(orderId: string) {
     where: eq(orders.id, orderId),
     with: {
       exhibitor: { columns: { name: true, email: true } },
-      show: { columns: { id: true, name: true, slug: true, startDate: true } },
+      show: {
+        columns: { id: true, name: true, slug: true, startDate: true, secretaryEmail: true },
+        with: { organisation: { columns: { contactEmail: true } } },
+      },
     },
   });
 
@@ -1415,7 +1420,7 @@ export async function sendCatalogueReadyEmail(orderId: string) {
   const result = await resend.emails.send({
     from: FROM,
     to: exhibitor.email,
-    replyTo: FEEDBACK_REPLY_TO,
+    replyTo: replyToClub(show),
     subject: `Your catalogue is ready — ${show.name}`,
     html,
   });
@@ -1491,12 +1496,14 @@ export async function sendCritiqueInviteEmail(params: {
   link: string;
   /** The host club — "Sent by Remi on behalf of …". */
   clubName?: string | null;
+  /** Whose club a reply goes to. */
+  show: ReplyShow;
 }) {
   const { email, showName } = params;
   const result = await resend.emails.send({
     from: FROM,
     to: email,
-    replyTo: FEEDBACK_REPLY_TO,
+    replyTo: replyToClub(params.show),
     subject: `Your Critiques — ${showName.replace(/\s+/g, ' ')}`,
     html: critiqueLinkEmailHtml({ ...params, reminder: false }),
   });
@@ -1517,12 +1524,14 @@ export async function sendCritiqueReminderEmail(params: {
   link: string;
   /** The host club — "Sent by Remi on behalf of …". */
   clubName?: string | null;
+  /** Whose club a reply goes to. */
+  show: ReplyShow;
 }) {
   const { email, showName } = params;
   const result = await resend.emails.send({
     from: FROM,
     to: email,
-    replyTo: FEEDBACK_REPLY_TO,
+    replyTo: replyToClub(params.show),
     subject: `A reminder about your critiques — ${showName.replace(/\s+/g, ' ')}`,
     html: critiqueLinkEmailHtml({ ...params, reminder: true }),
   });
@@ -1587,7 +1596,7 @@ export async function sendCritiqueAutoInviteNoticeEmail(params: {
   const result = await resend.emails.send({
     from: FROM,
     to: secretaryEmail,
-    replyTo: FEEDBACK_REPLY_TO,
+    replyTo: REPLY_TO_REMI,
     subject: params.noEmail.length && !params.sentTo.length
       ? `Please send the critique link — ${params.showName.replace(/\s+/g, ' ')}`
       : `Critique links sent to your judges — ${params.showName.replace(/\s+/g, ' ')}`,
@@ -1609,6 +1618,8 @@ export async function sendCritiqueAutoInviteNoticeEmail(params: {
 export async function sendCritiqueSubmittedEmail(params: {
   secretaryEmail: string;
   judgeName: string;
+  /** Where the judge's link went: the secretary's reply goes to them. */
+  judgeEmail: string | null;
   showName: string;
   showIdOrSlug: string;
 }) {
@@ -1646,7 +1657,7 @@ export async function sendCritiqueSubmittedEmail(params: {
   const result = await resend.emails.send({
     from: FROM,
     to: secretaryEmail,
-    replyTo: FEEDBACK_REPLY_TO,
+    replyTo: replyToPerson(params.judgeEmail),
     subject: `Critiques Received — ${judgeName} for ${showName}`,
     html,
   });
@@ -1680,7 +1691,7 @@ export async function sendParkingPassEmail(orderId: string): Promise<boolean> {
   const generated = await generateParkingPassPdf(orderId);
   if (!generated) return false;
 
-  const { buffer, filename, exhibitor, showName } = generated;
+  const { buffer, filename, exhibitor, showName, show } = generated;
   if (!exhibitor?.email) {
     console.error(`[email] Cannot send parking pass: order ${orderId} has no exhibitor email`);
     return false;
@@ -1722,7 +1733,7 @@ export async function sendParkingPassEmail(orderId: string): Promise<boolean> {
   const result = await resend.emails.send({
     from: FROM,
     to: exhibitor.email,
-    replyTo: FEEDBACK_REPLY_TO,
+    replyTo: replyToClub(show),
     subject: `Your parking pass — ${showName}`,
     html,
     attachments: [{ filename, content: buffer }],
@@ -1831,6 +1842,7 @@ export async function sendRefundFailedAlertEmail(params: {
     const result = await resend.emails.send({
       from: FROM,
       to: recipients,
+      replyTo: REPLY_TO_REMI,
       subject,
       html,
     });

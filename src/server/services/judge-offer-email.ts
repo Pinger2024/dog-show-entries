@@ -33,11 +33,11 @@ import {
 } from '@/lib/judge-offer-terms';
 import { emailHeader } from './email';
 
-/** What every offer path loads with the show. Only the club's name — never the
- *  full organisation row. */
+/** What every offer path loads with the show. Only the club's name and contact
+ *  address (where a reply goes) — never the full organisation row. */
 export const judgeOfferShowWith = {
   venue: true,
-  organisation: { columns: { name: true } },
+  organisation: { columns: { name: true, contactEmail: true } },
   breed: true,
   showClasses: { with: { breed: true } },
 } as const;
@@ -50,7 +50,7 @@ export interface JudgeOfferShow {
   venue?: { name: string; postcode?: string | null } | null;
   organisation?: { name: string } | null;
   breed?: { name: string } | null;
-  showClasses?: { breed?: { name: string } | null }[];
+  showClasses: { breed?: { name: string } | null; svCoatType?: 'stock' | 'long_stock' | null }[];
 }
 
 /** The breed line, classification line and standard terms for one judge's offer.
@@ -64,7 +64,7 @@ export function judgeOfferDetails(
   const { breedLine, classificationLine, breedNames } = buildJudgeBreedAndClassification(
     assignments,
     showBreedNamesForJudging(show),
-    show.name,
+    show,
   );
   const terms = judgeOfferTerms({
     showType: show.showType,

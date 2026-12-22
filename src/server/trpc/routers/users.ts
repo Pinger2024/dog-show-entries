@@ -12,7 +12,7 @@ import {
   userSvProfile,
 } from '@/server/db/schema';
 import { hash, compare } from 'bcryptjs';
-import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
+import { REPLY_TO_REMI } from '@/lib/email-reply-to';
 
 export const usersRouter = createTRPCRouter({
   getProfile: protectedProcedure.query(async ({ ctx }) => {
@@ -170,7 +170,7 @@ export const usersRouter = createTRPCRouter({
           from:
             process.env.EMAIL_FROM ?? 'Remi <noreply@remishowmanager.co.uk>',
           to: originalEmail,
-          replyTo: FEEDBACK_REPLY_TO,
+          replyTo: REPLY_TO_REMI,
           subject: 'Your Remi account has been closed',
           text: [
             `Hi ${originalName},`,

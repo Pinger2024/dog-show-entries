@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { orders } from '@/server/db/schema';
+import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
 import { testDb } from '../helpers/db';
 import { resendMocks } from '../helpers/resend-mocks';
 import {
@@ -44,6 +45,7 @@ describe('entry confirmation email payload (TESTING_MAP #126)', () => {
       breedId: breed.id,
       name: 'Clyde Valley Champ Show',
       status: 'entries_open',
+      secretaryEmail: 'sec@clydevalley.example.com',
     });
     const exhibitor = await makeUser({ role: 'exhibitor', email: 'jane.exhibitor@test.local', name: 'Jane Exhibitor' });
     const dog = await makeDog({ ownerId: exhibitor.id, breedId: breed.id, registeredName: 'Hundark Bright Spark' });
@@ -57,13 +59,14 @@ describe('entry confirmation email payload (TESTING_MAP #126)', () => {
 
     expect(resendMocks.send).toHaveBeenCalledTimes(1);
     const calls = resendMocks.send.mock.calls as unknown as Array<
-      [{ to: string; from: string; replyTo: string; subject: string; html: string }]
+      [{ to: string; from: string; replyTo: string[]; subject: string; html: string }]
     >;
     const payload = calls[0]![0];
     expect(payload.to).toBe('jane.exhibitor@test.local');
     expect(payload.subject).toBe('Entry Confirmed — Clyde Valley Champ Show');
     expect(payload.from).toContain('noreply@'); // configured EMAIL_FROM sender
-    expect(payload.replyTo).toContain('@'); // reply routes back into the feedback pipeline
+    // A question about the entry reaches the club; Remi's inbox gets the copy.
+    expect(payload.replyTo).toEqual(['sec@clydevalley.example.com', FEEDBACK_REPLY_TO]);
     // Body actually names the dog and the class the exhibitor paid for.
     expect(payload.html).toContain('Hundark Bright Spark');
     expect(payload.html).toContain('Open');

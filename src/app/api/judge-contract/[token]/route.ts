@@ -10,7 +10,7 @@ import { emailHeader } from '@/server/services/email';
 import { html, rawHtml, type SafeHtml } from '@/lib/html-escape';
 import { BRAND } from '@/lib/brand';
 import { displayShowTypeLabel } from '@/lib/show-types';
-import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
+import { replyToPerson } from '@/lib/email-reply-to';
 import { isContractOfferExpired } from '@/lib/judge-contract-offer';
 import { buildJudgeBreedAndClassification, judgeClassificationWith, showBreedNamesForJudging } from '@/lib/judge-breed-classification';
 import {
@@ -221,7 +221,7 @@ async function offerPage(
   const { breedLine, classificationLine } = buildJudgeBreedAndClassification(
     assignments,
     showBreedNamesForJudging(show),
-    show.name,
+    show,
   );
   const orgName = show.organisation?.name ?? 'the Show Society';
   const terms = readStoredJudgeOfferTerms(contract.offerTerms);
@@ -501,7 +501,7 @@ export async function POST(
       await resend.emails.send({
         from: emailFrom,
         to: notifyEmail,
-        replyTo: FEEDBACK_REPLY_TO,
+        replyTo: replyToPerson(contract.judgeEmail),
         subject: `Judge Accepted — ${contract.judgeName} for ${show.name}`,
         html: html`
 <!DOCTYPE html>
@@ -595,7 +595,7 @@ export async function POST(
       await resend.emails.send({
         from: emailFrom,
         to: notifyEmail,
-        replyTo: FEEDBACK_REPLY_TO,
+        replyTo: replyToPerson(contract.judgeEmail),
         subject: `Judge Declined — ${contract.judgeName} for ${show.name}`,
         html: html`
 <!DOCTYPE html>

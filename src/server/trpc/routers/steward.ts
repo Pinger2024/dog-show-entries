@@ -24,7 +24,7 @@ import {
   critiqueDocuments,
 } from '@/server/db/schema';
 import { isUuid } from '@/lib/slugify';
-import { buildJudgeBreedAndClassification, judgeClassificationWith } from '@/lib/judge-breed-classification';
+import { buildJudgeBreedAndClassification, judgeClassificationWith, showCoatsWith } from '@/lib/judge-breed-classification';
 import { buildClassLabelMap, svDisplayAge } from '@/lib/class-labels';
 import { publicOrgColumns } from '../public-org-columns';
 import { sendJudgeApprovalRequestEmail } from '@/server/services/email';
@@ -1481,7 +1481,7 @@ export const stewardRouter = createTRPCRouter({
       // Get show details for the email
       const show = await ctx.db.query.shows.findFirst({
         where: eq(shows.id, input.showId),
-        with: { organisation: true, venue: true, breed: true },
+        with: { organisation: true, venue: true, breed: true, ...showCoatsWith },
       });
 
       if (!show) {
@@ -1498,7 +1498,7 @@ export const stewardRouter = createTRPCRouter({
       const { breedLine, classificationLine } = buildJudgeBreedAndClassification(
         assignments,
         show.breed ? [show.breed.name] : [],
-        show.name,
+        show,
       );
 
       // Send approval email FIRST — if it fails, DB stays clean and steward can retry
@@ -1510,6 +1510,7 @@ export const stewardRouter = createTRPCRouter({
             startDate: show.startDate,
             slug: show.slug,
             id: show.id,
+            secretaryEmail: show.secretaryEmail,
             organisation: show.organisation,
           },
           approvalToken: sharedToken,
