@@ -3,6 +3,7 @@ import { eq, and, isNull } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { dogs, dogPhotos } from '@/server/db/schema';
 import { getPublicDogSummary } from '@/server/services/public-dog-summary';
+import { isUuid } from '@/lib/slugify';
 import { toImageDataUri, loadShareImageFonts, SHARE_GREEN as G } from '@/lib/share-image-data';
 
 export const runtime = 'nodejs';
@@ -37,7 +38,7 @@ export default async function OGImage({
   const fonts = loadShareImageFonts();
 
   // Fetch dog data directly from DB (server-side)
-  const dog = await db?.query.dogs.findFirst({
+  const dog = !isUuid(id) ? undefined : await db?.query.dogs.findFirst({
     where: and(eq(dogs.id, id), isNull(dogs.deletedAt)),
     with: {
       breed: true,

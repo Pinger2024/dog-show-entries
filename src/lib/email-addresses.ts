@@ -11,5 +11,8 @@
 export const INBOUND_EMAIL_DOMAIN =
   process.env.INBOUND_EMAIL_DOMAIN ?? 'inbound.remishowmanager.co.uk';
 
+/** Where Remi writes to its own admin: print orders, contracts, faults. */
+export const adminNotifyEmail = () => process.env.FEEDBACK_NOTIFY_EMAIL ?? 'michael@prometheus-it.com';
+
 export const FEEDBACK_REPLY_TO =
   process.env.FEEDBACK_EMAIL ?? `feedback@${INBOUND_EMAIL_DOMAIN}`;

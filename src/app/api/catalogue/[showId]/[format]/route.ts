@@ -12,6 +12,7 @@ import {
   requestCatalogueJob,
   getCatalogueJobStatus,
 } from '@/server/services/catalogue-jobs';
+import { idFromLink } from '@/lib/slugify';
 
 /**
  * Catalogue PDFs render in a background worker, not on this web request
@@ -26,7 +27,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ showId: string; format: string }> }
 ) {
-  const { showId, format } = await params;
+  const { showId: linkId, format } = await params;
+  const showId = idFromLink(linkId);
 
   if (!db) {
     return NextResponse.json({ error: 'Database not available' }, { status: 500 });

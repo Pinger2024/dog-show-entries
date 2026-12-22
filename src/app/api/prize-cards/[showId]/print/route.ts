@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { html } from '@/lib/html-escape';
+import { idFromLink } from '@/lib/slugify';
 
 /**
  * Returns an HTML wrapper page that embeds the prize-card PDF and
@@ -23,7 +24,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ showId: string }> }
 ) {
-  const { showId } = await params;
+  const showId = idFromLink((await params).showId);
 
   // Forward all the PDF customisation params (placements, judge, style) to
   // the underlying PDF route. `preview` ensures inline Content-Disposition

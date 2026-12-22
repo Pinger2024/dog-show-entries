@@ -7,7 +7,7 @@ import { db } from '@/server/db';
 import { invoices } from '@/server/db/schema';
 import { makePdfResponse } from '@/lib/pdf-utils';
 import { stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
-import { sanitizeFilename } from '@/lib/slugify';
+import { idFromLink, sanitizeFilename } from '@/lib/slugify';
 import { InvoicePdf, type InvoicePdfInfo } from '@/components/reports/invoice-pdf';
 import { formatLondonShortDate, formatLondonLongDateNoComma } from '@/lib/date-utils';
 
@@ -31,7 +31,7 @@ export async function GET(
     return NextResponse.json({ error: 'Database not available' }, { status: 500 });
   }
 
-  const { invoiceId } = await params;
+  const invoiceId = idFromLink((await params).invoiceId);
   const invoice = await db.query.invoices.findFirst({
     where: eq(invoices.id, invoiceId),
     with: {

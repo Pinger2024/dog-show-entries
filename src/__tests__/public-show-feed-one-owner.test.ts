@@ -69,7 +69,7 @@ describe('public show feed — one owner', () => {
       // Tests are where the literal BELONGS: the feed's own test asserts the
       // exact public URL a consumer will publish, which is the one place that
       // should notice if the origin ever changes.
-      .filter((m) => !m.file.startsWith('src/__tests__'));
+      .filter((m) => !m.file.includes('__tests__/'));
     expect(offenders.map((m) => `${m.file}:${m.line}`)).toEqual([]);
   });
 });

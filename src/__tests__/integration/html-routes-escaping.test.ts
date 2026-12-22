@@ -97,6 +97,8 @@ describe('HTML pages served from our origin escape user-typed values', () => {
     const body = await res.text();
     expect(body).not.toContain('"><img');
     expect(body).not.toContain('<img src=x');
-    expect(body).toContain('<iframe id="pdfFrame" src="/api/prize-cards/x%22%3E%3Cimg');
+    // Text that isn't a show's id never reaches the page; what's passed on is encoded.
+    expect(body).not.toContain('onerror');
+    expect(body).toMatch(/<iframe id="pdfFrame" src="\/api\/prize-cards\/[0-9a-f-]{36}\?judge=a%22b&amp;preview=1"/);
   });
 });

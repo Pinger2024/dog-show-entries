@@ -8,6 +8,8 @@ import { sendOrderPaidEmails, sendPrintOrderConfirmationEmail, sendPrintOrderAdm
 import { syncCatalogueNumbers } from '@/server/services/catalogue-numbering';
 import { writeOrderSundryLines } from '@/server/services/group-bookings';
 import { formatOrderRef, isPrintOrderPaid } from '@/lib/print-products';
+import { formatCurrency } from '@/lib/date-utils';
+import { faultPerson, reportFault } from '@/server/services/fault-alerts';
 import type Stripe from 'stripe';
 
 /**
@@ -497,13 +499,24 @@ export async function POST(request: NextRequest) {
       if (orderId) {
         const existingOrder = await db.query.orders.findFirst({
           where: eq(orders.id, orderId),
-          columns: { status: true },
+          columns: { status: true, exhibitorId: true, showId: true },
+          with: { exhibitor: { columns: { name: true, email: true } }, show: { columns: { name: true } } },
         });
         if (!['paid', 'refunded', 'cancelled'].includes(existingOrder?.status ?? '')) {
           await db
             .update(orders)
             .set({ status: 'failed' })
             .where(eq(orders.id, orderId));
+          if (existingOrder) {
+            // However many cards they try, one email about them and this show.
+            void reportFault({
+              kind: 'payment',
+              where: existingOrder.show.name,
+              who: faultPerson(existingOrder.exhibitor),
+              detail: `${formatCurrency(paymentIntent.amount)}. ${paymentIntent.last_payment_error?.message ?? 'The bank gave no reason.'}`,
+              key: `payment|${existingOrder.exhibitorId}|${existingOrder.showId}`,
+            });
+          }
         }
       }
 

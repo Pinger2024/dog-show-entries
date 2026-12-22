@@ -9,7 +9,7 @@ import {
   type OverprintShowInfo,
 } from '@/components/prize-cards/prize-card-overprint';
 import React from 'react';
-import { sanitizeFilename } from '@/lib/slugify';
+import { idFromLink, sanitizeFilename } from '@/lib/slugify';
 import {
   authenticatePdfRequest,
   validateRasterLogoUrl,
@@ -36,7 +36,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ showId: string }> },
 ) {
-  const { showId } = await params;
+  const showId = idFromLink((await params).showId);
 
   if (!db) {
     return NextResponse.json({ error: 'Database not available' }, { status: 500 });

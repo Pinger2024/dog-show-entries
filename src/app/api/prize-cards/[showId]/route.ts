@@ -8,7 +8,7 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import { PrizeCardComposite } from '@/components/prize-cards/prize-card-composite';
 import type { CompositeShowInfo } from '@/components/prize-cards/prize-card-composite';
 import React from 'react';
-import { sanitizeFilename } from '@/lib/slugify';
+import { idFromLink, sanitizeFilename } from '@/lib/slugify';
 import { authenticatePdfRequest, makePdfResponse } from '@/lib/pdf-utils';
 import { judgeForClass as judgeForClassOwner } from '@/lib/judging/class-judge';
 import { buildPrizeCardPages, type PrizeCardClassInput } from '@/lib/prize-card-pages';
@@ -50,7 +50,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ showId: string }> }
 ) {
-  const { showId } = await params;
+  const showId = idFromLink((await params).showId);
 
   if (!db) {
     return NextResponse.json({ error: 'Database not available' }, { status: 500 });
