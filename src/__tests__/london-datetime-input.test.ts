@@ -10,7 +10,8 @@ import {
   closeInputTime,
 } from '@/lib/date-utils';
 import { isCloseDateWithinFloor, checkCloseInput, entryCloseFloorMessage } from '@/lib/entry-close-rules';
-import { createShowSchema, newShowDatesPayload } from '@/app/(secretary)/secretary/shows/new/page';
+import { createShowSchema } from '@/app/(secretary)/secretary/shows/new/page';
+import { newShowDatesPayload } from '@/lib/new-show-dates';
 
 /**
  * Entry close / postal close are stored as instants (timestamptz). The
@@ -304,8 +305,11 @@ const OWNER = 'lib/date-utils.ts';
 const SHOW_DATE_FORMS = [
   'app/(secretary)/secretary/shows/[id]/page.tsx', // Edit show details dialog
   'app/(secretary)/secretary/shows/[id]/_components/setup-wizard.tsx', // setup wizard Details step
-  'app/(secretary)/secretary/shows/new/page.tsx', // new-show wizard (create)
+  'lib/new-show-dates.ts', // Create New Show, and "same as last time"
 ];
+
+/** The two screens that make a show: their dates all go through lib/new-show-dates.ts. */
+const NEW_SHOW_FORMS = ['app/(secretary)/secretary/shows/new/page.tsx', 'components/shows/copy-show.tsx'];
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -366,7 +370,7 @@ describe('guard: show date/time forms go through the London owner', () => {
     expect(hits(/isCloseDateWithinFloor\(/), 'use checkCloseInput()').toEqual([]);
     expect(src).toMatch(/\bcheckCloseInput\(/);
 
-    if (file.endsWith('shows/new/page.tsx')) {
+    if (file.endsWith('new-show-dates.ts')) {
       // Both picked close dates become 23:59 UK before they are sent.
       expect(src).toMatch(/fromLondonDateTimeInput\(\s*closeInputForPickedDate\(\s*values\.entryCloseDate\s*\)\s*\)/);
       expect(src).toMatch(/fromLondonDateTimeInput\(\s*closeInputForPickedDate\(\s*values\.postalCloseDate\s*\)\s*\)/);
@@ -375,5 +379,12 @@ describe('guard: show date/time forms go through the London owner', () => {
       expect(src).toMatch(/toLondonDateTimeInput\(\s*show\.entryCloseDate\s*\)/);
       expect(src).toMatch(/toLondonDateTimeInput\(\s*show\.postalCloseDate\s*\)/);
     }
+  });
+
+  it.each(NEW_SHOW_FORMS)('%s checks and converts its dates only through new-show-dates', (file) => {
+    const src = readFileSync(join(SRC, file), 'utf8');
+    expect(src).toMatch(/superRefine\(checkNewShowDates\)/);
+    expect(src).toMatch(/newShowDatesPayload\(/);
+    expect(src).not.toMatch(/\.toISOString\(|['"`]23:59['"`]|isCloseDateWithinFloor\(|fromLondonDateTimeInput\(/);
   });
 });

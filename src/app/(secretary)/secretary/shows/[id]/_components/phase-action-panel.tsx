@@ -3,6 +3,8 @@
 import { showHref } from '@/lib/show-status';
 import { resultsPublication, RESULTS_PUBLICATION_LABEL, RESULTS_LIVE_NOTE } from '@/lib/results-publication';
 import { canonicalUrl } from '@/lib/app-url';
+import { canCopyShow } from '@/lib/copy-show';
+import { todayInLondon } from '@/lib/date-utils';
 import Link from 'next/link';
 import { fireDogConfetti } from '@/lib/confetti';
 import {
@@ -12,6 +14,7 @@ import {
   CheckCircle,
   ChevronRight,
   ClipboardList,
+  CopyCheck,
   ExternalLink,
   FileText,
   Gavel,
@@ -823,6 +826,15 @@ function PostShowPanel({ show, showId }: { show: Show; showId: string }) {
           description="Record best in show, best puppy, and other awards"
           accent="default"
         />
+        {canCopyShow(show, todayInLondon()) && (
+          <ActionCard
+            href={`/secretary/shows/new?from=${show.id}`}
+            icon={CopyCheck}
+            label="Set Up Your Next Show"
+            description="The same classes, fees, venue and extras. You pick the date"
+            accent="default"
+          />
+        )}
       </div>
     </div>
   );
