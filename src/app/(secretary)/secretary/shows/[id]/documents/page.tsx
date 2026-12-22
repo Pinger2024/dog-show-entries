@@ -50,6 +50,7 @@ import { downloadCsv } from '../_lib/show-utils';
 import { useShowId } from '../_lib/show-context';
 import { documentRowVisible } from '../_lib/document-eligibility';
 import { PdfViewerButton } from '../_components/pdf-viewer-button';
+import { ProgenyReadyReminder } from '../_components/progeny-ready-reminder';
 import { CatalogueJobButton } from '@/components/catalogue/catalogue-job-button';
 import { buildAbsenteeRow, buildFinancialStatementRow, membershipClaimLabel } from '@/lib/report-rows';
 
@@ -395,6 +396,8 @@ export default function DocumentsPage() {
 
   return (
     <div className="space-y-6">
+      <ProgenyReadyReminder showId={showId} />
+
       {/* ─────────────────────── Before the Show ─────────────────────── */}
       <div>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">

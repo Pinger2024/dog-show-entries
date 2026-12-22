@@ -21,6 +21,11 @@ import { nameMatchKey } from '@/lib/critique-match';
 
 // ── The tickbox ─────────────────────────────────────────────────────────
 
+/** The heading over the tickbox, so nobody skims past what it is for (Mandy,
+ *  22 Dec 2026: "a title that's really obvious that this is for Progeny
+ *  eligibility"). */
+export const PROGENY_CONSENT_TITLE = 'Progeny Group eligibility';
+
 /** The words beside the tickbox, everywhere it appears. */
 export const PROGENY_CONSENT_LABEL =
   "If my dog's sire or dam has a Progeny Group at this show, I'm happy for my dog to be in it.";
@@ -429,6 +434,22 @@ export function findProgenyGroupCandidates(
       (a.role === b.role ? 0 : a.role === 'sire' ? -1 : 1) ||
       a.parentName.localeCompare(b.parentName, 'en-GB', { sensitivity: 'base' }),
   );
+}
+
+/**
+ * The three lists a secretary works from - the ONE definition of "waiting for
+ * her to confirm it", shared by the Kennel & Progeny Groups page, the number
+ * in the show menu and the reminders, so they always agree.
+ */
+export function progenyGroupLists<T extends Pick<ProgenyCandidate, 'confirmedIds' | 'status'>>(
+  groups: readonly T[],
+): { confirmed: T[]; ready: T[]; potential: T[] } {
+  const waiting = groups.filter((g) => g.confirmedIds.length === 0);
+  return {
+    confirmed: groups.filter((g) => g.confirmedIds.length > 0),
+    ready: waiting.filter((g) => g.status === 'ready'),
+    potential: waiting.filter((g) => g.status === 'potential'),
+  };
 }
 
 /** The confirmed groups as the catalogue prints them: sire groups first, by

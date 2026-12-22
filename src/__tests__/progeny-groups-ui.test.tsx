@@ -35,6 +35,14 @@ describe('Progeny Group screens', () => {
     expect(html(<ProgenyConsentCheckbox id="p" checked onChange={noop} />)).toMatch(/checked=""/);
   });
 
+  it('has a clear heading over the tickbox when someone enters a dog (Mandy, 22 Dec 2026)', () => {
+    const out = html(<ProgenyConsentCheckbox id="p" checked={false} onChange={noop} />);
+    expect(out).toContain('Progeny Group eligibility');
+    expect(out.indexOf('Progeny Group eligibility')).toBeLessThan(out.indexOf('type="checkbox"'));
+    // The secretary's list has one short line per dog, which names it already.
+    expect(html(<ProgenyConsentCheckbox id="p" checked={false} onChange={noop} showTitle={false} />)).not.toContain('eligibility');
+  });
+
   it('a ready group: offspring with numbers, ticked and not ticked, the mothers, "contact the owner yourself", Confirm', () => {
     const out = html(<ProgenyGroupBlock group={group()} onConfirm={noop} onRemove={noop} busy={false} />);
     expect(out).toContain('Arko vom Haus');

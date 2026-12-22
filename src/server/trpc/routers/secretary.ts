@@ -1901,7 +1901,7 @@ export const secretaryRouter = createTRPCRouter({
     }),
 
   /**
-   * The show's Progeny Groups for the secretary's card (Reports -> Extras):
+   * The show's Progeny Groups for the Kennel & Progeny Groups page:
    * confirmed, ready to confirm, and could-be groups, each with its
    * offspring worked out live from the entries and - when the sire or dam is
    * itself entered - its owner's name and email. SECRETARY ONLY: owners'
