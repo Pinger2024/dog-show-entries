@@ -61,6 +61,7 @@ import {
   RKC_STATEMENT_CATEGORIES,
 } from '@/lib/rkc-statements';
 import { SHOW_TIMES } from '@/lib/show-times';
+import { saveProblem } from '@/lib/save-problem';
 import { buildBestAwards } from '@/lib/best-awards';
 import { scheduleDefaultsNote } from '@/lib/schedule-defaults';
 import { AwardsPicker } from '@/components/awards/awards-picker';
@@ -374,6 +375,8 @@ export function ScheduleSettingsForm({ showId, onSaved }: ScheduleSettingsFormPr
   // very small.
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<Date | null>(null);
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle');
+  /** What the server said when it refused a save, shown until one succeeds. */
+  const [refusal, setRefusal] = useState<string | null>(null);
   const latestPayloadRef = useRef<{
     showOpenTime: string | undefined;
     judgingStartTime: string | undefined;
@@ -455,6 +458,7 @@ export function ScheduleSettingsForm({ showId, onSaved }: ScheduleSettingsFormPr
         .then(() => {
           setLastAutoSavedAt(new Date());
           setAutoSaveStatus('saved');
+          setRefusal(null);
           // Keep the React Query cache in lockstep with what we just
           // wrote. Without this, navigating to /sponsors and back
           // rehydrates the form from stale cache → awards/prize-money
@@ -471,8 +475,9 @@ export function ScheduleSettingsForm({ showId, onSaved }: ScheduleSettingsFormPr
             utils.secretary.getChecklistAutoDetect.invalidate({ showId });
           }
         })
-        .catch(() => {
+        .catch((err: unknown) => {
           setAutoSaveStatus('error');
+          setRefusal(saveProblem(err));
         });
     }, 350);
     return () => clearTimeout(timer);
@@ -643,8 +648,10 @@ export function ScheduleSettingsForm({ showId, onSaved }: ScheduleSettingsFormPr
       toast.success('Schedule settings saved');
       setEditingSection(null);
       onSaved?.();
-    } catch {
-      toast.error('Failed to save schedule settings');
+    } catch (err) {
+      const problem = saveProblem(err);
+      setRefusal(problem);
+      toast.error(problem ?? 'Failed to save schedule settings');
     }
   }
 
@@ -705,6 +712,15 @@ export function ScheduleSettingsForm({ showId, onSaved }: ScheduleSettingsFormPr
           </Button>
         </div>
       </div>
+
+      {autoSaveStatus === 'error' && refusal && (
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-se-honey-line bg-se-honey-soft px-3 py-2.5 text-sm">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-se-honey-deep" />
+          <p className="text-se-honey-deep">
+            <span className="font-semibold">Your changes are not saved yet.</span> {refusal} Please change it, and Remi will save everything on this page.
+          </p>
+        </div>
+      )}
 
       <InlineHelp
         label="What is the schedule?"

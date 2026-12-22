@@ -85,6 +85,7 @@ import {
   useEntryCart,
   getPaymentKey,
   restoreActionForStatus,
+  classCardFeePence,
   computeClassSelectionTotal,
   validateDiscountGroupId,
   isCompleteEntry,
@@ -1944,6 +1945,7 @@ export default function EnterShowPage() {
                     <ClassGroup
                       title="Age Classes"
                       classes={groupedClasses.age}
+                      feeFor={(sc) => classCardFeePence(sc, bandShow, show)}
                       selectedIds={selectedClassIds}
                       onToggle={toggleClass}
                       getAgeEligibility={getAgeEligibility}
@@ -1955,6 +1957,7 @@ export default function EnterShowPage() {
                     <ClassGroup
                       title="Achievement Classes"
                       classes={groupedClasses.achievement}
+                      feeFor={(sc) => classCardFeePence(sc, bandShow, show)}
                       selectedIds={selectedClassIds}
                       onToggle={toggleClass}
                       getAgeEligibility={getAgeEligibility}
@@ -1966,6 +1969,7 @@ export default function EnterShowPage() {
                     <ClassGroup
                       title="Special Classes"
                       classes={groupedClasses.special}
+                      feeFor={(sc) => classCardFeePence(sc, bandShow, show)}
                       selectedIds={selectedClassIds}
                       onToggle={toggleClass}
                       getAgeEligibility={getAgeEligibility}
@@ -3222,6 +3226,7 @@ function ClassGroup({
   eligibleClassNames,
   suggestedClassName,
   feeOverride,
+  feeFor,
   dogName,
   hideFee,
   regionalTiers,
@@ -3242,6 +3247,9 @@ function ClassGroup({
   eligibleClassNames?: string[];
   suggestedClassName?: string | null;
   feeOverride?: number | null;
+  /** What a class costs this dog when that is not simply the class's own
+   *  price — first-entry fee bands (classCardFeePence). */
+  feeFor?: (sc: ShowClassItem) => number;
   dogName?: string | null;
   /** Hide the per-class price — regional shows charge a tiered per-dog fee, not
    *  a per-class one, so a per-class amount here is misleading (Mandy 2026-07-05).
@@ -3364,7 +3372,7 @@ function ClassGroup({
               </div>
               {(!hideFee || regionalFlatFee != null) && (
                 <span className={cn('shrink-0 text-[14.5px] font-bold transition-colors duration-150', isSelected ? 'text-se-fresh-deep' : 'text-se-ink3')}>
-                  {formatCurrency(regionalFlatFee ?? feeOverride ?? sc.entryFee)}
+                  {formatCurrency(regionalFlatFee ?? feeOverride ?? feeFor?.(sc) ?? sc.entryFee)}
                 </span>
               )}
             </label>

@@ -1,6 +1,16 @@
 import { useReducer, useCallback, useEffect } from 'react';
 import type { SundryKind } from '@/lib/sundry-kind';
-import { computeOrderFees, classSelectionFeeContext, type ClassPricing, type ShowFeeColumns } from '@/lib/fee-calc';
+import {
+  classPricingInputs,
+  classSelectionFeeContext,
+  computeOrderFees,
+  showHasFeeBands,
+  type ClassForPricing,
+  type ClassPricing,
+  type FeeBandShow,
+  type ShowBandColumns,
+  type ShowFeeColumns,
+} from '@/lib/fee-calc';
 import { groupCheckoutPayload, type GroupBookingDetails, type GroupBookingInput } from '@/lib/group-bookings';
 
 export type EntryType = 'standard' | 'junior_handler';
@@ -103,6 +113,21 @@ export function computeClassSelectionTotal(
     classSelectionFeeContext(show),
   );
   return result.total;
+}
+
+/**
+ * The price beside one class in the picker. A show with first-entry fee bands
+ * (CC breeds, stakes) shows what that class costs this dog, from the same sum
+ * the basket uses; without bands it is the class's own price, as it always was.
+ * Found 22 Dec 2026: every class said £19.00 for a CC breed charged £31.00.
+ */
+export function classCardFeePence(
+  cls: ClassForPricing & { entryFee: number },
+  bandShow: FeeBandShow,
+  show: Parameters<typeof computeClassSelectionTotal>[1] & ShowBandColumns,
+): number {
+  if (show.firstEntryFee == null || !showHasFeeBands(show)) return cls.entryFee;
+  return computeClassSelectionTotal(classPricingInputs([cls], bandShow), show);
 }
 
 export type WizardStep =

@@ -4,6 +4,7 @@ import {
   getPaymentKey,
   restoreActionForStatus,
   cartReducer,
+  classCardFeePence,
   computeClassSelectionTotal,
   validateDiscountGroupId,
   isExtrasOnlyCart,
@@ -324,6 +325,24 @@ describe('computeClassSelectionTotal — first-entry fee bands', () => {
 // persists to localStorage, page state does not). Moving it into the cart's
 // own reducer state — persisted and restored exactly like every other cart
 // field — closes that gap.
+describe('classCardFeePence — the price beside a class is the price charged', () => {
+  const allBreed = { showScope: 'general', showType: 'championship', showRuleset: 'rkc', ccBreedIds: ['pom'] };
+  const bands = { firstEntryFee: 1900, firstEntryFeeCc: 3100, firstEntryFeeVariety: 1500, subsequentEntryFee: 500 };
+  const cls = (breedId: string | null, type = 'achievement', entryFee = 1900) => ({ breedId, entryFee, classDefinition: { name: 'Open', type } });
+
+  it('a CC breed, another breed and a stakes class each show their own first-entry price', () => {
+    expect(classCardFeePence(cls('pom'), allBreed, bands)).toBe(3100);
+    expect(classCardFeePence(cls('pug'), allBreed, bands)).toBe(1900);
+    expect(classCardFeePence(cls(null), allBreed, bands)).toBe(1500);
+  });
+
+  it("a show without bands shows the class's own price, whatever the show fee says", () => {
+    const plain = { ...bands, firstEntryFeeCc: null, firstEntryFeeVariety: null };
+    expect(classCardFeePence(cls('pom', 'sv_age', 400), allBreed, plain)).toBe(400);
+    expect(classCardFeePence(cls('pom'), allBreed, { ...plain, firstEntryFee: null })).toBe(1900);
+  });
+});
+
 describe('cartReducer — SET_DISCOUNT_GROUP lives IN the cart, not page state', () => {
   const base: CartState = {
     entries: [], sundryItems: [], activeEntryId: null, step: 'cart_review', editingExisting: false,
