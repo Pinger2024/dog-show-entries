@@ -5,7 +5,7 @@
  */
 import { Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import type { Style } from '@react-pdf/types';
-import { blockClassTitle, blockRuns, catalogueBlocks, type BlockClass, type CatalogueBlock } from './catalogue-blocks';
+import { blockClassTitle, blockRuns, catalogueBlocks, splitBlock, startsBand, type BlockClass, type CatalogueBlock } from './catalogue-blocks';
 import { C } from './catalogue-styles';
 import type { CatalogueEntry, CatalogueShowInfo } from './catalogue-types';
 import { buildSponsorLines, displayEntryName } from './catalogue-utils';
@@ -44,7 +44,7 @@ export function BlockHeading({ block, withBand }: { block: CatalogueBlock; withB
       {withBand && <Text style={s.band}>{block.band}</Text>}
       {(block.heading || block.judge) && (
         <View style={s.heading}>
-          <Text style={s.breed}>{block.heading ?? ''}</Text>
+          <Text style={s.breed}>{block.heading ?? ''}{block.heading && block.follows ? ' (continued)' : ''}</Text>
           {block.judge && <Text style={s.judge}>Judge: {block.judge}</Text>}
         </View>
       )}
@@ -94,7 +94,7 @@ export function BlockClassPages({
   const sponsorLines = (cls: BlockClass<CatalogueEntry>) =>
     buildSponsorLines((show.classSponsorships ?? []).filter((sp) => (sp.classLabel ?? String(sp.classNumber ?? '')) === cls.label && cls.label));
 
-  const renderClass = (cls: BlockClass<CatalogueEntry>, lead: React.ReactNode) => {
+  const renderClass = (cls: BlockClass<CatalogueEntry>, lead: React.ReactNode, close: React.ReactNode) => {
     const title = blockClassTitle(cls);
     const judge = cls.judge ? `  ·  Judge: ${cls.judge}` : '';
     const sponsors = sponsorLines(cls);
@@ -104,6 +104,7 @@ export function BlockClassPages({
           {lead}
           <Text style={s.empty}>{title}  ·  No entries{judge}</Text>
           {sponsors.map((line) => <Text key={line} style={s.sponsor}>{line}</Text>)}
+          {close}
         </View>
       );
     }
@@ -120,19 +121,29 @@ export function BlockClassPages({
         </View>
         {cls.entries.length > KEPT && <Dogs entries={cls.entries.slice(KEPT)} />}
         <WriteIn labels={places} />
+        {close}
       </View>
     );
   };
 
-  const runs = blockRuns(catalogueBlocks(show, entries), (b) => b.classes.reduce((n, c) => n + 1 + c.entries.length, 0), 120);
+  const blocks = catalogueBlocks(show, entries).flatMap((b) => splitBlock(b, 'classes', 100));
+  const runs = blockRuns(blocks, (b) => b.classes.reduce((n, c) => n + 1 + c.entries.length, 0), 120);
   return (
     <>
       {runs.map((run) => (
         <Page key={run[0]!.key} size="A5" style={pageStyle} wrap>
           {run.map((block, i) => (
             <View key={block.key}>
-              {block.classes.map((cls, j) => renderClass(cls, j === 0 ? <BlockHeading block={block} withBand={i === 0} /> : null))}
-              {block.breedName && block.dogs.length > 0 && <WriteIn labels={['Best of Breed', 'Best Puppy']} />}
+              {block.classes.map((cls, j) =>
+                renderClass(
+                  cls,
+                  j === 0 ? <BlockHeading block={block} withBand={startsBand(run, i)} /> : null,
+                  // Kept with the last class: alone at the top of a page it doesn't say which breed.
+                  j === block.classes.length - 1 && block.breedName && block.dogs.length + cls.entries.length > 0 && !block.continues ? (
+                    <WriteIn labels={['Best of Breed', 'Best Puppy']} />
+                  ) : null,
+                ),
+              )}
             </View>
           ))}
           <Text style={footerStyle} render={footerRender} fixed />

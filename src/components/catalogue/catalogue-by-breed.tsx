@@ -10,7 +10,7 @@ import {
 } from './catalogue-front-matter';
 import { AdvertPage } from '@/components/schedule/shared/advert-page';
 import { BlockHeading } from './catalogue-block-pages';
-import { blockClassTitle, blockRuns, catalogueBlocks, type BlockClass, type CatalogueBlock } from './catalogue-blocks';
+import { blockClassTitle, blockRuns, catalogueBlocks, splitBlock, startsBand, type BlockClass, type CatalogueBlock } from './catalogue-blocks';
 import { buildSponsorLines, formatDobKC, formatPedigreeKC, formatOwnerKC } from './catalogue-utils';
 import type { CatalogueEntry, CatalogueShowInfo } from './catalogue-types';
 import { catalogueBackMatter } from '@/lib/catalogue-back-matter';
@@ -90,7 +90,7 @@ export function CatalogueByBreed({ show, entries }: Props) {
   const indexed = isMultiBreedChampionship(show) && backMatter.exhibitorIndex;
   const renderBreedIndex = createBreedIndexRenderer(show, entries, indexed);
   const weigh = (b: CatalogueBlock) => b.dogs.length * (indexed ? 1.5 : 1) + b.classes.length / 5 + 0.5;
-  const runs = blockRuns(catalogueBlocks(show, entries), weigh, 60);
+  const runs = blockRuns(catalogueBlocks(show, entries).flatMap((b) => splitBlock(b, 'dogs', 45)), weigh, 60);
   const sponsorLines = (cls: BlockClass<CatalogueEntry>) =>
     buildSponsorLines((show.classSponsorships ?? []).filter((sp) => cls.label && (sp.classLabel ?? String(sp.classNumber ?? '')) === cls.label));
 
@@ -114,7 +114,7 @@ export function CatalogueByBreed({ show, entries }: Props) {
               <View key={block.key}>
                 {/* The heading travels with the first dog, never on its own. */}
                 <View wrap={false} minPresenceAhead={index ? 60 : undefined}>
-                  <BlockHeading block={block} withBand={i === 0} />
+                  <BlockHeading block={block} withBand={startsBand(run, i)} />
                   {first && row(first, 0)}
                 </View>
                 {index}

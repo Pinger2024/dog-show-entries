@@ -17,6 +17,8 @@ import { pickSvCoverJudges } from '@/lib/schedule-judges';
 import { what3wordsAddress } from '@/lib/what3words';
 import { displayShowTypeTitle } from '@/lib/show-types';
 import { PARENT_ROLE_LABELS } from '@/lib/progeny-groups';
+import { isMultiBreedShow } from '@/lib/class-order';
+import { blockJudges } from './catalogue-blocks';
 
 // A5 portrait is 148mm x 210mm = ~419.53pt x ~595.28pt. These widths are the
 // usable content width inside CoverPage's coverTopBand (paddingHorizontal:
@@ -954,6 +956,8 @@ function SvCoverPage({ show, classCount }: { show: CatalogueShowInfo; classCount
 }
 
 /** Cover page for the RKC standard catalogue — matching schedule design */
+const MOST_JUDGES_ON_COVER = 12;
+
 export function CoverPage({ show }: FrontMatterProps) {
   // SV/WUSV regionals get their own cover treatment matching the schedule.
   if (show.showRuleset === 'wusv') {
@@ -986,7 +990,13 @@ export function CoverPage({ show }: FrontMatterProps) {
   const judges = show.judgesByBreedName ?? {};
   const uniqueJudgeNames = [...new Set(Object.values(judges))];
   const isSingleBreed = show.showScope === 'single_breed';
-  const coverJudges = (show.judgeDisplayList && show.judgeDisplayList.length > 0)
+  // An all-breed show names its judges once each, or not at all when there are
+  // too many: what each one judges is the List of Judges' to say. A line for
+  // every class they judge ran the cover on to three pages.
+  const allBreedJudges = isMultiBreedShow(show) ? (show.judgeList ?? []).map((j) => j.displayName) : [];
+  const coverJudges = allBreedJudges.length > 0
+    ? [allBreedJudges.length > MOST_JUDGES_ON_COVER ? 'See the List of Judges' : allBreedJudges.join(', ')]
+    : (show.judgeDisplayList && show.judgeDisplayList.length > 0)
     ? show.judgeDisplayList
     : (isSingleBreed || uniqueJudgeNames.length === 1) ? uniqueJudgeNames : [];
 
@@ -1173,7 +1183,7 @@ export function CoverPage({ show }: FrontMatterProps) {
           )}
           {coverJudges.length > 0 && coverJudges.map((j, i) => (
             <View key={i} style={styles.coverDetailRow}>
-              <Text style={styles.coverDetailLabel}>{i === 0 ? (coverJudges.length === 1 ? 'Judge' : 'Judges') : ''}</Text>
+              <Text style={styles.coverDetailLabel}>{i === 0 ? (coverJudges.length === 1 && allBreedJudges.length <= 1 ? 'Judge' : 'Judges') : ''}</Text>
               <Text style={styles.coverDetailValue}>{j}</Text>
             </View>
           ))}
@@ -1392,11 +1402,58 @@ export function ShowParticularsContent({ show }: FrontMatterProps) {
 export const normaliseJudgeName = (n: string) =>
   n.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
 
+/** The judges of an all-breed show, group by group in the show's own order,
+ *  then each judge's photo and biography once. */
+function AllBreedJudgesList({ show, rows }: FrontMatterProps & { rows: ReturnType<typeof blockJudges> }) {
+  const ringNumbers = show.judgeRingNumbers ?? {};
+  const hasRings = Object.keys(ringNumbers).length > 0;
+  const about = (show.judgeList ?? []).filter((j) => show.judgeBios?.[j.name] || show.judgePhotos?.[j.name]);
+  return (
+    <>
+      {rows.map((row, i) => (
+        <KeepTogether key={row.key}>
+          {i === 0 && <SectionBand title="List of Judges" />}
+          {row.band !== rows[i - 1]?.band && (
+            <Text style={{ fontFamily: 'Inter', fontSize: 8, fontWeight: 'bold', color: C.primary, textTransform: 'uppercase', letterSpacing: 0.8, marginTop: i === 0 ? 0 : 6, marginBottom: 2 }}>
+              {row.band}
+            </Text>
+          )}
+          <View style={{ ...styles.judgesListRow, paddingVertical: 1 }}>
+            <Text style={styles.judgesListBreed}>{row.heading}</Text>
+            <Text style={styles.judgesListJudge}>{row.judge}</Text>
+            {hasRings && (
+              <Text style={{ fontFamily: 'Inter', fontSize: 7.5, width: 40, textAlign: 'right', color: C.textDark }}>
+                {row.breedName && ringNumbers[row.breedName] ? `Ring ${ringNumbers[row.breedName]}` : ''}
+              </Text>
+            )}
+          </View>
+        </KeepTogether>
+      ))}
+      {about.map((j) => {
+        const photo = show.judgePhotos?.[j.name];
+        const bio = show.judgeBios?.[j.name];
+        return (
+          <KeepTogether key={j.name} style={{ marginTop: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {photo && <Image src={photo} style={{ width: 36, height: 36, borderRadius: 18 }} />}
+              <Text style={{ fontFamily: 'Inter', fontSize: 10, fontWeight: 'bold', lineHeight: 1.3, color: C.textDark }}>{j.displayName}</Text>
+            </View>
+            {bio && <Text style={{ ...styles.judgeBio, marginTop: 3, marginBottom: 0 }}>{bio}</Text>}
+          </KeepTogether>
+        );
+      })}
+    </>
+  );
+}
+
 /** Judges list content block — breed → judge table or single-breed
  *  card layout, depending on the show's judge data shape. Returned as
  *  a fragment so it can be composed inside a larger front-matter page
  *  or rendered standalone via JudgesListPage. */
 export function JudgesListContent({ show }: FrontMatterProps) {
+  const byBlock = isMultiBreedShow(show) ? blockJudges(show) : [];
+  if (byBlock.length > 0) return <AllBreedJudgesList show={show} rows={byBlock} />;
+
   const judges = show.judgesByBreedName ?? {};
   const judgeBios = show.judgeBios ?? {};
   const ringNumbers = show.judgeRingNumbers ?? {};

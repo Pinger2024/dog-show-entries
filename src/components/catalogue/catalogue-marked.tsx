@@ -17,7 +17,7 @@ import type { CatalogueEntry, CatalogueShowInfo } from './catalogue-types';
 import { catalogueBackMatter } from '@/lib/catalogue-back-matter';
 import { isMultiBreedShow } from '@/lib/class-order';
 import { BlockHeading } from './catalogue-block-pages';
-import { blockRuns, catalogueBlocks, type CatalogueBlock } from './catalogue-blocks';
+import { blockRuns, catalogueBlocks, splitBlock, startsBand, type CatalogueBlock } from './catalogue-blocks';
 import { comparePlacing } from '@/lib/placements';
 import { inAwardGroup, placeFollowingAwards } from '@/lib/top-awards';
 
@@ -538,7 +538,8 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
   }[] = [];
   const allBreed = isMultiBreedShow(show);
 
-  for (const block of allBreed ? catalogueBlocks(show, entries) : []) {
+  const blocks = allBreed ? catalogueBlocks(show, entries).flatMap((b) => splitBlock(b, 'classes', PAGE_ENTRY_THRESHOLD)) : [];
+  for (const block of blocks) {
     const classes = block.classes
       .filter((c) => c.entries.length > 0)
       .map((c) => ({ className: c.name, classNumber: undefined, classLabel: c.label, sortOrder: undefined, sex: c.sex, showClassId: c.showClassId, entries: c.entries }));
@@ -680,14 +681,13 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
         // "Dogs"/"Bitches" headings print on the first class of each sex run; a
         // sex-neutral class (Veteran, JH) prints none. Reset per page.
         let prevSex: 'dog' | 'bitch' | 'unknown' | null = null;
+        const index = renderBreedIndex(breedName);
+        const heading = block && <BlockHeading block={block} withBand={startsBand(sections.map((p) => ({ band: p.groupName })), pageIdx)} />;
         return (
         <Fragment key={`${groupName}-${breedName}-${pageIdx}`}>
-          {block ? (
-            <View minPresenceAhead={90}><BlockHeading block={block} withBand={pageIdx === 0} /></View>
-          ) : (
-            <Text style={styles.groupHeading}>{groupName}</Text>
-          )}
-          {renderBreedIndex(breedName)}
+          {!block && <Text style={styles.groupHeading}>{groupName}</Text>}
+          {index && <View wrap={false} minPresenceAhead={60}>{heading}</View>}
+          {index}
           {!block && breedName !== groupName && (
             <Text style={styles.breedHeading}>{breedName}</Text>
           )}
@@ -695,7 +695,7 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
             <Text style={styles.judgeLabel}>Judge: {judge}</Text>
           )}
 
-          {classes.map((bucket) => {
+          {classes.map((bucket, classIdx) => {
                   const sex = normSex(bucket.sex);
                   const showSexHeading =
                     (sex === 'dog' || sex === 'bitch') && sex !== prevSex;
@@ -705,6 +705,8 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
                   const placings = classPlacings(bucket, results);
                   return (
                   <View key={`${bucket.classLabel}-${bucket.className}`} wrap={!keepTogether}>
+                    {/* In here with its first class, so it can't be left at a page foot. */}
+                    {classIdx === 0 && !index && heading}
                     {showSexHeading && (
                       <Text style={styles.sexHeading} minPresenceAhead={130}>
                         {sex === 'dog' ? 'Dogs' : 'Bitches'}
