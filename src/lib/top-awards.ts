@@ -155,6 +155,7 @@ const BITCH_AWARDS: ReadonlySet<AchievementType> = new Set([
 ]);
 const PUPPY_AWARDS: ReadonlySet<AchievementType> = new Set([
   'best_puppy_in_breed', 'best_puppy_in_show', 'best_puppy_dog', 'best_puppy_bitch', 'best_long_coat_puppy',
+  'reserve_best_puppy_in_show', 'best_avnsc_puppy', 'best_imported_register_puppy', 'puppy_group_placement',
 ]);
 const VETERAN_AWARDS: ReadonlySet<AchievementType> = new Set([
   'best_veteran_in_breed', 'best_veteran_in_show', 'best_veteran_in_group', 'reserve_best_veteran_in_show',
@@ -214,8 +215,13 @@ const AWARD_HOLDER_SCOPE: Record<AchievementType, AwardHolderScope> = {
   best_veteran_in_show: 'show',
   reserve_best_veteran_in_show: 'show',
   best_long_coat_in_show: 'show',
+  reserve_best_puppy_in_show: 'show',
   // Per breed group.
   best_veteran_in_group: 'group',
+  best_avnsc: 'group',
+  best_avnsc_puppy: 'group',
+  best_imported_register: 'group',
+  best_imported_register_puppy: 'group',
   // Per breed — the breed judge's awards.
   best_of_breed: 'breed',
   // The other-sex partner of Best of Breed, so held the same way.
@@ -247,6 +253,7 @@ const AWARD_HOLDER_SCOPE: Record<AchievementType, AwardHolderScope> = {
   // Many holders per show.
   class_placement: 'dog',
   group_placement: 'dog',
+  puppy_group_placement: 'dog',
   junior_warrant: 'dog',
   stud_book: 'dog',
 };
@@ -551,7 +558,7 @@ export function buildPlacementIndex(classes: IndexClass[], showDate?: string): P
  *  they skip the beaten-rule filter. */
 export const RESERVE_TYPES: ReadonlySet<AchievementType> = new Set<AchievementType>([
   'reserve_best_dog', 'reserve_best_bitch', 'reserve_dog_cc', 'reserve_bitch_cc',
-  'reserve_best_in_show', 'reserve_cc', 'reserve_best_veteran_in_show',
+  'reserve_best_in_show', 'reserve_cc', 'reserve_best_veteran_in_show', 'reserve_best_puppy_in_show',
 ]);
 
 export function isReserveAward(type: AchievementType): boolean {

@@ -18,6 +18,8 @@ import { what3wordsAddress } from '@/lib/what3words';
 import { displayShowTypeTitle } from '@/lib/show-types';
 import { PARENT_ROLE_LABELS } from '@/lib/progeny-groups';
 import { isMultiBreedShow } from '@/lib/class-order';
+import { awardHeading, awardWriteIns } from '@/lib/award-plan';
+import { awardNameToType } from '@/lib/top-awards';
 import { blockJudges } from './catalogue-blocks';
 
 // A5 portrait is 148mm x 210mm = ~419.53pt x ~595.28pt. These widths are the
@@ -2393,7 +2395,52 @@ const bestsWriteInStyles = {
   } as const,
 };
 
+/** A group or all-breed show's page: every group's placings, then Best in Show. */
+function GroupsWriteInPage({ show }: FrontMatterProps) {
+  const classes = (show.allShowClasses ?? [])
+    .filter((c) => c.block && !['jh', 'special'].includes(c.block.kind))
+    .map((c) => ({ id: c.showClassId ?? '', className: c.className, sex: c.sex, breedName: c.block!.breedName, groupName: c.block!.groupName }));
+  const areas = awardWriteIns({ showScope: show.showScope, showType: show.showType, startDate: show.date, judgedOnGroupSystem: show.judgedOnGroupSystem }, classes);
+  // An award the club added itself, unless the breeds or the lines below already have it.
+  const listed = new Set(areas.flatMap((a) => a.slots.map((s) => s.label.toLowerCase())));
+  const extra = (show.bestAwards ?? []).filter((name) => {
+    const type = awardNameToType(name);
+    return !listed.has(name.toLowerCase()) && (!type || (awardHeading({ type }).kind === 'show' && !areas.some((a) => a.slots.some((s) => s.type === type))));
+  });
+  const line = (label: string) => (
+    <View key={label} style={{ flexDirection: 'row', alignItems: 'flex-end', width: '48%', marginBottom: 7 }}>
+      <Text style={{ fontFamily: 'Inter', fontSize: 7, fontWeight: 'bold', color: C.textDark, paddingRight: 4 }}>{label}</Text>
+      <View style={{ ...bestsWriteInStyles.line, height: 9 }} />
+    </View>
+  );
+  return (
+    <PageFrame size="A5" style={styles.frontMatterPage} wrap>
+      <SectionBand title={areas.some((a) => a.kind === 'group') ? 'Groups and Best in Show' : 'Best in Show'} />
+      {areas.map((area) => {
+        const labels = [...area.slots.map((s) => s.label), ...(area.kind === 'show' ? extra : [])];
+        // The puppy awards go down the right, beside the others.
+        const [left, right] = [labels.filter((l) => !l.includes('Puppy')), labels.filter((l) => l.includes('Puppy'))];
+        const pairs = Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [left[i], right[i]]);
+        return (
+          <KeepTogether key={area.name} style={{ marginBottom: 8 }}>
+            {area.kind === 'group' && <Text style={{ fontFamily: 'Inter', fontSize: 8.5, fontWeight: 'bold', color: C.primary, marginBottom: 6 }}>{area.name} Group</Text>}
+            {area.kind === 'show' && areas.length > 1 && <Text style={{ fontFamily: 'Inter', fontSize: 8.5, fontWeight: 'bold', color: C.primary, marginBottom: 6 }}>Best in Show</Text>}
+            {pairs.map(([a, b]) => (
+              <View key={a ?? b} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                {a ? line(a) : <View style={{ width: '48%' }} />}
+                {b ? line(b) : null}
+              </View>
+            ))}
+          </KeepTogether>
+        );
+      })}
+      <CatalogueFolio />
+    </PageFrame>
+  );
+}
+
 export function BestsWriteInPage({ show }: FrontMatterProps) {
+  if (isMultiBreedShow(show)) return <GroupsWriteInPage show={show} />;
   const awards = buildBestAwards(show.showType, show.bestAwards ?? [], show.showRuleset);
   if (awards.length === 0) return null;
 

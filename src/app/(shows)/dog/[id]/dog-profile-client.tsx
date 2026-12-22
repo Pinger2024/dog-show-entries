@@ -36,6 +36,7 @@ import {
   TelegramIcon,
 } from 'react-share';
 import { trpc } from '@/lib/trpc';
+import { awardLabel, awardWeight } from '@/lib/placements';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -71,69 +72,6 @@ const titleLabels: Record<string, string> = {
   ob_ch: 'Ob. Ch.',
   ft_ch: 'FT Ch.',
   wt_ch: 'WT Ch.',
-};
-
-const achievementLabels: Record<string, string> = {
-  cc: 'Challenge Certificate',
-  reserve_cc: 'Reserve CC',
-  best_of_breed: 'Best of Breed',
-  best_in_show: 'Best in Show',
-  reserve_best_in_show: 'Reserve Best in Show',
-  best_puppy_in_breed: 'Best Puppy in Breed',
-  best_puppy_in_show: 'Best Puppy in Show',
-  best_veteran_in_breed: 'Best Veteran in Breed',
-  group_placement: 'Group Placement',
-  class_placement: 'Class Placement',
-  junior_warrant: 'Junior Warrant',
-  stud_book: 'Stud Book',
-  dog_cc: 'Dog CC',
-  reserve_dog_cc: 'Reserve Dog CC',
-  bitch_cc: 'Bitch CC',
-  reserve_bitch_cc: 'Reserve Bitch CC',
-  best_puppy_dog: 'Best Puppy Dog',
-  best_puppy_bitch: 'Best Puppy Bitch',
-  best_long_coat_dog: 'Best Long Coat Dog',
-  best_long_coat_bitch: 'Best Long Coat Bitch',
-  best_long_coat_in_show: 'Best Long Coat in Show',
-  best_dog: 'Best Dog',
-  best_bitch: 'Best Bitch',
-  reserve_best_dog: 'Reserve Best Dog',
-  reserve_best_bitch: 'Reserve Best Bitch',
-  best_veteran_in_show: 'Best Veteran in Show',
-  reserve_best_veteran_in_show: 'Reserve Best Veteran in Show',
-  best_veteran_in_group: 'Best Veteran in Group',
-  most_promising_young_dog: 'Most Promising Young Dog',
-  most_promising_young_bitch: 'Most Promising Young Bitch',
-  best_opposite_sex: 'Best Opposite Sex',
-};
-
-const achievementWeight: Record<string, number> = {
-  best_in_show: 10,
-  reserve_best_in_show: 9,
-  best_of_breed: 8,
-  cc: 7,
-  dog_cc: 7,
-  bitch_cc: 7,
-  reserve_cc: 6,
-  reserve_dog_cc: 6,
-  reserve_bitch_cc: 6,
-  best_dog: 6,
-  best_bitch: 6,
-  best_opposite_sex: 6,
-  reserve_best_dog: 5,
-  reserve_best_bitch: 5,
-  best_puppy_in_show: 5,
-  best_puppy_in_breed: 4,
-  best_puppy_dog: 4,
-  best_puppy_bitch: 4,
-  best_veteran_in_breed: 4,
-  best_long_coat_in_show: 4,
-  best_long_coat_dog: 3,
-  best_long_coat_bitch: 3,
-  group_placement: 3,
-  junior_warrant: 2,
-  stud_book: 2,
-  class_placement: 1,
 };
 
 /* ─── Helpers ──────────────────────────────────────────────────── */
@@ -749,8 +687,8 @@ export function DogProfileClient({ id }: { id: string }) {
                   // Sort by weight (prestige) desc, then date desc — using the
                   // effective type so a championship Best Bitch (= Bitch CC)
                   // ranks and reads as a CC.
-                  const wa = achievementWeight[a.effectiveType ?? a.type] ?? 0;
-                  const wb = achievementWeight[b.effectiveType ?? b.type] ?? 0;
+                  const wa = awardWeight[a.effectiveType ?? a.type] ?? 0;
+                  const wb = awardWeight[b.effectiveType ?? b.type] ?? 0;
                   if (wb !== wa) return wb - wa;
                   return b.date.localeCompare(a.date);
                 })
@@ -760,14 +698,10 @@ export function DogProfileClient({ id }: { id: string }) {
                     achievement.details != null && typeof achievement.details === 'object'
                       ? (achievement.details as Record<string, unknown>)
                       : null;
-                  const groupPlace = details0?.groupPlace as number | undefined;
-                  const label =
-                    effType === 'group_placement' && groupPlace
-                      ? `Group ${['', '1st', '2nd', '3rd', '4th'][groupPlace] ?? ''}`.trim()
-                      : (achievementLabels[effType] ?? effType);
+                  const label = awardLabel({ type: effType, details: details0 });
                   // A result the owner added themselves says so (Mandy, 5 Oct 2026).
                   const addedByOwner = details0?.selfReported === true;
-                  const isPrestigious = (achievementWeight[effType] ?? 0) >= 7;
+                  const isPrestigious = (awardWeight[effType] ?? 0) >= 7;
                   const details =
                     achievement.details != null && typeof achievement.details === 'object'
                       ? (achievement.details as Record<string, unknown>)

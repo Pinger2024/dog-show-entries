@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useState } from 'react';
+import { Fragment, use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { format, parseISO } from 'date-fns';
@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
-import { getPlacementLabel, placementColors, achievementLabels } from '@/lib/placements';
+import { getPlacementLabel, placementColors, awardLabel } from '@/lib/placements';
 import { computeSvClassRatings } from '@/lib/sv-grading';
 import { svCoatDisplayName } from '@/lib/class-labels';
 import { Badge } from '@/components/ui/badge';
@@ -196,12 +196,16 @@ export default function LiveResultsPage({
     : [];
   // Best Awards, in the secretary's configured order (server-sorted) — every
   // achievement the show recorded, never gated by a hardcoded type list.
-  const bestAwards = isWusv ? [] : (achievements ?? []);
+  const allAwards = isWusv ? [] : (achievements ?? []);
+  // A group or all-breed show's awards carry a heading: each breed's own stay
+  // with that breed below, and the top block is Best in Show and the groups.
+  const bestAwards = allAwards.filter((a) => a.heading?.kind !== 'breed');
   // Per-breed strips only make sense on genuine all-breed shows — for the
   // single-breed shows this page mostly serves, the top block IS the story.
   const breedAwardsByBreed = new Map<string, typeof bestAwards>();
   if (breedGroups.length > 1) {
-    for (const a of bestAwards) {
+    for (const a of allAwards) {
+      if (a.heading && a.heading.kind !== 'breed') continue;
       const breedName = a.dog?.breed?.name ?? 'Unknown';
       if (!breedAwardsByBreed.has(breedName)) breedAwardsByBreed.set(breedName, []);
       breedAwardsByBreed.get(breedName)!.push(a);
@@ -217,7 +221,7 @@ export default function LiveResultsPage({
   // Build share text for the Best Awards block
   const bestAwardsShareText = bestAwards.length > 0
     ? bestAwards.map((a) => {
-        const label = a.awardName ?? achievementLabels[a.type] ?? a.type;
+        const label = a.awardName ?? awardLabel(a);
         const dog = a.dog?.registeredName ?? 'TBC';
         const breed = a.dog?.breed?.name ? ` (${a.dog.breed.name})` : '';
         return `${label}: ${dog}${breed}`;
@@ -345,7 +349,7 @@ export default function LiveResultsPage({
                   {svAwards.map((a) => (
                     <div key={a.id} className="flex flex-wrap items-center gap-1.5 sm:gap-3">
                       <Badge className="w-auto sm:w-52 justify-center bg-se-honey-soft text-se-honey-deep border-se-honey-line text-xs font-semibold whitespace-nowrap">
-                        {achievementLabels[a.type] ?? a.type}
+                        {awardLabel(a)}
                       </Badge>
                       {a.dog ? (
                         <Link
@@ -387,13 +391,17 @@ export default function LiveResultsPage({
                     />
                   </div>
                   <div className="space-y-2">
-                    {bestAwards.map((a) => (
-                      <div key={a.id} className="flex flex-wrap items-center gap-1.5 sm:gap-3">
+                    {bestAwards.map((a, i) => (
+                      <Fragment key={a.id}>
+                      {a.heading?.kind === 'group' && a.heading.title !== bestAwards[i - 1]?.heading?.title && (
+                        <h3 className="border-t border-se-honey-line pt-3 font-serif text-base font-semibold text-se-honey-deep">{a.heading.title}</h3>
+                      )}
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
                         {/* min-w, never a fixed w: a configured name runs as
                             long as "Reserve Bitch Challenge Certificate", and
                             whitespace-nowrap would push it out of a fixed box. */}
                         <Badge className="w-auto sm:min-w-44 justify-center bg-se-honey-soft text-se-honey-deep border-se-honey-line text-xs font-semibold whitespace-nowrap">
-                          {a.awardName ?? achievementLabels[a.type] ?? a.type}
+                          {a.awardName ?? awardLabel(a)}
                         </Badge>
                         {a.dog ? (
                           <Link
@@ -416,6 +424,7 @@ export default function LiveResultsPage({
                           </span>
                         )}
                       </div>
+                      </Fragment>
                     ))}
                   </div>
                 </div>
@@ -445,7 +454,7 @@ export default function LiveResultsPage({
                 `${group.breedName} results at ${show.name}`,
                 '',
                 ...(breedAwardsForGroup?.map((a) =>
-                  `${achievementLabels[a.type] ?? a.type}: ${a.dog?.registeredName ?? 'TBC'}`
+                  `${awardLabel(a)}: ${a.dog?.registeredName ?? 'TBC'}`
                 ) ?? []),
                 ...(breedAwardsForGroup?.length ? [''] : []),
                 ...topResults,
@@ -471,7 +480,7 @@ export default function LiveResultsPage({
                         <div key={a.id} className="flex items-center gap-1.5 text-sm">
                           <Award className="size-4 text-se-honey-deep" />
                           <span className="text-xs font-medium text-muted-foreground">
-                            {achievementLabels[a.type] ?? a.type}:
+                            {awardLabel(a)}:
                           </span>
                           {a.dog ? (
                             <Link

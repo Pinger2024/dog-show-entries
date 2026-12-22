@@ -5,6 +5,7 @@ import {
   FrontMatterPage,
   NotForCompetitionPage,
   TrophiesPage,
+  BestsWriteInPage,
   createBreedIndexRenderer,
   isMultiBreedChampionship,
 } from './catalogue-front-matter';
@@ -139,6 +140,7 @@ export function CatalogueByBreed({ show, entries }: Props) {
           />
         </Page>
       ))}
+      {backMatter.awardsWriteIn && <BestsWriteInPage show={show} />}
       {backMatter.notForCompetition && <NotForCompetitionPage entries={entries} />}
       <AdvertPages adverts={show.adverts} position="inside_back" />
       <AdvertPages adverts={show.adverts} position="last_page" />

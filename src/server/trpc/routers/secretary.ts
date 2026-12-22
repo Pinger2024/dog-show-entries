@@ -123,6 +123,7 @@ import {
 import { getStripe } from '@/server/services/stripe';
 import { executeStripeRefund } from '@/server/services/stripe-refunds';
 import { recordTopAward, removeTopAwardHolder } from '@/server/services/achievements';
+import { getShowAwards, setShowAward } from '@/server/services/show-awards';
 import { entryAgeError, penceToPoundsString } from '@/lib/date-utils';
 import { refineOwnerName } from '@/lib/owner-name';
 import { Resend } from 'resend';
@@ -7408,6 +7409,22 @@ export const secretaryRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
       return recordTopAward(ctx.db, input);
+    }),
+
+  /** A group or all-breed show's awards, for the awards screen (services/show-awards.ts). */
+  getShowAwards: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      return getShowAwards(ctx.db, input.showId);
+    }),
+
+  /** As recordAchievement: still open to the secretary after Publish Results. */
+  setShowAward: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid(), slotKey: z.string().min(1), dogId: z.string().uuid().nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      await setShowAward(ctx.db, input);
     }),
 
   /** Remove a best award / achievement (secretary-scoped) */

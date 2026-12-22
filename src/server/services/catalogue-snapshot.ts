@@ -338,7 +338,7 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
       }),
       db.query.achievements.findMany({
         where: eq(schema.achievements.showId, showId),
-        with: { dog: { with: { breed: true } } },
+        with: { dog: { with: { breed: { with: { group: { columns: { name: true } } } } } } },
       }),
       db.query.catalogueAdverts.findMany({
         where: and(
@@ -609,6 +609,8 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
     type: a.type,
     dogName: a.dog?.registeredName ?? 'Unknown',
     breedName: a.dog?.breed?.name ?? null,
+    // Only where they are printed: a breed club's stored catalogues stay as they are.
+    ...(isMultiBreedShow(show) ? { groupName: a.dog?.breed?.group?.name ?? null, details: a.details } : {}),
   }));
 
   const showInfoBase: SnapshotShowInfoBase = {

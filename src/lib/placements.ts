@@ -73,6 +73,14 @@ export const ACHIEVEMENT_TYPES = [
   // Dog/Bitch (Mandy, 2 Dec 2026). Appended per the ordering rule above; the
   // enum value is added by startup-migrations.ts.
   'best_opposite_sex',
+  // The group round of a group or all-breed show (lib/award-plan.ts). A
+  // placing's 1 to 4 is in the row's details.groupPlace, as group_placement's.
+  'best_avnsc',
+  'best_avnsc_puppy',
+  'best_imported_register',
+  'best_imported_register_puppy',
+  'puppy_group_placement',
+  'reserve_best_puppy_in_show',
 ] as const;
 
 export type AchievementType = typeof ACHIEVEMENT_TYPES[number];
@@ -190,6 +198,13 @@ export const achievementLabels: Record<string, string> = {
   reserve_best_veteran_in_show: 'Reserve Best Veteran in Show',
   best_of_breed: 'Best of Breed',
   best_opposite_sex: 'Best Opposite Sex',
+  best_avnsc: 'Best AVNSC',
+  best_avnsc_puppy: 'Best AVNSC Puppy',
+  best_imported_register: 'Best Imported Register',
+  best_imported_register_puppy: 'Best Imported Register Puppy',
+  group_placement: 'Group Placing',
+  puppy_group_placement: 'Puppy Group Placing',
+  reserve_best_puppy_in_show: 'Reserve Best Puppy in Show',
   best_puppy_in_breed: 'Best Puppy in Breed',
   best_veteran_in_breed: 'Best Veteran in Breed',
   best_veteran_in_group: 'Best Veteran in Group',
@@ -214,6 +229,60 @@ export const achievementLabels: Record<string, string> = {
   best_long_coat_adult: 'Best Long Coat Adult',
   best_long_coat_puppy: 'Best Long Coat Puppy',
   best_baby_puppy: 'Best Baby Puppy',
+  // On a dog's own record, not given at a show
+  class_placement: 'Class Placement',
+  junior_warrant: 'Junior Warrant',
+  stud_book: 'Stud Book',
+};
+
+const GROUP_PLACE = ['1st', '2nd', '3rd', '4th'] as const;
+
+/**
+ * An award in words, wherever one is shown: "Best of Breed", "Hound Group 1st".
+ * `details` is the stored award's, which holds a group placing's place;
+ * `groupName` is the dog's breed group, when the reader needs telling.
+ */
+export function awardLabel(award: { type: string; details?: unknown }, groupName?: string | null): string {
+  const place = GROUP_PLACE[Number((award.details as { groupPlace?: number | null } | null | undefined)?.groupPlace) - 1];
+  const name = { group_placement: 'Group', puppy_group_placement: 'Puppy Group' }[award.type];
+  if (name && place) return [groupName, name, place].filter(Boolean).join(' ');
+  return achievementLabels[award.type] ?? award.type;
+}
+
+/** How much an award means, highest first: orders a dog's honours and picks the one an email leads with. */
+export const awardWeight: Record<string, number> = {
+  best_in_show: 10,
+  reserve_best_in_show: 9,
+  best_of_breed: 8,
+  cc: 7,
+  dog_cc: 7,
+  bitch_cc: 7,
+  reserve_cc: 6,
+  reserve_dog_cc: 6,
+  reserve_bitch_cc: 6,
+  best_dog: 6,
+  best_bitch: 6,
+  best_opposite_sex: 6,
+  reserve_best_dog: 5,
+  reserve_best_bitch: 5,
+  best_puppy_in_show: 5,
+  best_avnsc: 5,
+  best_imported_register: 5,
+  best_puppy_in_breed: 4,
+  best_puppy_dog: 4,
+  best_puppy_bitch: 4,
+  best_veteran_in_breed: 4,
+  best_long_coat_in_show: 4,
+  reserve_best_puppy_in_show: 4,
+  best_avnsc_puppy: 3,
+  best_imported_register_puppy: 3,
+  best_long_coat_dog: 3,
+  best_long_coat_bitch: 3,
+  group_placement: 3,
+  puppy_group_placement: 3,
+  junior_warrant: 2,
+  stud_book: 2,
+  class_placement: 1,
 };
 
 export const placementColors: Record<number, string> = {

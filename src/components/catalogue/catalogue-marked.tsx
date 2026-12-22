@@ -18,7 +18,9 @@ import { catalogueBackMatter } from '@/lib/catalogue-back-matter';
 import { isMultiBreedShow } from '@/lib/class-order';
 import { BlockHeading } from './catalogue-block-pages';
 import { blockRuns, catalogueBlocks, splitBlock, startsBand, type CatalogueBlock } from './catalogue-blocks';
-import { comparePlacing } from '@/lib/placements';
+import { achievementLabels, awardLabel, comparePlacing } from '@/lib/placements';
+import { awardsByHeading } from '@/lib/award-plan';
+import { isCcShow } from '@/lib/effective-achievement-type';
 import { inAwardGroup, placeFollowingAwards } from '@/lib/top-awards';
 
 // The marked catalogue is a secretary-only submission to the RKC, not a public
@@ -52,6 +54,9 @@ export interface MarkedAchievement {
   type: string;
   dogName: string;
   breedName: string | null;
+  /** Group and all-breed shows only: the dog's group, and the stored award's details (a group placing's place). */
+  groupName?: string | null;
+  details?: unknown;
 }
 
 export interface MarkedCatalogueProps {
@@ -275,38 +280,6 @@ const markedStyles = StyleSheet.create({
 
 // ── Achievement type labels ──────────────────────────────────
 
-const ACHIEVEMENT_LABELS: Record<string, string> = {
-  best_in_show: 'Best in Show',
-  reserve_best_in_show: 'Reserve Best in Show',
-  best_puppy_in_show: 'Best Puppy in Show',
-  best_long_coat_in_show: 'Best Long Coat in Show',
-  best_of_breed: 'Best of Breed',
-  best_opposite_sex: 'Best Opposite Sex',
-  best_puppy_in_breed: 'Best Puppy in Breed',
-  best_veteran_in_breed: 'Best Veteran in Breed',
-  // The Best Dog / Best Bitch awards ARE stored as best_dog / best_bitch /
-  // reserve_best_dog / reserve_best_bitch (see lib/top-awards.ts) — the map
-  // previously only had the dog_cc / bitch_cc variants, so these fell through
-  // and printed the raw enum key on the RKC copy (Mandy 2026-07-05).
-  best_dog: 'Best Dog',
-  best_bitch: 'Best Bitch',
-  reserve_best_dog: 'Reserve Best Dog',
-  reserve_best_bitch: 'Reserve Best Bitch',
-  best_veteran_in_show: 'Best Veteran in Show',
-  reserve_best_veteran_in_show: 'Reserve Best Veteran in Show',
-  best_veteran_in_group: 'Best Veteran in Group',
-  dog_cc: 'Dog CC',
-  reserve_dog_cc: 'Reserve Dog CC',
-  bitch_cc: 'Bitch CC',
-  reserve_bitch_cc: 'Reserve Bitch CC',
-  best_puppy_dog: 'Best Puppy Dog',
-  best_puppy_bitch: 'Best Puppy Bitch',
-  best_long_coat_dog: 'Best Long Coat Dog',
-  best_long_coat_bitch: 'Best Long Coat Bitch',
-  cc: 'CC',
-  reserve_cc: 'Reserve CC',
-};
-
 /**
  * The label for an award on the marked catalogue. At CHAMPIONSHIP shows the
  * Best Dog / Best Bitch (and their reserves) ARE the Challenge Certificate and
@@ -362,8 +335,8 @@ export function splitAwardsSummary<T extends { type: string }>(
   };
 }
 
-function achievementLabel(type: string, isChampionship: boolean): string {
-  if (isChampionship) {
+function achievementLabel(type: string, bestIsCc: boolean): string {
+  if (bestIsCc) {
     switch (type) {
       case 'best_dog':
         return 'Dog Challenge Certificate';
@@ -375,7 +348,7 @@ function achievementLabel(type: string, isChampionship: boolean): string {
         return 'Bitch Reserve Challenge Certificate';
     }
   }
-  return ACHIEVEMENT_LABELS[type] ?? type;
+  return achievementLabels[type] ?? type;
 }
 
 // ── RKC layout grouping (same as catalogue-standard) ─────────
@@ -599,7 +572,13 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
     }
   }
 
-  const { showAwards, breedAwards } = splitAwardsSummary(achievements);
+  // Best in Show, each group, then each breed; a breed club's awards are two lists.
+  const awardLists = isMultiBreedShow(show)
+    ? awardsByHeading(achievements, (a) => a).map(({ title, awards }) => ({ title, awards: awards.map((a) => ({ ...a, label: awardLabel(a, a.groupName) })) }))
+    : Object.entries(splitAwardsSummary(achievements)).map(([list, awards]) => ({
+        title: list === 'showAwards' ? 'Show Awards' : 'Breed Awards',
+        awards: awards.map((a) => ({ ...a, label: achievementLabel(a.type, isCcShow({ showType: show.showType, showScope: show.showScope ?? 'single_breed', showRuleset: show.showRuleset })) })),
+      })).filter((l) => l.awards.length > 0);
 
   // RKC F(1).11.b(6) exhibitor index policy — see catalogue-standard.tsx.
   // Whether an exhibitor index prints AT ALL (either shape) is owned by
@@ -633,35 +612,18 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
         <Page size="A5" style={styles.frontMatterPage} wrap>
           <Text style={markedStyles.achievementsSectionTitle} minPresenceAhead={60}>Awards Summary</Text>
 
-          {showAwards.length > 0 && (
-            <View>
-              <Text style={{ ...styles.breedHeading, marginTop: 4 }} minPresenceAhead={60}>Show Awards</Text>
-              {showAwards.map((a, i) => (
+          {awardLists.map(({ title, awards }) => (
+            <View key={title}>
+              <Text style={{ ...styles.breedHeading, marginTop: title === 'Breed Awards' || title !== awardLists[0]!.title ? 8 : 4 }} minPresenceAhead={60}>{title}</Text>
+              {awards.map((a, i) => (
                 <View key={i} style={markedStyles.achievementRow} wrap={false}>
-                  <Text style={markedStyles.achievementType}>
-                    {achievementLabel(a.type, isChampionship)}
-                  </Text>
+                  <Text style={markedStyles.achievementType}>{a.label}</Text>
                   <Text style={markedStyles.achievementDog}>{a.dogName}</Text>
                   <Text style={markedStyles.achievementBreed}>{a.breedName ?? ''}</Text>
                 </View>
               ))}
             </View>
-          )}
-
-          {breedAwards.length > 0 && (
-            <View>
-              <Text style={{ ...styles.breedHeading, marginTop: 8 }} minPresenceAhead={60}>Breed Awards</Text>
-              {breedAwards.map((a, i) => (
-                <View key={i} style={markedStyles.achievementRow} wrap={false}>
-                  <Text style={markedStyles.achievementType}>
-                    {achievementLabel(a.type, isChampionship)}
-                  </Text>
-                  <Text style={markedStyles.achievementDog}>{a.dogName}</Text>
-                  <Text style={markedStyles.achievementBreed}>{a.breedName ?? ''}</Text>
-                </View>
-              ))}
-            </View>
-          )}
+          ))}
 
           <Text
             style={styles.footer}

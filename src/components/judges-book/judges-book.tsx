@@ -2,7 +2,7 @@ import React from 'react';
 import { Document, Page, Text, View, Image, StyleSheet, Font } from '@react-pdf/renderer';
 import path from 'path';
 import type { JudgesBookClass, JudgesBookShowInfo } from '@/app/api/judges-book/[showId]/route';
-import { buildJudgesBookPages, type JudgesBookAwardsSection } from '@/lib/judges-book-pages';
+import { buildAllBreedBookPages, buildJudgesBookPages, type JudgesBookAwardsSection } from '@/lib/judges-book-pages';
 import { formatLondonShortDate } from '@/lib/date-utils';
 // Side-effect: registers the HankenGrotesk family used on the branded front
 // cover sheet below. Imported from a single shared module (not registered
@@ -839,13 +839,14 @@ export function AwardsPage({
   showDate,
   section,
   awards,
+  title = AWARDS_PAGE_TITLE[section],
 }: {
   show: JudgesBookShowInfo;
   showDate: string;
   section: JudgesBookAwardsSection;
   awards: string[];
+  title?: string;
 }) {
-  const title = AWARDS_PAGE_TITLE[section];
   return (
     <Page size="A4" style={s.page}>
       <View style={s.pageHeader} fixed>
@@ -890,7 +891,7 @@ export function JudgesBook({
   // bitch-side page after the last bitch class, and the OVERALL-ONLY Best
   // Awards sign-off on the back page — see buildJudgesBookPages' own doc
   // comment for the full ordering rules and edge cases.
-  const pages = buildJudgesBookPages(classes, show.bestAwards);
+  const pages = show.awardSlips ? buildAllBreedBookPages(classes, show.awardSlips) : buildJudgesBookPages(classes, show.bestAwards);
 
   return (
     <Document
@@ -903,7 +904,7 @@ export function JudgesBook({
         page.kind === 'class' ? (
           <ClassPage key={idx} show={show} showDate={showDate} cls={page.class} />
         ) : (
-          <AwardsPage key={idx} show={show} showDate={showDate} section={page.section} awards={page.awards} />
+          <AwardsPage key={idx} show={show} showDate={showDate} section={page.section} awards={page.awards} title={page.title} />
         )
       )}
     </Document>

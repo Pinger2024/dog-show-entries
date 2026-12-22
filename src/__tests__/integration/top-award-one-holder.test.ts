@@ -102,7 +102,7 @@ async function holders(showId: string, type: AchievementType) {
 // at one show (class placements, group placements, Junior Warrant points,
 // Stud Book qualification). Every other type is a top award with one holder.
 const MANY_HOLDER_TYPES: ReadonlySet<AchievementType> = new Set([
-  'class_placement', 'group_placement', 'junior_warrant', 'stud_book',
+  'class_placement', 'group_placement', 'puppy_group_placement', 'junior_warrant', 'stud_book',
 ]);
 
 describe('secretary: correcting a top award leaves exactly one holder', () => {

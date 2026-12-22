@@ -12,7 +12,9 @@ import {
   achievements,
   breeds,
 } from '@/server/db/schema';
-import { getPlacementLabel, achievementLabels, comparePlacing, classOutcomeLabel } from '@/lib/placements';
+import { isMultiBreedShow } from '@/lib/class-order';
+import { awardHeading } from '@/lib/award-plan';
+import { getPlacementLabel, awardLabel, comparePlacing, classOutcomeLabel } from '@/lib/placements';
 import { computeSvClassRatings } from '@/lib/sv-grading';
 import { buildClassLabelMap, svCoatDisplayName, svDisplayAge } from '@/lib/class-labels';
 import { resend, FROM, emailHeader } from '@/server/services/email';
@@ -347,9 +349,11 @@ export async function GET(
   for (const a of showAchievements) {
     const breedName = dogBreedMap.get(a.dogId);
     if (!breedName) continue;
+    // The groups and Best in Show are other judges' awards.
+    if (isMultiBreedShow(show) && awardHeading(a).kind !== 'breed') continue;
     const group = breedGroupMap.get(breedName);
     if (group) {
-      const label = achievementLabels[a.type] ?? a.type;
+      const label = awardLabel(a);
       group.achievementsHtml.push(
         html`<span class="award-badge">${label}: ${a.dog?.registeredName ?? 'Unknown'}</span>`
       );

@@ -60,7 +60,34 @@ export type JudgesBookAwardsSection = 'dog' | 'bitch' | 'overall';
 
 export type JudgesBookPage =
   | { kind: 'class'; class: JudgesBookClass }
-  | { kind: 'awards'; section: JudgesBookAwardsSection; awards: string[] };
+  | { kind: 'awards'; section: JudgesBookAwardsSection; awards: string[]; /** Printed instead of the section's own title. */ title?: string };
+
+/** What one breed, one group or the show gives, to be signed for (services/show-awards.ts getAwardSlips). */
+export interface AwardSlip {
+  kind: 'breed' | 'group' | 'show';
+  /** The breed or group. */
+  name: string;
+  title: string;
+  awards: string[];
+}
+
+/**
+ * The book of a group or all-breed show: the breeds in ring order, each
+ * followed by its own sign-off page, then the groups and Best in Show. A class
+ * nobody entered has no page (over a third of them at a big open show).
+ * `classes` arrive in the show's own order.
+ */
+export function buildAllBreedBookPages(classes: readonly JudgesBookClass[], slips: readonly AwardSlip[]): JudgesBookPage[] {
+  const slipPage = ({ title, awards }: AwardSlip): JudgesBookPage[] => (awards.length ? [{ kind: 'awards', section: 'overall', title, awards }] : []);
+  const entered = classes.filter((c) => c.exhibits.length > 0);
+  return [
+    ...entered.flatMap((cls, i): JudgesBookPage[] => {
+      const lastOfBreed = cls.breedName && entered[i + 1]?.breedName !== cls.breedName;
+      return [{ kind: 'class', class: cls }, ...(lastOfBreed ? slips.filter((s) => s.kind === 'breed' && s.name === cls.breedName).flatMap(slipPage) : [])];
+    }),
+    ...slips.filter((s) => s.kind !== 'breed').flatMap(slipPage),
+  ];
+}
 
 // Fixed running order every document shares (class-labels.ts). Walking every
 // key — not just the ones this book actually has classes for — is what lets

@@ -5,7 +5,9 @@ import { and, eq, ne, isNotNull, asc, sql, inArray } from 'drizzle-orm';
 import { stewardProcedure, publicProcedure } from '../procedures';
 import { createTRPCRouter } from '../init';
 import type { Database } from '@/server/db';
-import { ACHIEVEMENT_TYPES, getPlacementLabel, comparePlacing, type AchievementType } from '@/lib/placements';
+import { ACHIEVEMENT_TYPES, awardLabel, getPlacementLabel, comparePlacing, type AchievementType } from '@/lib/placements';
+import { awardsByHeading, type AwardHeading } from '@/lib/award-plan';
+import { isMultiBreedShow } from '@/lib/class-order';
 import { isShowDayReached } from '@/lib/date-utils';
 import { resolveTopAwards } from '@/lib/top-awards';
 import {
@@ -32,6 +34,7 @@ import { isLiveEntry } from '@/lib/entry-counts';
 import { sortEntries } from '@/components/catalogue/catalogue-utils';
 import { classResultsPublishState } from '@/lib/class-results-publish-state';
 import { recordTopAward, removeTopAwardHolder } from '@/server/services/achievements';
+import { getShowAwards, setShowAward, setShowAwardsPublished } from '@/server/services/show-awards';
 import { recordSvMeasurement } from '@/server/services/sv-measurement';
 import { formatSvMeasurement, svMeasurementBlock } from '@/lib/sv-measurement';
 import { settleResultWrite, takesRankedSvGrade } from '@/lib/sv-grading';
@@ -936,6 +939,30 @@ export const stewardRouter = createTRPCRouter({
       return recordTopAward(ctx.db, input);
     }),
 
+  /** A group or all-breed show's awards, for the awards screen (services/show-awards.ts). */
+  getShowAwards: stewardProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyStewardAssignment(ctx.db, ctx.session.user.id, input.showId);
+      return getShowAwards(ctx.db, input.showId);
+    }),
+
+  setShowAward: stewardProcedure
+    .input(z.object({ showId: z.string().uuid(), slotKey: z.string().min(1), dogId: z.string().uuid().nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyStewardAssignment(ctx.db, ctx.session.user.id, input.showId);
+      await assertResultsNotLocked(ctx.db, input.showId);
+      await setShowAward(ctx.db, input);
+    }),
+
+  setShowAwardsPublished: stewardProcedure
+    .input(z.object({ showId: z.string().uuid(), areaKey: z.string().min(1), published: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyStewardAssignment(ctx.db, ctx.session.user.id, input.showId);
+      await assertResultsNotLocked(ctx.db, input.showId);
+      await setShowAwardsPublished(ctx.db, input);
+    }),
+
   removeAchievement: stewardProcedure
     .input(
       z.object({
@@ -1020,7 +1047,7 @@ export const stewardRouter = createTRPCRouter({
       // secretary/steward could read unpublished BOB/BIS before publication).
       const achShow = await ctx.db.query.shows.findFirst({
         where: eq(shows.id, showId),
-        columns: { organisationId: true, showType: true, showRuleset: true, scheduleData: true },
+        columns: { organisationId: true, showType: true, showScope: true, showRuleset: true, scheduleData: true },
       });
       const isPrivileged = achShow
         ? await callerIsPrivilegedForShow(
@@ -1032,12 +1059,21 @@ export const stewardRouter = createTRPCRouter({
         where: eq(achievements.showId, showId),
         with: {
           dog: {
-            with: { breed: true },
+            with: { breed: { with: { group: { columns: { name: true } } } } },
           },
         },
       });
 
       const visible = isPrivileged ? rows : rows.filter((a) => a.publishedAt !== null);
+
+      // A group or all-breed show's awards go under headings: Best in Show,
+      // each group, each breed (lib/award-plan.ts).
+      if (achShow && isMultiBreedShow(achShow)) {
+        const read = (a: (typeof visible)[number]) => ({ type: a.type, details: a.details, breedName: a.dog?.breed?.name, groupName: a.dog?.breed?.group?.name });
+        return awardsByHeading(visible, read).flatMap(({ kind, title, awards }) =>
+          awards.map((a) => ({ ...a, awardName: awardLabel(a, read(a).groupName) as string | null, heading: { kind, title } as AwardHeading | null })),
+        );
+      }
 
       // The secretary's configured Best Awards list is the source of truth for
       // ORDER and DISPLAY NAME — mirrors resolveTopAwards, used by the secretary
@@ -1054,7 +1090,7 @@ export const stewardRouter = createTRPCRouter({
       const nameByType = new Map(topAwards.map((a) => [a.type, a.name]));
 
       return [...visible]
-        .map((a) => ({ ...a, awardName: nameByType.get(a.type as AchievementType) ?? null }))
+        .map((a) => ({ ...a, awardName: nameByType.get(a.type as AchievementType) ?? null, heading: null as AwardHeading | null }))
         .sort((a, b) => {
           const ai = orderByType.get(a.type as AchievementType) ?? Number.MAX_SAFE_INTEGER;
           const bi = orderByType.get(b.type as AchievementType) ?? Number.MAX_SAFE_INTEGER;

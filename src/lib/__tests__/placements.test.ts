@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { comparePlacing } from '../placements';
+import { ACHIEVEMENT_TYPES, awardLabel, comparePlacing } from '../placements';
 
 // One owner for "placing order" — six call sites (the SV results sheet and
 // PDF, the steward's live results, the judge's approval page, the critique
@@ -22,4 +22,10 @@ describe('comparePlacing', () => {
     expect(comparePlacing(null, undefined)).toBe(0);
     expect(comparePlacing(null, null)).toBe(0);
   });
+});
+
+// South Western's marked catalogue printed "best_long_coat_adult": its own list
+// of names had never been given the newer awards.
+it('names every award there is, never its code', () => {
+  expect(ACHIEVEMENT_TYPES.filter((type) => awardLabel({ type }) === type)).toEqual([]);
 });

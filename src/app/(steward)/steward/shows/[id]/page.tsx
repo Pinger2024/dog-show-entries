@@ -12,6 +12,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  Search,
   Send,
   Trophy,
   Users,
@@ -21,9 +22,12 @@ import { toast } from 'sonner';
 import { isMultiBreedShow } from '@/lib/class-order';
 import { trpc } from '@/lib/trpc';
 import type { AchievementType } from '@/lib/placements';
-import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, isPuppyOnShowDate, awardFilter, isMostPromisingClass } from '@/lib/top-awards';
+import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, isMostPromisingClass } from '@/lib/top-awards';
+import { ShowAwardsPanel } from '@/components/awards/show-awards-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { Progress } from '@/components/ui/progress';
 import {
   Select,
@@ -46,6 +50,11 @@ export default function StewardShowPage({
   params: Promise<{ id: string }>;
 }) {
   const { id: showId } = use(params);
+  // A group or all-breed show has hundreds of classes, so its page is in
+  // parts with a find box. What was typed is still there on coming back from a class.
+  const findKey = `steward-find:${showId}`;
+  const [part, setPart] = useState<'classes' | 'awards' | 'judges'>('classes');
+  const [find, setFind] = useState(() => (typeof window === 'undefined' ? '' : (window.sessionStorage.getItem(findKey) ?? '')));
   const { data: classes, isLoading } =
     trpc.steward.getShowClasses.useQuery({ showId });
   const { data: summary } =
@@ -114,6 +123,22 @@ export default function StewardShowPage({
     a.localeCompare(b)
   );
 
+  const multiBreed = isMultiBreedShow(showData);
+  const wanted = multiBreed ? find.trim().toLowerCase() : '';
+  const listed = !wanted
+    ? breeds
+    : /^\d+$/.test(wanted)
+      ? breeds
+          .map(([name, rows]) => [name, rows.filter((sc) => String(sc.classNumber ?? '').startsWith(wanted))] as [string, typeof rows])
+          .filter(([, rows]) => rows.length > 0)
+      : breeds.filter(([name]) => name.toLowerCase().includes(wanted));
+  const lockedBanner = lockStatus?.locked && (
+    <div className="mt-4 flex items-center gap-2 rounded-lg border border-se-honey-line bg-se-honey-soft p-3 text-sm text-se-honey-deep">
+      <Lock className="size-4 shrink-0" />
+      <p>Results have been published. Contact the secretary to make changes.</p>
+    </div>
+  );
+
   return (
     <div>
       <Link
@@ -143,9 +168,44 @@ export default function StewardShowPage({
         )}
       </div>
 
+      {multiBreed && (
+        <>
+          {lockedBanner}
+          <div role="tablist" className="mt-4 grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-muted p-1">
+            {([['classes', 'Classes'], ['awards', 'Awards'], ...(judgeApprovals?.length ? [['judges', 'Judges']] : [])] as [typeof part, string][]).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={part === key}
+                onClick={() => setPart(key)}
+                className={cn('min-h-[2.75rem] rounded-md text-sm font-semibold', part === key ? 'bg-white shadow-sm' : 'text-muted-foreground')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {part === 'classes' && (
+            <div className="relative mt-4">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={find}
+                onChange={(e) => { setFind(e.target.value); window.sessionStorage.setItem(findKey, e.target.value); }}
+                placeholder="Find a breed or class number"
+                aria-label="Find a breed or class number"
+                className="h-11 pl-9"
+              />
+              {listed.length === 0 && <p className="mt-3 text-sm text-muted-foreground">Nothing at this show matches that.</p>}
+            </div>
+          )}
+          {part === 'awards' && <StewardShowAwards showId={showId} />}
+        </>
+      )}
+
       {/* Classes grouped by breed */}
+      {(!multiBreed || part === 'classes') && (
       <div className="mt-4 sm:mt-6 space-y-4 sm:space-y-6">
-        {breeds.map(([breedName, breedClasses]) => (
+        {listed.map(([breedName, breedClasses]) => (
           <div key={breedName}>
             {breeds.length > 1 && (
               <h2 className="mb-2 text-xs sm:text-sm font-semibold uppercase tracking-wider text-muted-foreground">
@@ -220,23 +280,17 @@ export default function StewardShowPage({
           </div>
         ))}
       </div>
-
-      {/* Locked banner */}
-      {lockStatus?.locked && (
-        <div className="mt-4 flex items-center gap-2 rounded-lg border border-se-honey-line bg-se-honey-soft p-3 text-sm text-se-honey-deep">
-          <Lock className="size-4 shrink-0" />
-          <p>Results have been published. Contact the secretary to make changes.</p>
-        </div>
       )}
 
-      {/* Best of Breed / BIS Section */}
-      {judged > 0 && showData && (
-        <BestOfBreedSection
+      {!multiBreed && lockedBanner}
+
+      {/* A breed club's top awards */}
+      {judged > 0 && showData && !multiBreed && (
+        <TopAwardsSection
           showId={showId}
           showDate={showData.startDate}
           showType={showData.showType}
           showRuleset={(showData as { showRuleset?: string }).showRuleset}
-          showScope={(showData as { showScope?: string }).showScope}
           customAwards={
             (showData as { scheduleData?: { bestAwards?: string[] } | null })
               .scheduleData?.bestAwards ?? []
@@ -247,7 +301,7 @@ export default function StewardShowPage({
       )}
 
       {/* Judge Approval Section */}
-      {judgeApprovals && judgeApprovals.length > 0 && (
+      {judgeApprovals && judgeApprovals.length > 0 && (!multiBreed || part === 'judges') && (
         <JudgeApprovalSection
           showId={showId}
           judges={judgeApprovals}
@@ -259,51 +313,37 @@ export default function StewardShowPage({
   );
 }
 
-// ── Best of Breed / BIS Component ─────────────────────────
+// ── A group or all-breed show's awards ────────────────────
 
-const BOB_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'best_of_breed', label: 'Best of Breed' },
-  { type: 'best_puppy_in_breed', label: 'Best Puppy in Breed' },
-  { type: 'best_veteran_in_breed', label: 'Best Veteran in Breed' },
-];
+function StewardShowAwards({ showId }: { showId: string }) {
+  const utils = trpc.useUtils();
+  const { data: areas } = trpc.steward.getShowAwards.useQuery({ showId }, { refetchInterval: 10_000 });
+  const done = {
+    onSettled: () => utils.steward.getShowAwards.invalidate({ showId }),
+    onError: (err: { message: string }) => { toast.error(err.message); },
+  };
+  const setAward = trpc.steward.setShowAward.useMutation(done);
+  const setPublished = trpc.steward.setShowAwardsPublished.useMutation(done);
+  if (!areas) return null;
+  return (
+    <div className="mt-4">
+      <ShowAwardsPanel
+        areas={areas}
+        isPending={setAward.isPending || setPublished.isPending}
+        onSet={(slotKey, dogId) => setAward.mutate({ showId, slotKey, dogId })}
+        onPublish={(areaKey, published) => setPublished.mutate({ showId, areaKey, published })}
+      />
+    </div>
+  );
+}
 
-const CHAMPIONSHIP_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'dog_cc', label: 'Dog CC' },
-  { type: 'reserve_dog_cc', label: 'Reserve Dog CC' },
-  { type: 'best_puppy_dog', label: 'Best Puppy Dog' },
-  { type: 'best_long_coat_dog', label: 'Best Long Coat Dog' },
-  { type: 'bitch_cc', label: 'Bitch CC' },
-  { type: 'reserve_bitch_cc', label: 'Reserve Bitch CC' },
-  { type: 'best_puppy_bitch', label: 'Best Puppy Bitch' },
-  { type: 'best_long_coat_bitch', label: 'Best Long Coat Bitch' },
-];
+// ── A breed club's top awards ─────────────────────────────
 
-const BIS_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'best_in_show', label: 'Best in Show' },
-  { type: 'reserve_best_in_show', label: 'Reserve Best in Show' },
-  { type: 'best_puppy_in_show', label: 'Best Puppy in Show' },
-  // New 2026 — RKC F(1).27 Best Veteran in Show progression
-  { type: 'best_veteran_in_show', label: 'Best Veteran in Show' },
-  { type: 'reserve_best_veteran_in_show', label: 'Reserve Best Veteran in Show' },
-  { type: 'best_long_coat_in_show', label: 'Best Long Coat in Show' },
-];
-
-/** Awards that are restricted to dogs aged under 12 months on show day —
- *  Amanda 2026-05-28: only puppy class winners should appear in the
- *  Best Puppy * dropdowns. */
-const PUPPY_AWARDS: ReadonlySet<AchievementType> = new Set([
-  'best_puppy_in_breed',
-  'best_puppy_dog',
-  'best_puppy_bitch',
-  'best_puppy_in_show',
-]);
-
-interface BestOfBreedSectionProps {
+interface TopAwardsSectionProps {
   showId: string;
   showDate: string;
   showType: string;
   showRuleset?: string;
-  showScope?: string;
   customAwards?: string[];
   liveResults?: {
     breedGroups: {
@@ -331,17 +371,15 @@ interface BestOfBreedSectionProps {
   }[];
 }
 
-function BestOfBreedSection({
+function TopAwardsSection({
   showId,
   showDate,
   showType,
   showRuleset,
-  showScope,
   customAwards,
   liveResults,
   existingAchievements,
-}: BestOfBreedSectionProps) {
-  const isChampionship = showType === 'championship';
+}: TopAwardsSectionProps) {
   const isWusv = showRuleset === 'wusv';
   const utils = trpc.useUtils();
 
@@ -377,78 +415,7 @@ function BestOfBreedSection({
     onError: (err) => toast.error(err.message),
   });
 
-  // Build a list of 1st-placed dogs per breed from live results (class winners)
   type CandidateDog = { dogId: string; dogName: string; dogSex: string | null; dogDateOfBirth: string | null; exhibitorName: string; catalogueNumber: string | null };
-  const classWinnersByBreed = new Map<string, CandidateDog[]>();
-  // Reserve CC candidates: 1st AND 2nd-place dogs per breed. Per Amanda
-  // 2026-05-28, the judge often hands the Res CC to the dog that was
-  // 2nd in the CC winner's class — so we widen the Reserve pool to
-  // include 2nd-place dogs as well, not just class winners.
-  const reserveCandidatesByBreed = new Map<string, CandidateDog[]>();
-
-  if (liveResults) {
-    for (const bg of liveResults.breedGroups) {
-      const winners: CandidateDog[] = [];
-      const reservePool: CandidateDog[] = [];
-      const pushIfNew = (list: CandidateDog[], r: typeof bg.classes[number]['results'][number]) => {
-        if (!r.dogId || list.some((x) => x.dogId === r.dogId)) return;
-        list.push({
-          dogId: r.dogId,
-          dogName: r.dogName,
-          dogSex: r.dogSex ?? null,
-          dogDateOfBirth: r.dogDateOfBirth ?? null,
-          exhibitorName: r.exhibitorName,
-          catalogueNumber: r.catalogueNumber,
-        });
-      };
-      for (const cls of bg.classes) {
-        const firstPlaced = cls.results.find((r) => r.placement === 1);
-        const secondPlaced = cls.results.find((r) => r.placement === 2);
-        if (firstPlaced) {
-          pushIfNew(winners, firstPlaced);
-          pushIfNew(reservePool, firstPlaced);
-        }
-        if (secondPlaced) pushIfNew(reservePool, secondPlaced);
-      }
-      if (winners.length > 0) {
-        classWinnersByBreed.set(bg.breedName, winners);
-        reserveCandidatesByBreed.set(bg.breedName, reservePool);
-      }
-    }
-  }
-
-  /** Awards where the Reserve pool (1st + 2nd) applies instead of just class
-   *  winners — Reserve CCs typically include the 2nd-place dog from the CC
-   *  winner's class. */
-  const RESERVE_AWARDS: ReadonlySet<AchievementType> = new Set([
-    'reserve_dog_cc',
-    'reserve_bitch_cc',
-  ]);
-
-  // All unique class winners across all breeds (for BIS selection)
-  const allWinners: { dogId: string; dogName: string; dogDateOfBirth: string | null; breedName: string }[] = [];
-  for (const [breedName, winners] of classWinnersByBreed) {
-    for (const w of winners) {
-      if (!allWinners.some((aw) => aw.dogId === w.dogId)) {
-        allWinners.push({ dogId: w.dogId, dogName: w.dogName, dogDateOfBirth: w.dogDateOfBirth, breedName });
-      }
-    }
-  }
-
-  function getExistingAchievement(type: string, dogId?: string) {
-    return existingAchievements.find(
-      (a) => a.type === type && (dogId ? a.dogId === dogId : true)
-    );
-  }
-
-  function handleAward(type: AchievementType, dogId: string) {
-    const existing = getExistingAchievement(type, dogId);
-    if (existing) {
-      removeAchievement.mutate({ showId, dogId, type });
-    } else {
-      recordAchievement.mutate({ showId, dogId, type, date: showDate });
-    }
-  }
 
   // ── SV / WUSV regional top awards (Amanda 2026-05-28) ──────────────
   // Regionals have NO Best of Breed / CCs / BIS — only four awards:
@@ -532,215 +499,85 @@ function BestOfBreedSection({
     );
   }
 
-  if (classWinnersByBreed.size === 0) return null;
+  // Nothing to choose from until a class has a winner.
+  if (!liveResults?.breedGroups.some((bg) => bg.classes.some((c) => c.results.some((r) => r.placement === 1 && r.dogId)))) return null;
 
-  // ── Single-breed RKC shows: config-driven Top Awards (#98) ──────────
-  // The hard-coded BoB/CC/BIS arrays don't fit clubs (like BAGSD) that award
-  // Best Dog/Bitch + reserves instead of CCs, and the show-level block used to
-  // be hidden for single-breed shows. Drive the recordable awards off the show's
-  // OWN configured Best Awards list so it always matches what the show actually
-  // gives — and flows to the results page + public + dog profiles.
-  // Single-breed shows drive Top Awards off the show's OWN configured list.
-  // Gate on the show SCOPE, not the live class-winner breed count: on BAGSD the
-  // Veteran class carries a breed id while the other 20 are breed-null, so the
-  // moment Veteran gets a 1st the winner-breed count hit 2 and the old
-  // `size === 1` gate flipped the UI to the hard-coded multi-breed CC screen
-  // mid-show (C1). The scope decides, through the one owner (isMultiBreedShow).
-  const isSingleBreedShow = !isMultiBreedShow({ showScope });
-  if (!isWusv && isSingleBreedShow) {
-    const topAwards = resolveTopAwards(showType, customAwards, showRuleset);
-    if (topAwards.length === 0) return null;
+  // Driven by the show's OWN configured Best Awards list (#98), so it always
+  // matches what the club gives, and flows to the results page and dog profiles.
+  const topAwards = resolveTopAwards(showType, customAwards, showRuleset);
+  if (topAwards.length === 0) return null;
 
-    // Eligibility (#98 — the RKC "beaten" rule) runs through the shared engine
-    // in lib/top-awards so the steward and secretary surfaces provably agree.
-    // Scan EVERY breed group's classes, not just breedGroups[0] — otherwise a
-    // breed-tagged class (e.g. BAGSD's Veteran, which sorts after "Any Breed")
-    // is invisible to the pool and Best Veteran can never be filled. Keys are
-    // qualified by breed group so identically-named classes across groups aren't
-    // conflated by the beaten-rule matcher.
-    type Cand = { dogId: string; dogName: string; sex: string | null; exhibitorName: string; catalogueNumber: string | null };
-    const allClasses = (liveResults?.breedGroups ?? []).flatMap((bg) =>
-      bg.classes.map((cls) => ({
-        key: `${bg.breedName}:::${cls.className}`,
-        className: cls.className,
-        results: cls.results,
-      })),
-    );
-    const dogInfo = new Map<string, Cand>();
-    for (const cls of allClasses) {
-      for (const r of cls.results) {
-        if (!r.dogId || r.placement == null || dogInfo.has(r.dogId)) continue;
-        dogInfo.set(r.dogId, {
-          dogId: r.dogId, dogName: r.dogName, sex: r.dogSex ?? null,
-          exhibitorName: r.exhibitorName, catalogueNumber: r.catalogueNumber,
-        });
-      }
+  // Eligibility (#98 — the RKC "beaten" rule) runs through the shared engine
+  // in lib/top-awards so the steward and secretary surfaces provably agree.
+  // Scan EVERY breed group's classes, not just breedGroups[0] — otherwise a
+  // breed-tagged class (e.g. BAGSD's Veteran, which sorts after "Any Breed")
+  // is invisible to the pool and Best Veteran can never be filled. Keys are
+  // qualified by breed group so identically-named classes across groups aren't
+  // conflated by the beaten-rule matcher.
+  type Cand = { dogId: string; dogName: string; sex: string | null; exhibitorName: string; catalogueNumber: string | null };
+  const allClasses = (liveResults?.breedGroups ?? []).flatMap((bg) =>
+    bg.classes.map((cls) => ({
+      key: `${bg.breedName}:::${cls.className}`,
+      className: cls.className,
+      results: cls.results,
+    })),
+  );
+  const dogInfo = new Map<string, Cand>();
+  for (const cls of allClasses) {
+    for (const r of cls.results) {
+      if (!r.dogId || r.placement == null || dogInfo.has(r.dogId)) continue;
+      dogInfo.set(r.dogId, {
+        dogId: r.dogId, dogName: r.dogName, sex: r.dogSex ?? null,
+        exhibitorName: r.exhibitorName, catalogueNumber: r.catalogueNumber,
+      });
     }
-    const placedDogs = Array.from(dogInfo.values());
-    const index = buildPlacementIndex(allClasses, showDate);
-    return (
-      <div className="mt-6 sm:mt-8 space-y-4">
-        <div className="flex items-center gap-2">
-          <Trophy className="size-5 text-se-honey-deep" />
-          <h2 className="text-sm sm:text-base font-semibold">Top Awards</h2>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          At the end of judging, the judge announces these awards. Pick each winner
-          here, then tap Publish to make it public. Only dogs that weren&apos;t beaten
-          in their classes appear in each list.
-        </p>
-        <div className="rounded-lg border p-3 sm:p-4 space-y-3">
-          {topAwards.map((award) => {
-            const candidates = eligibleCandidates(award, placedDogs, index, existingAchievements);
-            const existing = existingAchievements.find((a) => a.type === award.type);
-            if (candidates.length === 0 && !existing) {
-              return (
-                <div key={award.type} className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                  <span className="text-xs sm:text-sm font-medium sm:w-44 sm:shrink-0 sm:truncate" title={award.name}>
-                    {award.name}
-                  </span>
-                  <p className="flex-1 text-xs italic text-muted-foreground">
-                    No eligible dogs yet — winners appear here as classes are judged.
-                  </p>
-                </div>
-              );
-            }
-            return (
-              <AwardSelect
-                key={award.type}
-                label={award.name}
-                type={award.type}
-                existingDogId={existing?.dogId}
-                existingDogName={existing?.dog?.registeredName}
-                isPublished={!!existing?.publishedAt}
-                candidates={candidates}
-                onRecord={(dogId, type) => recordAchievement.mutate({ showId, dogId, type, date: showDate })}
-                onRemove={(dogId, type) => removeAchievement.mutate({ showId, dogId, type })}
-                onPublish={(dogId, type) => publishAchievement.mutate({ showId, dogId, type })}
-                onUnpublish={(dogId, type) => unpublishAchievement.mutate({ showId, dogId, type })}
-              />
-            );
-          })}
-        </div>
-      </div>
-    );
   }
-
+  const placedDogs = Array.from(dogInfo.values());
+  const index = buildPlacementIndex(allClasses, showDate);
   return (
-    <div className="mt-6 sm:mt-8 space-y-6">
+    <div className="mt-6 sm:mt-8 space-y-4">
       <div className="flex items-center gap-2">
         <Trophy className="size-5 text-se-honey-deep" />
-        <h2 className="text-sm sm:text-base font-semibold">Best of Breed & Show Awards</h2>
+        <h2 className="text-sm sm:text-base font-semibold">Top Awards</h2>
       </div>
-
-      {/* Per-breed awards */}
-      {Array.from(classWinnersByBreed.entries()).map(([breedName, winners]) => (
-        <div key={breedName} className="rounded-lg border p-3 sm:p-4 space-y-3">
-          <h3 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-            {breedName}
-          </h3>
-          {BOB_AWARDS.map((award) => {
-            const filtered = PUPPY_AWARDS.has(award.type)
-              ? winners.filter((w) => isPuppyOnShowDate(w.dogDateOfBirth, showDate))
-              : winners;
-            const existing = existingAchievements.find(
-              (a) => a.type === award.type && winners.some((w) => w.dogId === a.dogId)
-            );
+      <p className="text-xs text-muted-foreground">
+        At the end of judging, the judge announces these awards. Pick each winner
+        here, then tap Publish to make it public. Only dogs that weren&apos;t beaten
+        in their classes appear in each list.
+      </p>
+      <div className="rounded-lg border p-3 sm:p-4 space-y-3">
+        {topAwards.map((award) => {
+          const candidates = eligibleCandidates(award, placedDogs, index, existingAchievements);
+          const existing = existingAchievements.find((a) => a.type === award.type);
+          if (candidates.length === 0 && !existing) {
             return (
-              <AwardSelect
-                key={award.type}
-                label={award.label}
-                type={award.type}
-                existingDogId={existing?.dogId}
-                existingDogName={existing?.dog?.registeredName}
-                isPublished={!!existing?.publishedAt}
-                candidates={filtered}
-                onRecord={(dogId, type) => recordAchievement.mutate({ showId, dogId, type, date: showDate })}
-                onRemove={(dogId, type) => removeAchievement.mutate({ showId, dogId, type })}
-                onPublish={(dogId, type) => publishAchievement.mutate({ showId, dogId, type })}
-                onUnpublish={(dogId, type) => unpublishAchievement.mutate({ showId, dogId, type })}
-              />
+              <div key={award.type} className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                <span className="text-xs sm:text-sm font-medium sm:w-44 sm:shrink-0 sm:truncate" title={award.name}>
+                  {award.name}
+                </span>
+                <p className="flex-1 text-xs italic text-muted-foreground">
+                  No eligible dogs yet — winners appear here as classes are judged.
+                </p>
+              </div>
             );
-          })}
-          {isChampionship && (
-            <>
-              <div className="mt-2 border-t pt-2" />
-              {CHAMPIONSHIP_AWARDS.map((award) => {
-                const sexFilter = awardFilter(award.type).sex;
-                const basePool = RESERVE_AWARDS.has(award.type)
-                  ? reserveCandidatesByBreed.get(breedName) ?? winners
-                  : winners;
-                let filtered = sexFilter
-                  ? basePool.filter((w) => w.dogSex === sexFilter)
-                  : basePool;
-                if (PUPPY_AWARDS.has(award.type)) {
-                  filtered = filtered.filter((w) =>
-                    isPuppyOnShowDate(w.dogDateOfBirth, showDate),
-                  );
-                }
-                const existing = existingAchievements.find(
-                  (a) => a.type === award.type && basePool.some((w) => w.dogId === a.dogId)
-                );
-                return (
-                  <AwardSelect
-                    key={award.type}
-                    label={award.label}
-                    type={award.type}
-                    existingDogId={existing?.dogId}
-                    existingDogName={existing?.dog?.registeredName}
-                    isPublished={!!existing?.publishedAt}
-                    candidates={filtered}
-                    onRecord={(dogId, type) => recordAchievement.mutate({ showId, dogId, type, date: showDate })}
-                    onRemove={(dogId, type) => removeAchievement.mutate({ showId, dogId, type })}
-                    onPublish={(dogId, type) => publishAchievement.mutate({ showId, dogId, type })}
-                    onUnpublish={(dogId, type) => unpublishAchievement.mutate({ showId, dogId, type })}
-                  />
-                );
-              })}
-            </>
-          )}
-        </div>
-      ))}
-
-      {/* Show-level awards (BIS). Gate on *breed count*, not winner count —
-          a single-breed show can have many class winners but BIS isn't
-          applicable; conversely even a 2-breed show with one class winner
-          each still has a meaningful BIS selection. */}
-      {classWinnersByBreed.size > 1 && (
-        <div className="rounded-lg border border-se-honey-line bg-se-honey-soft/50 p-3 sm:p-4 space-y-3">
-          <h3 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-se-honey-deep">
-            Show Awards
-          </h3>
-          {BIS_AWARDS
-            .filter((award) => award.type !== 'best_long_coat_in_show' || isChampionship)
-            .map((award) => {
-            const existing = existingAchievements.find((a) => a.type === award.type);
-            const pool = PUPPY_AWARDS.has(award.type)
-              ? allWinners.filter((w) => isPuppyOnShowDate(w.dogDateOfBirth, showDate))
-              : allWinners;
-            return (
-              <AwardSelect
-                key={award.type}
-                label={award.label}
-                type={award.type}
-                existingDogId={existing?.dogId}
-                existingDogName={existing?.dog?.registeredName}
-                isPublished={!!existing?.publishedAt}
-                candidates={pool.map((w) => ({
-                  dogId: w.dogId,
-                  dogName: `${w.dogName} (${w.breedName})`,
-                  catalogueNumber: null,
-                  exhibitorName: '',
-                }))}
-                onRecord={(dogId, type) => recordAchievement.mutate({ showId, dogId, type, date: showDate })}
-                onRemove={(dogId, type) => removeAchievement.mutate({ showId, dogId, type })}
-                onPublish={(dogId, type) => publishAchievement.mutate({ showId, dogId, type })}
-                onUnpublish={(dogId, type) => unpublishAchievement.mutate({ showId, dogId, type })}
-              />
-            );
-          })}
-        </div>
-      )}
+          }
+          return (
+            <AwardSelect
+              key={award.type}
+              label={award.name}
+              type={award.type}
+              existingDogId={existing?.dogId}
+              existingDogName={existing?.dog?.registeredName}
+              isPublished={!!existing?.publishedAt}
+              candidates={candidates}
+              onRecord={(dogId, type) => recordAchievement.mutate({ showId, dogId, type, date: showDate })}
+              onRemove={(dogId, type) => removeAchievement.mutate({ showId, dogId, type })}
+              onPublish={(dogId, type) => publishAchievement.mutate({ showId, dogId, type })}
+              onUnpublish={(dogId, type) => unpublishAchievement.mutate({ showId, dogId, type })}
+            />
+          );
+        })}
+      </div>
     </div>
   );
 }

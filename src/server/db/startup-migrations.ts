@@ -811,6 +811,12 @@ export async function runStartupMigrations() {
     ALTER TYPE achievement_type ADD VALUE IF NOT EXISTS 'best_opposite_sex';
   `);
 
+  // ── 2026-12-22: the group round of a group or all-breed show
+  // (lib/award-plan.ts). Same rules: appended, idempotent. ──
+  for (const type of ['best_avnsc', 'best_avnsc_puppy', 'best_imported_register', 'best_imported_register_puppy', 'puppy_group_placement', 'reserve_best_puppy_in_show']) {
+    await db.execute(sql.raw(`ALTER TYPE achievement_type ADD VALUE IF NOT EXISTS '${type}'`));
+  }
+
   // ── 2026-09-30: SV height and chest depth per entry (Mandy) — every dog
   // from Junior upwards at a regional; onto the League's Results for SV sheet. ──
   await db.execute(sql`
