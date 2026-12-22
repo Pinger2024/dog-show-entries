@@ -7,7 +7,7 @@
 import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Database } from '@/server/db';
-import { achievements, breedGroups, judgeAssignments, showBreeds, showClasses, shows } from '@/server/db/schema';
+import { achievements, judgeAssignments, showBreeds, showClasses, shows } from '@/server/db/schema';
 import { awardAreas, awardChoice, awardFullName, awardShape, replacedBy, slotHolders, type AwardArea, type AwardSheet, type AwardSlot, type SheetDog } from '@/lib/award-plan';
 import { isJuniorHandler, isSpecialAwardClass } from '@/lib/class-labels';
 import { showClassBlocks } from '@/lib/class-order';
@@ -137,30 +137,39 @@ export async function getShowAwards(db: Database, showId: string) {
 
 export type ShowAwards = Awaited<ReturnType<typeof getShowAwards>>;
 
-/** Which judge made the award, when the show's judge list leaves no doubt. */
-async function judgeOf(db: Tx, showId: string, area: AwardArea, slot: AwardSlot): Promise<string | null> {
-  const rows = await db.query.judgeAssignments.findMany({
+function loadAwardJudges(db: Tx, showId: string) {
+  return db.query.judgeAssignments.findMany({
     where: eq(judgeAssignments.showId, showId),
-    columns: { judgeId: true, kind: true, sex: true, breedGroupId: true },
-    with: { breed: { columns: { name: true } } },
+    columns: { judgeId: true, kind: true, sex: true },
+    with: { breed: { columns: { name: true } }, breedGroup: { columns: { name: true } } },
   });
-  const only = (of: typeof rows) => {
-    const ids = new Set(of.map((r) => r.judgeId));
-    return ids.size === 1 ? [...ids][0]! : null;
-  };
+}
+
+/** The judge or judges the show's list has down for an award. */
+function judgesFor(rows: Awaited<ReturnType<typeof loadAwardJudges>>, area: AwardArea, slot: AwardSlot): string[] {
+  const ids = (of: typeof rows) => [...new Set(of.map((r) => r.judgeId))];
   if (area.kind === 'breed') {
     const sex = awardFilter(slot.type).sex;
-    return only(rows.filter((r) => r.kind === 'breed' && r.breed?.name === area.name && (!sex || !r.sex || r.sex === sex)));
+    return ids(rows.filter((r) => r.kind === 'breed' && r.breed?.name === area.name && (!sex || !r.sex || r.sex === sex)));
   }
   if (area.kind === 'group') {
     const kind = { group_placement: 'group', puppy_group_placement: 'puppy_group' }[slot.type as string];
-    if (!kind) return null;
-    const group = await db.query.breedGroups.findFirst({ where: eq(breedGroups.name, area.name), columns: { id: true } });
-    return only(rows.filter((r) => r.kind === kind && r.breedGroupId === group?.id));
+    return kind ? ids(rows.filter((r) => r.kind === kind && r.breedGroup?.name === area.name)) : [];
   }
   // At a one-group show the group's places are the Best in Show judge's.
   const kind = ({ group_placement: 'best_in_show', puppy_group_placement: 'best_puppy_in_show' }[slot.type as string] ?? slot.type.replace(/^reserve_/, '')) as JudgeAssignmentKind;
-  return only(rows.filter((r) => r.kind === kind));
+  return ids(rows.filter((r) => r.kind === kind));
+}
+
+/** What a judge signs for: each breed's, each group's and the show's own awards, with who judges them. Empty for a breed club's show. */
+export async function getAwardSlips(db: Database, showId: string) {
+  const [{ sheet }, judges] = await Promise.all([loadAwardSheet(db, showId), loadAwardJudges(db, showId)]);
+  return awardAreas(sheet).map((area) => ({
+    kind: area.kind,
+    name: area.name,
+    title: area.kind === 'group' ? `${area.name} Group` : area.name,
+    awards: area.slots.map((slot) => ({ label: slot.label, judgeIds: judgesFor(judges, area, slot) })),
+  }));
 }
 
 /**
@@ -191,12 +200,13 @@ export async function setShowAward(db: Database, input: { showId: string; slotKe
       ...(slot.place ? { groupPlace: slot.place } : {}),
       ...(area.kind === 'show' ? { groupSystem: awardShape(sheet) !== 'direct' } : {}),
     };
+    const judges = judgesFor(await loadAwardJudges(tx, input.showId), area, slot);
     await tx.insert(achievements).values({
       showId: input.showId,
       dogId,
       type: slot.type,
       date: sheet.show.startDate,
-      judgeId: await judgeOf(tx, input.showId, area, slot),
+      judgeId: judges.length === 1 ? judges[0]! : null, // left blank unless there is no doubt
       details: Object.keys(details).length ? details : null,
       // After Publish Results nothing else would publish it (see recordTopAward).
       publishedAt: resultsPublishedAt ? new Date() : null,

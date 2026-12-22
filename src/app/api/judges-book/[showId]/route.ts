@@ -14,6 +14,10 @@ import { buildBestAwards } from '@/lib/best-awards';
 import { stripUnembeddedBase14Fonts } from '@/lib/pdf-pad';
 import { judgeForClass as judgeForClassOwner } from '@/lib/judging/class-judge';
 import { isLiveEntry } from '@/lib/entry-counts';
+import { isMultiBreedShow, showClassBlocks } from '@/lib/class-order';
+import type { AwardSlip } from '@/lib/judges-book-pages';
+import { loadClassOrderContext, loadOrderableClasses } from '@/server/services/class-order';
+import { getAwardSlips } from '@/server/services/show-awards';
 
 export type JudgesBookClass = {
   classLabel: string;
@@ -54,6 +58,9 @@ export type JudgesBookShowInfo = {
    *  their own sign-off page at the back of the book. Combination of
    *  defaults for the show type + whatever secretary added to schedule. */
   bestAwards: string[];
+  /** A group or all-breed show only: what each breed, each group and the show
+   *  give, for this book's judge. Printed instead of `bestAwards`. */
+  awardSlips?: AwardSlip[];
 };
 
 export async function GET(
@@ -109,6 +116,14 @@ export async function GET(
   const judgeForClass = judgeForClassOwner(show, judgeAssignments);
 
   const classLabelMap = buildClassLabelMap(showClasses, show.showRuleset);
+
+  // A group or all-breed show runs breed by breed (lib/class-order.ts).
+  const multiBreed = isMultiBreedShow(show);
+  if (multiBreed) {
+    const [orderable, order] = await Promise.all([loadOrderableClasses(db, showId), loadClassOrderContext(db, showId)]);
+    const place = new Map(showClassBlocks(orderable, order).flatMap((b) => b.classes).map((c, i) => [c.id, i]));
+    showClasses.sort((a, b) => (place.get(a.id) ?? 0) - (place.get(b.id) ?? 0));
+  }
 
   // Build the classes data for the judge's book
   const classes: JudgesBookClass[] = showClasses.map((sc) => {
@@ -177,6 +192,13 @@ export async function GET(
   // split by section (buildJudgesBookPages) below.
   const hasBreedClasses = bookClasses.some((c) => c.sex === 'dog' || c.sex === 'bitch');
 
+  const awardSlips = multiBreed
+    ? (await getAwardSlips(db, showId)).map(({ awards, ...slip }) => ({
+        ...slip,
+        awards: awards.filter((a) => !filterJudgeId || a.judgeIds.includes(filterJudgeId)).map((a) => a.label),
+      }))
+    : undefined;
+
   const showInfo: JudgesBookShowInfo = {
     name: show.name,
     showType: show.showType,
@@ -186,6 +208,7 @@ export async function GET(
     logoUrl: show.organisation?.logoUrl ?? null,
     bestAwards: hasBreedClasses ? bestAwards : [],
     judgeName: filterJudgeName,
+    ...(awardSlips ? { awardSlips } : {}),
   };
 
   try {

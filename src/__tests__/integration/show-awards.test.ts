@@ -6,6 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { achievements, showBreeds, shows } from '@/server/db/schema';
 import { shcexProgress } from '@/lib/rkc-titles';
+import { getAwardSlips } from '@/server/services/show-awards';
 import { loadTitleAwards } from '@/server/services/title-awards';
 import { makeClevelandShapedShow, makeToydogShapedShow, type FixtureClass, type MultiBreedShowFixture } from '../fixtures/multibreed-show';
 import { createTestCaller } from '../helpers/context';
@@ -111,6 +112,18 @@ describe('an all-breed show judged on the group system', () => {
     await give('group:Gundog|group_placement|1', null);
     expect((await slot('group:Gundog|group_placement|1')).holder).toBeNull();
     expect((await slot('group:Terrier|group_placement|1')).holder?.name).toBe('Border');
+  });
+
+  it("puts each award in the book of the judge who gives it", async () => {
+    const [breedJudge, groupJudge, bisJudge] = [await makeJudge(), await makeJudge(), await makeJudge()];
+    await makeJudgeAssignment({ showId: show.show.id, judgeId: breedJudge!.id, kind: 'breed', breedId: breedId('Labrador Retriever') });
+    await makeJudgeAssignment({ showId: show.show.id, judgeId: groupJudge!.id, kind: 'group', breedGroupId: show.groups.Gundog!.id });
+    await makeJudgeAssignment({ showId: show.show.id, judgeId: bisJudge!.id, kind: 'best_in_show' });
+    const slips = await getAwardSlips(testDb, show.show.id);
+    const signedBy = (judgeId: string) => slips.flatMap((s) => s.awards.filter((a) => a.judgeIds.includes(judgeId)).map((a) => `${s.title}: ${a.label}`));
+    expect(signedBy(breedJudge!.id)).toEqual(['Labrador Retriever: Best of Breed', 'Labrador Retriever: Best Puppy in Breed', 'Labrador Retriever: Best Veteran in Breed']);
+    expect(signedBy(groupJudge!.id)).toEqual(['Gundog Group: Group 1st', 'Gundog Group: Group 2nd', 'Gundog Group: Group 3rd', 'Gundog Group: Group 4th']);
+    expect(signedBy(bisJudge!.id)).toEqual(['Best in Show: Best in Show', 'Best in Show: Reserve Best in Show']);
   });
 
   it("never offers a group's award to another group's dog", async () => {
