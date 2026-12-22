@@ -305,7 +305,10 @@ describe('B) catalogue numbers beside the group dogs', () => {
     ]);
     expect(answers).toContain(orderId);
     for (const e of [arko, bella, cara1, cara2]) expect(answers).not.toContain(e.id);
-    for (const n of ['4711', '4712', '4713', '4714']) expect(answers).not.toContain(n);
+    // Looked for outside the ids: a random id can hold "4711" by chance, which
+    // failed this test on 22 Dec 2026 with nothing leaked.
+    const withoutIds = answers.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'id').replace(/-[0-9a-f]{8}@/g, '@');
+    for (const n of ['4711', '4712', '4713', '4714']) expect(withoutIds).not.toContain(n);
     expect(answers).not.toContain('Arko vom Haus (IMP DEU)');
     expect(answers).not.toContain("Bella's Pride");
     expect(answers).not.toContain('entryId');
