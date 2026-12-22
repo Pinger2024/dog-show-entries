@@ -29,6 +29,15 @@ const SHOW: BreedGroupClass[] = [
   cls('jh', 'Junior Handling (6-11)', 'junior_handler', null, null),
 ];
 
+describe('public schedule page — entering', () => {
+  it('offers "Enter This Show" only while entries are open', () => {
+    const page = readFileSync(path.join(process.cwd(), 'src/app/(shows)/shows/[id]/schedule/page.tsx'), 'utf8');
+    const links = page.match(/\/enter`/g) ?? [];
+    expect(links.length).toBeGreaterThan(0);
+    expect(page.match(/\{entryWindowOpen\(show\) && \(\s*<Button[^>]*>\s*<Link href=\{`\$\{showPath\}\/enter`\}/g)).toHaveLength(links.length);
+  });
+});
+
 describe('public schedule page — classes by breed, split by the running-order owner', () => {
   const groups = breedClassGroups({ showScope: 'general' }, SHOW, new Set(['sac']));
   const gsd = groups.find((g) => g.breedName === 'German Shepherd Dog')!;

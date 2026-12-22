@@ -66,9 +66,9 @@ describe('an all-breed catalogue', () => {
 
   it('starts a new page run at each band, and before one grows too heavy', () => {
     const names = (limit: number) => blockRuns(blocks, () => 1, limit).map((r) => r.map((b) => b.heading ?? b.band));
-    expect(names(10)).toEqual([['Pug', 'Whippet', 'Beagle', 'Variety Classes', 'Variety and Stakes Classes', 'Junior Handling']]);
+    expect(names(10)).toEqual([['Pug'], ['Whippet', 'Beagle', 'Variety Classes', 'Variety and Stakes Classes', 'Junior Handling']]);
     // Groups with plenty in them start on a page of their own; small ones run on.
-    expect(names(5)[0]).toEqual(['Pug']);
+    expect(names(2)[1]).toEqual(['Whippet', 'Beagle']);
     expect(blockRuns([{ band: 'Toy', w: 9 }, { band: 'Hound', w: 9 }, { band: 'Junior Handling', w: 1 }], (b) => b.w, 20).map((r) => r.map((b) => b.band))).toEqual([['Toy'], ['Hound', 'Junior Handling']]);
   });
 
