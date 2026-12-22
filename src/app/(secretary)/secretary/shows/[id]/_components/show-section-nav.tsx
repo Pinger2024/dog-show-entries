@@ -162,7 +162,7 @@ export function ShowSectionNav({ showId, isWusv = false }: { showId: string; isW
   return (
     <>
       {/* ─── Mobile: section picker button + bottom sheet ─── */}
-      <div className="lg:hidden">
+      <div className="mb-4 lg:hidden">
         <button
           onClick={() => setOpen(true)}
           className="flex w-full items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left transition-colors active:bg-muted"
@@ -261,7 +261,7 @@ export function ShowSectionNav({ showId, isWusv = false }: { showId: string; isW
                   const active = isActive(section, pathname, basePath);
                   const Icon = section.icon;
                   const waiting = waitingCounts[path] ?? 0;
-                      const showBadge = waiting > 0 && !active;
+                  const showBadge = waiting > 0 && !active;
 
                   return (
                     <Link
