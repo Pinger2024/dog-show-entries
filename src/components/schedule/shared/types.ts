@@ -1,5 +1,6 @@
 import type { ScheduleData, RegionalFeeConfig } from '@/server/db/schema/shows';
 import type { SundryKind } from '@/lib/sundry-kind';
+import type { ShowClassInfo } from '@/components/catalogue/catalogue-types';
 
 /**
  * Types shared by both the single-breed and multi-breed schedule renderers.
@@ -127,6 +128,11 @@ export interface ScheduleClass {
   /** Whether this breed is offering Challenge Certificates at this show.
    *  Used by championship schedules to print the required Dog/Bitch notice. */
   ccOffered?: boolean;
+  /** At a show of more than one breed: where the class is printed and who
+   *  judges it (services/show-class-blocks.ts). Read through scheduleBlocks. */
+  showClassId?: string;
+  block?: ShowClassInfo['block'];
+  judge?: string | null;
 }
 
 export interface ScheduleJudge {

@@ -5,6 +5,7 @@
  * server-side and upload them to R2 for Tradeprint.
  */
 
+import { buildScheduleClasses } from '@/server/services/schedule-classes';
 import path from 'node:path';
 import sharp from 'sharp';
 import { db } from '@/server/db';
@@ -329,22 +330,7 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
     });
   }
 
-  const classLabelMap = buildClassLabelMap(showClasses, show.showRuleset);
-  const ccOfferedByBreed = new Map(showBreedRows.map((row) => [row.breedId, row.ccOffered]));
-  const classes: ScheduleClass[] = showClasses.map((sc) => ({
-    classNumber: sc.classNumber,
-    classLabel: classLabelMap.get(sc.id) ?? '',
-    className: sc.classDefinition?.name ?? 'Unknown',
-    classDescription: sc.classDefinition?.description ?? null,
-    sex: sc.sex,
-    breedName: sc.breed?.name ?? null,
-    classType: sc.classDefinition?.type ?? null,
-    svCoatType: (sc as { svCoatType?: 'stock' | 'long_stock' | null }).svCoatType ?? null,
-    breedGroupName: sc.breed?.group?.name ?? sc.classGroup ?? null,
-    classGroup: sc.classGroup,
-    entryFee: sc.entryFee ?? null,
-    ccOffered: sc.breedId ? ccOfferedByBreed.get(sc.breedId) === true : false,
-  }));
+  const { classes, breedJudges, judges: judgesByBreed } = await buildScheduleClasses(db, show, showClasses, judgeAssignments, showBreedRows);
 
   // Build class sponsorships grouped by show sponsor (loaded via showClasses relation)
   const classSponsorsByShowSponsor = new Map<string, Array<{
@@ -475,7 +461,8 @@ export async function generateSchedulePdf(showId: string): Promise<Buffer> {
     {
       show: showInfo,
       classes,
-      judges,
+      judges: judgesByBreed ?? judges,
+      breedJudges,
       sponsors,
       adverts,
       panelJudges,

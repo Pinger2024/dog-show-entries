@@ -16,3 +16,13 @@ export function judgeDisplayName(judge: {
   const base = judge.affix ? `${judge.name} (${judge.affix})` : judge.name;
   return `${base}${judge.subjectToRkcApproval === true ? ' (subject to RKC approval)' : ''}`;
 }
+
+const MOST_JUDGES_ON_COVER = 12;
+
+/** The judges on the cover of a show of more than one breed: each named once,
+ *  or none when there are too many. A line for everything each one judges ran
+ *  the cover on to three pages; that is the List of Judges' to say. */
+export function coverJudgeNames(names: readonly string[]): string {
+  const once = [...new Set(names)];
+  return once.length > MOST_JUDGES_ON_COVER ? 'See the List of Judges' : once.join(', ');
+}

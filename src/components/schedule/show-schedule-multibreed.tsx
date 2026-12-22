@@ -4,7 +4,7 @@ import { firstEntryFeePhrase, firstEntryFeeRows, lateEntrySurchargeRow } from '@
 import { Document, Page, Text, View, Image, Link } from '@react-pdf/renderer';
 import { sponsorLogoSrc } from '@/lib/sponsor-logo';
 import { formatCurrency } from '@/lib/date-utils';
-import { classRuns } from './shared/class-pages';
+import { breedClassPages } from './shared/breed-class-list';
 import { scheduleDefinitionsFor, RKC_NFC_DEFINITION } from '@/lib/rkc-class-definitions';
 import React from 'react';
 import type {
@@ -26,7 +26,7 @@ import {
   coverStyles,
   type CoverDensity,
 } from './shared/styles';
-import { SectionBand, InfoCard, ImportantShowNotices, GoldRule, Rule, TwoColSectionHeader, INFO_CARD_LIST_WRAP_THRESHOLD } from './shared/elements';
+import { SectionBand, InfoCard, ImportantShowNotices, GoldRule, Rule, INFO_CARD_LIST_WRAP_THRESHOLD } from './shared/elements';
 import { sortOfficers } from './shared/officers';
 import { buildEntryFeeGroups } from './shared/entry-fee-groups';
 import { AdvertPage, selectAdverts } from './shared/advert-page';
@@ -36,8 +36,7 @@ import { getRkcScheduleProfile } from '@/lib/rkc-schedule-profile';
 import { entryDeclaration } from '@/lib/rkc-entry-declaration';
 import { isRkcJudgesWelfareStatement } from '@/lib/rkc-statements';
 import { what3wordsAddress } from '@/lib/what3words';
-import { judgeDisplayName } from '@/lib/judging/display-name';
-import { breedsRunAtoZ } from '@/lib/class-order';
+import { coverJudgeNames, judgeDisplayName } from '@/lib/judging/display-name';
 
 // ── Main Component ─────────────────────────────────────────────────────────────
 //
@@ -47,7 +46,10 @@ import { breedsRunAtoZ } from '@/lib/class-order';
 // Both share types, palette, styles, and helper elements via ./shared/.
 //
 // The dispatcher in route.ts / pdf-generation.ts picks this component when
-// show.showScope is 'general' or 'group'.
+// the show has more than one breed (isMultiBreedShow).
+
+/** About half a page of breeds: past this the list of judges may run on to the next page. */
+const MOST_LETTERS_IN_A_CARD = 900;
 
 export function ShowScheduleMultibreed({
   show,
@@ -56,6 +58,7 @@ export function ShowScheduleMultibreed({
   sponsors = [],
   adverts = [],
   panelJudges = [],
+  breedJudges,
   coverDensity = 'normal',
   coverOnly = false,
 }: {
@@ -69,6 +72,8 @@ export function ShowScheduleMultibreed({
    *  judge banner above each group's classification block. Empty array when
    *  the show hasn't yet had panel-level judges assigned. */
   panelJudges?: SchedulePanelJudge[];
+  /** Each breed's judge (services/schedule-classes.ts). */
+  breedJudges?: Record<string, string>;
   /** 'compact' tightens the cover so it fits one page (see coverStyles). */
   coverDensity?: CoverDensity;
   /** Render only the cover — renderScheduleWithFit's fit check. */
@@ -215,14 +220,15 @@ export function ShowScheduleMultibreed({
               </Text>
             </View>
           )}
-          {judges.length > 0 && judges.map((j, i) => (
-            <View key={i} style={cs.coverDetailRow}>
-              <Text style={cs.coverDetailLabel}>{i === 0 ? (judges.length === 1 ? 'Judge' : 'Judges') : ''}</Text>
+          {judges.length > 0 && (
+            <View style={cs.coverDetailRow}>
+              <Text style={cs.coverDetailLabel}>{judges.length === 1 ? 'Judge' : 'Judges'}</Text>
               <Text style={cs.coverDetailValue}>
-                {j.displayLabel ?? j.name}
+                {/* What each one judges is said with the classes. */}
+                {coverJudgeNames(judges.map((j) => j.displayLabel ?? j.name))}
               </Text>
             </View>
-          ))}
+          )}
           {show.showOpenTime && (
             <View style={cs.coverDetailRow}>
               <Text style={cs.coverDetailLabel}>Show Opens</Text>
@@ -468,7 +474,7 @@ export function ShowScheduleMultibreed({
         </InfoCard>
 
         {/* Show timing */}
-        <InfoCard title="Show Timing">
+        {(show.showOpenTime || sd?.latestArrivalTime || show.startTime) && <InfoCard title="Show Timing">
           {show.showOpenTime && (
             <View style={s.infoRow}>
               <Text style={s.infoLabel}>Time of opening</Text>
@@ -487,7 +493,7 @@ export function ShowScheduleMultibreed({
               <Text style={s.infoValue}>{formatTime(show.startTime)}</Text>
             </View>
           )}
-        </InfoCard>
+        </InfoCard>}
 
         <Text style={s.infoText}>
           {sd?.isBenched
@@ -520,19 +526,30 @@ export function ShowScheduleMultibreed({
         )}
 
         {/* Judges */}
+        {/* A few judges with thirty breeds each are as long as thirty judges. */}
         {judges.length > 0 && (
-          <InfoCard title="Judges" wrap={judges.length > INFO_CARD_LIST_WRAP_THRESHOLD}>
+          <InfoCard
+            title="List of Judges"
+            wrap={judges.length > INFO_CARD_LIST_WRAP_THRESHOLD || judges.reduce((n, j) => n + (j.role?.length ?? 0), 0) > MOST_LETTERS_IN_A_CARD}
+          >
             {judges.map((judge, i) => {
               // Prefer the API-computed role label (includes "Junior Handling",
               // "Dogs & Bitches" etc.); fall back to breed list for multi-breed shows.
               const roleLabel = judge.role
                 ?? (judge.breeds.length > 0 ? judge.breeds.join(', ') : 'Breed Classes');
-              const nameWithAffix = judgeDisplayName({ name: judge.name, affix: judge.affix });
+              const nameWithAffix = judge.displayLabel ?? judgeDisplayName({ name: judge.name, affix: judge.affix });
               return (
-                <View key={i} style={s.judgeRow}>
-                  <Text style={s.judgeName}>{nameWithAffix}</Text>
-                  <Text style={s.judgeBreeds}>{roleLabel}</Text>
-                </View>
+                roleLabel.length > 60 ? (
+                  <View key={i} style={{ ...s.judgeRow, flexDirection: 'column' }}>
+                    <Text style={{ ...s.judgeName, width: '100%' }}>{nameWithAffix}</Text>
+                    <Text style={{ ...s.judgeBreeds, width: '100%' }}>{roleLabel}</Text>
+                  </View>
+                ) : (
+                  <View key={i} style={s.judgeRow}>
+                    <Text style={s.judgeName}>{nameWithAffix}</Text>
+                    <Text style={s.judgeBreeds}>{roleLabel}</Text>
+                  </View>
+                )
               );
             })}
           </InfoCard>
@@ -848,232 +865,13 @@ export function ShowScheduleMultibreed({
       {/* ════════════════════════════════════════════════════════════════════════
           SCHEDULE OF CLASSES
           ════════════════════════════════════════════════════════════════════ */}
-      {(() => {
-          const intro = (
-            <>
-        <SectionBand title="Schedule of Classes" />
-
-        {/* "Alphabetical order within group — not in ring order" disclaimer.
-            Per the 2026-05-07 benchmark of seven Higham Press champ schedules,
-            this disclaimer is best practice (Birmingham 2025 prints it
-            verbatim above the classification block) and pre-empts exhibitor
-            confusion when the schedule is published before ring allocation. */}
-        <Text style={{ fontFamily: 'Times', fontSize: 7.5, fontStyle: 'italic', color: C.textMedium, textAlign: 'center', marginBottom: 8 }}>
-          {breedsRunAtoZ(deduplicatedClasses)
-            ? 'Classification is in alphabetical order within each Group — not in ring order.'
-            : 'Classification is not in ring order.'}
-        </Text>
-
-        {/* All-breed table: No / Class / Sex / Breed, grouped by RKC group
-            (HOUND GROUP, GUNDOG GROUP, etc.) per the RKC specimen layout.
-            AVNSC / AVIBR / Variety classes that don't carry a breed-group
-            association currently fall into "Variety & Other Classes" at the
-            end. Phase B will let secretaries assign a Group to those classes
-            so they render at the bottom of their group's breed list, matching
-            Higham's house style. */}
-        <View style={s.classTableHeader}>
-          <View style={s.colNo}>
-            <Text style={s.classTableHeaderText}>No.</Text>
-          </View>
-          <View style={s.colClass}>
-            <Text style={s.classTableHeaderText}>Class</Text>
-          </View>
-          <View style={s.colSex}>
-            <Text style={s.classTableHeaderText}>Sex</Text>
-          </View>
-          <View style={s.colBreed}>
-            <Text style={s.classTableHeaderText}>Breed</Text>
-          </View>
-        </View>
-            </>
-          );
-
-          const isSac = (c: ScheduleClass) =>
-            c.classType === 'special' && c.className.startsWith('Special Award Class');
-          const sacDisplayName = (c: ScheduleClass) => {
-            const base = c.className.replace(/^Special Award Class\s*-\s*/, 'Special Award ');
-            return c.sex == null ? `${base} Dog or Bitch` : base;
-          };
-
-          type GroupBucket = { name: string; classes: ScheduleClass[] };
-          const buckets = new Map<string, GroupBucket>();
-          const ungrouped: ScheduleClass[] = [];
-          const sacClasses: ScheduleClass[] = [];
-          const sacJudges = judges.filter((j) => j.role === 'Special Awards Classes');
-          for (const cls of deduplicatedClasses) {
-            // Special Award Classes go in their own section after everything else.
-            if (isSac(cls)) {
-              sacClasses.push(cls);
-              continue;
-            }
-            if (cls.breedGroupName) {
-              const key = cls.breedGroupName;
-              if (!buckets.has(key)) {
-                buckets.set(key, {
-                  name: key,
-                  classes: [],
-                });
-              }
-              buckets.get(key)!.classes.push(cls);
-            } else {
-              ungrouped.push(cls);
-            }
-          }
-          // The classes arrive in show order (lib/class-order.ts), so the groups do too.
-          const orderedGroups = Array.from(buckets.values());
-
-          // Per-group judge banner: pull all group-level panel judges keyed
-          // by group name, so each section heading can list the group's
-          // judges underneath the band — Higham Press house style.
-          const groupJudgesByGroup = new Map<string, SchedulePanelJudge[]>();
-          for (const pj of panelJudges) {
-            if (!pj.isGroupLevel || !pj.groupName) continue;
-            const existing = groupJudgesByGroup.get(pj.groupName) ?? [];
-            existing.push(pj);
-            groupJudgesByGroup.set(pj.groupName, existing);
-          }
-
-          const sections: Array<{
-            heading: string;
-            classes: ScheduleClass[];
-            judges: SchedulePanelJudge[] | null;
-          }> = orderedGroups.map((g) => ({
-            heading: `${g.name.toUpperCase()} GROUP`,
-            classes: g.classes,
-            judges: (groupJudgesByGroup.get(g.name) ?? []).sort(
-              (a, b) => a.roleSortOrder - b.roleSortOrder,
-            ),
-          }));
-          if (ungrouped.length > 0) {
-            sections.push({
-              heading: 'VARIETY & OTHER CLASSES',
-              classes: ungrouped,
-              judges: null,
-            });
-          }
-
-          const renderRow = (cls: ScheduleClass, i: number) => {
-            const sexLabel = cls.sex === 'dog' ? 'Dogs' : cls.sex === 'bitch' ? 'Bitches' : 'Mixed';
-            return (
-              <View key={`${cls.classLabel}-${i}`} style={[s.classRow, i % 2 !== 0 ? s.classRowAlt : {}]} wrap={false}>
-                <View style={s.colNo}>
-                  <Text style={s.cellBold}>{cls.classLabel}</Text>
-                </View>
-                <View style={s.colClass}>
-                  <Text style={s.cellBold}>{cls.className}</Text>
-                </View>
-                <View style={s.colSex}>
-                  <Text style={s.cellMuted}>{sexLabel}</Text>
-                </View>
-                <View style={s.colBreed}>
-                  <Text style={s.cell}>{cls.breedName ?? ''}</Text>
-                </View>
-              </View>
-            );
-          };
-
-          const renderCcNotices = (sectionClasses: ScheduleClass[]) => {
-            if (show.showType !== 'championship') return null;
-            const ccBreeds = Array.from(new Set(
-              sectionClasses
-                .filter((item) => item.ccOffered && item.breedName)
-                .map((item) => item.breedName!),
-            )).sort((a, b) => a.localeCompare(b));
-            if (ccBreeds.length === 0) return null;
-            return (
-              <View style={{ paddingVertical: 4, paddingHorizontal: 8, backgroundColor: C.cardBg, borderBottomWidth: 0.5, borderBottomColor: C.cardBorder }}>
-                {ccBreeds.map((breedName) => (
-                  <Text key={breedName} style={{ fontFamily: 'Inter', fontSize: 7, fontWeight: 'bold', color: C.primary, marginVertical: 0.5 }}>
-                    {breedName} — CHALLENGE CERTIFICATES OFFERED: DOG AND BITCH
-                  </Text>
-                ))}
-              </View>
-            );
-          };
-
-          const sacSection = sacClasses.length > 0 ? (
-            <View key="sac-section" wrap={false} style={{ marginTop: 12 }}>
-              <TwoColSectionHeader title="SPECIAL AWARD CLASSES" />
-              {sacJudges.length > 0 && (
-                <View
-                  style={{
-                    paddingVertical: 4,
-                    paddingHorizontal: 8,
-                    backgroundColor: C.cardBg,
-                    borderBottomWidth: 0.5,
-                    borderBottomColor: C.cardBorder,
-                  }}
-                  wrap={false}
-                >
-                  {sacJudges.map((j, ji) => {
-                    const namePart = judgeDisplayName({ name: j.name, affix: j.affix });
-                    return (
-                      <Text key={ji} style={{ fontFamily: 'Inter', fontSize: 7.5, color: C.textDark, marginVertical: 0.5 }}>
-                        <Text style={{ fontWeight: 'bold', color: C.primary }}>Judge:</Text> {namePart}
-                      </Text>
-                    );
-                  })}
-                </View>
-              )}
-              {sacClasses.map((cls, i) => (
-                <View key={`sac-${i}`} style={[s.classRow, i % 2 !== 0 ? s.classRowAlt : {}]} wrap={false}>
-                  <View style={s.colNo}><Text style={s.cellBold}>{cls.classLabel}</Text></View>
-                  <View style={s.colClass}><Text style={s.cellBold}>{sacDisplayName(cls)}</Text></View>
-                  <View style={s.colSex}><Text style={s.cellMuted}>Mixed</Text></View>
-                  <View style={s.colBreed}><Text style={s.cell}>{cls.breedName ?? ''}</Text></View>
-                </View>
-              ))}
-              <Text style={{ fontFamily: 'Times', fontStyle: 'italic', fontSize: 7.5, lineHeight: 1.4, color: C.textMedium, marginTop: 6, paddingHorizontal: 8 }}>
-                Special Awards are scheduled by kind permission of the Royal Kennel Club to enable aspiring judges to gain more experience. Exhibits beaten in Special Awards but unbeaten in the main show classes are deemed to remain unbeaten when competing for Best in Show in the main show. Entries must be made on the entry form in the usual way.
-              </Text>
-            </View>
-          ) : null;
-
-          // Single-group multi-breed shows (e.g. a tiny group champ within
-          // one RKC group) skip the heading band to avoid visual noise.
-          const showHeadings = !(sections.length === 1 && ungrouped.length === 0);
-          // One <Page> per run of classes: too many rows in one fails (classRuns).
-          const runs = classRuns<ScheduleClass, (typeof sections)[number]>(sections);
-
-          return runs.map((run, ri) => (
-            <Page key={`classes-${ri}`} size="A5" style={s.page}>
-              {ri === 0 && intro}
-              {run.map((section, si) => (
-                <View key={`section-${si}`}>
-                  {showHeadings && <TwoColSectionHeader title={section.continued ? `${section.heading} (continued)` : section.heading} />}
-                  {showHeadings && !section.continued && section.judges && section.judges.length > 0 && (
-                    <View
-                      style={{
-                        paddingVertical: 4,
-                        paddingHorizontal: 8,
-                        backgroundColor: C.cardBg,
-                        borderBottomWidth: 0.5,
-                        borderBottomColor: C.cardBorder,
-                      }}
-                      wrap={false}
-                    >
-                      {section.judges.map((j, ji) => (
-                        <Text
-                          key={ji}
-                          style={{ fontFamily: 'Inter', fontSize: 7.5, color: C.textDark, marginVertical: 0.5 }}
-                        >
-                          <Text style={{ fontWeight: 'bold', color: C.primary }}>
-                            {j.roleShortLabel ?? j.roleName}:
-                          </Text>{' '}
-                          {j.displayLabel}
-                        </Text>
-                      ))}
-                    </View>
-                  )}
-                  {renderCcNotices(section.classes)}
-                  {section.classes.map((cls, i) => renderRow(cls, i))}
-                </View>
-              ))}
-              {ri === runs.length - 1 && sacSection}
-              <Text style={s.footer} render={footerRender} fixed />
-            </Page>
-          ));
-      })()}
+      {breedClassPages({
+        show,
+        classes: deduplicatedClasses,
+        breedJudges,
+        panelJudges,
+        footer: <Text style={s.footer} render={footerRender} fixed />,
+      })}
 
       {/* ════════════════════════════════════════════════════════════════════════
           DEFINITIONS OF CLASSES

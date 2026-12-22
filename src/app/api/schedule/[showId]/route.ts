@@ -1,3 +1,4 @@
+import { buildScheduleClasses } from '@/server/services/schedule-classes';
 import { NextRequest, NextResponse } from 'next/server';
 import { withPreparedSponsorLogos } from '@/lib/safe-image-fetch';
 import { publicOrgColumns } from '@/server/trpc/public-org-columns';
@@ -99,24 +100,7 @@ export async function GET(
     sortOrder: ad.sortOrder,
   }));
 
-  // Build classes data — classLabel is what the PDF actually renders
-  // (non-JH classes show their classNumber, JH classes show JHA/JHB…).
-  const classLabelMap = buildClassLabelMap(showClasses, show.showRuleset);
-  const ccOfferedByBreed = new Map(showBreedRows.map((row) => [row.breedId, row.ccOffered]));
-  const classes: ScheduleClass[] = showClasses.map((sc) => ({
-    classNumber: sc.classNumber,
-    classLabel: classLabelMap.get(sc.id) ?? '',
-    className: sc.classDefinition?.name ?? 'Unknown Class',
-    classDescription: sc.classDefinition?.description ?? null,
-    sex: sc.sex,
-    breedName: sc.breed?.name ?? null,
-    classType: sc.classDefinition?.type ?? null,
-    svCoatType: (sc as { svCoatType?: 'stock' | 'long_stock' | null }).svCoatType ?? null,
-    breedGroupName: sc.breed?.group?.name ?? sc.classGroup ?? null,
-    classGroup: sc.classGroup,
-    entryFee: sc.entryFee ?? null,
-    ccOffered: sc.breedId ? ccOfferedByBreed.get(sc.breedId) === true : false,
-  }));
+  const { classes, breedJudges, judges: judgesByBreed } = await buildScheduleClasses(db, show, showClasses, judgeAssignments, showBreedRows);
 
   // Build judges data (deduplicated by judge id). For each judge we track
   // their breeds, affix, and which sexes they're assigned to.
@@ -410,7 +394,8 @@ export async function GET(
       {
         show: showInfo,
         classes,
-        judges,
+        judges: judgesByBreed ?? judges,
+        breedJudges,
         sponsors,
         adverts,
         panelJudges,
