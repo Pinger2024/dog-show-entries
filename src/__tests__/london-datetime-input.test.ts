@@ -10,7 +10,8 @@ import {
   closeInputTime,
 } from '@/lib/date-utils';
 import { isCloseDateWithinFloor, checkCloseInput, entryCloseFloorMessage } from '@/lib/entry-close-rules';
-import { createShowSchema, newShowDatesPayload } from '@/app/(secretary)/secretary/shows/new/page';
+import { createShowSchema } from '@/app/(secretary)/secretary/shows/new/page';
+import { newShowDatesPayload } from '@/lib/new-show-dates';
 
 /**
  * Entry close / postal close are stored as instants (timestamptz). The

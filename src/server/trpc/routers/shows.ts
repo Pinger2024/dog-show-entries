@@ -25,11 +25,12 @@ import {
   showBreeds,
 } from '@/server/db/schema';
 import { verifyShowAccess } from '../verify-show-access';
+import { verifyOrgAccess } from '../verify-org-access';
 import { upcomingShowsCondition } from '@/server/services/upcoming-shows';
 import { publicOrgColumns } from '../public-org-columns';
 import { redactJudgeAssignmentForPublic } from '../public-judge-fields';
 import { toPublicScheduleData } from '../public-show-fields';
-import { isUuid, generateShowSlug } from '@/lib/slugify';
+import { isUuid } from '@/lib/slugify';
 import { knownSundryKind } from '@/server/services/sundry-selection';
 import { hasUserPurchasedCatalogue, isCatalogueReleasedToExhibitors } from '@/lib/catalogue-utils';
 import { ONLINE_CATALOGUE_ACCESS_KINDS } from '@/lib/sundry-kind';
@@ -48,6 +49,8 @@ import { varietyClassOpenToDog } from '@/lib/variety-class';
 import { planFromTemplate } from '@/lib/classification';
 import { checkClassification, classificationInput, createClassification } from '@/server/services/classification';
 import { ccBreedIdsAtShow } from '@/server/services/show-cc-breeds';
+import { assertClosingDates, newShowSlug } from '@/server/services/new-show';
+import { copyShow, showToCopy, showsToCopy } from '@/server/services/copy-show';
 import type { Database } from '@/server/db';
 
 /** Validation for the regional (SV/WUSV) tiered fee config jsonb — mirrors the
@@ -580,22 +583,7 @@ export const showsRouter = createTRPCRouter({
 
       const { classDefinitionIds, entryFee, firstEntryFee, subsequentEntryFee, nfcEntryFee, juniorHandlerFee, allBreedClassData, classification, ...showData } = input;
 
-      // Mandy's hard rule (2026-08-04, "two weeks give or take a day"): entries
-      // — and postal entries — must close at least 13 calendar days before the
-      // show starts, every show type. This also subsumes the older "close date
-      // must be before the show start date" check (13 days is always > 0).
-      if (showData.entryCloseDate && !isCloseDateWithinFloor(showData.entryCloseDate, showData.startDate)) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: entryCloseFloorMessage(showData.startDate, 'entry close date'),
-        });
-      }
-      if (showData.postalCloseDate && !isCloseDateWithinFloor(showData.postalCloseDate, showData.startDate)) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: entryCloseFloorMessage(showData.startDate, 'postal close date'),
-        });
-      }
+      assertClosingDates(showData);
 
       // The class rule the later add paths apply, before anything is written.
       const chosenClassIds = allBreedClassData?.classDefinitionIds ?? classDefinitionIds ?? [];
@@ -617,13 +605,7 @@ export const showsRouter = createTRPCRouter({
       });
       if (allBreed) await checkClassification(ctx.db, showData, allBreed.plan);
 
-      // Generate a unique slug
-      const baseSlug = generateShowSlug(showData.name, showData.startDate);
-      let slug = baseSlug;
-      let suffix = 2;
-      while (await ctx.db.query.shows.findFirst({ where: eq(shows.slug, slug), columns: { id: true } })) {
-        slug = `${baseSlug}-${suffix++}`;
-      }
+      const slug = await newShowSlug(ctx.db, showData.name, showData.startDate);
 
       const [show] = await ctx.db
         .insert(shows)
@@ -769,6 +751,39 @@ export const showsRouter = createTRPCRouter({
       }
 
       return show!;
+    }),
+
+  // ── "Same as last time": a breed club's next show from an earlier one ──
+
+  /** The club's earlier shows a new one can start from, latest first. */
+  toCopy: secretaryProcedure
+    .input(z.object({ organisationId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyOrgAccess(ctx.db, ctx.session.user.id, input.organisationId, { callerIsAdmin: ctx.callerIsAdmin });
+      return showsToCopy(ctx.db, input.organisationId);
+    }),
+
+  /** One earlier show: what would come across, and the dates to suggest. */
+  copySource: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      return showToCopy(ctx.db, input.showId);
+    }),
+
+  copy: secretaryProcedure
+    .input(z.object({
+      showId: z.string().uuid(),
+      name: z.string().trim().min(1).max(255),
+      startDate: z.string().date(),
+      endDate: z.string().date(),
+      entriesOpenDate: z.string().datetime().optional(),
+      entryCloseDate: z.string().datetime().optional(),
+      postalCloseDate: z.string().datetime().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      return copyShow(ctx.db, input);
     }),
 
   update: secretaryProcedure

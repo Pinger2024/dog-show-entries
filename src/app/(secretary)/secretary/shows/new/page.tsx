@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -12,7 +12,6 @@ import {
   ArrowRight,
   Check,
   Loader2,
-  CalendarIcon,
   User,
   Lock,
   Sparkles,
@@ -35,23 +34,21 @@ import {
   poundsToPence,
   formatCurrency,
   parseLocalDate,
-  fromLondonDateTimeInput,
-  closeInputForPickedDate,
   formatLondonDate,
   formatCloseTimeUK,
 } from '@/lib/date-utils';
-import {
-  checkCloseInput,
-  latestPermissibleCloseDate,
-} from '@/lib/entry-close-rules';
+import { latestPermissibleCloseDate } from '@/lib/entry-close-rules';
 import { EntryCloseHint, CloseDateRuleHint } from '@/components/shows/entry-close-hint';
 import { VenuePicker } from '@/components/show/venue-picker';
 import { CLASS_TEMPLATES, getRelevantTemplates, perBreedClassTotal } from '@/lib/class-templates';
 import type { AllBreedClassData } from '@/components/shows/all-breed-class-setup';
 import { AllBreedStart } from '@/components/shows/all-breed-start';
 import { planCounts } from '@/lib/classification';
+import { CopyShowForm, EarlierShows } from '@/components/shows/copy-show';
+import { DatePickerField } from '@/components/shows/date-picker-field';
 import { ClassChipPicker } from '@/components/shows/class-chip-picker';
 import { RegionalClassesSummary } from '@/components/shows/regional-classes-summary';
+import { checkNewShowDates, newShowDatesPayload } from '@/lib/new-show-dates';
 import { displayShowTypeLabel, isRegionalShow } from '@/lib/show-types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -81,7 +78,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
 import { SE_H } from '@/components/show-experience/tokens';
 import {
@@ -163,72 +159,9 @@ export const createShowSchema = z.object({
 
   // Step 4 - Classes
   selectedClassIds: z.array(z.string().uuid()).default([]),
-}).refine(
-  (data) => {
-    if (data.entriesOpenDate && data.entryCloseDate) {
-      return new Date(data.entryCloseDate) >= new Date(data.entriesOpenDate);
-    }
-    return true;
-  },
-  { message: 'Entry close date must be on or after the entries open date', path: ['entryCloseDate'] }
-).refine(
-  (data) => {
-    if (data.entriesOpenDate && data.postalCloseDate) {
-      return new Date(data.postalCloseDate) >= new Date(data.entriesOpenDate);
-    }
-    return true;
-  },
-  { message: 'Postal close date must be on or after the entries open date', path: ['postalCloseDate'] }
-).refine(
-  (data) => {
-    if (data.startDate && data.endDate) {
-      return new Date(data.endDate) >= new Date(data.startDate);
-    }
-    return true;
-  },
-  { message: 'End date must be on or after the start date', path: ['endDate'] }
-).superRefine((data, ctx) => {
-  // Mandy's hard rule (2026-08-04): entries — and postal entries — must
-  // close at least 13 calendar days before the show ("two weeks give or
-  // take a day"). Same helper + message the server uses, via superRefine
-  // (not .refine) because the message needs the show's own date — the
-  // client can never drift from what the server accepts. checkCloseInput
-  // never throws: a date that isn't complete yet (e.g. a 5-digit year) is a
-  // validation message on the field, not a crash.
-  if (data.entryCloseDate) {
-    const check = checkCloseInput(closeInputForPickedDate(data.entryCloseDate), data.startDate, 'entry close date');
-    if (!check.ok) ctx.addIssue({ code: 'custom', message: check.message, path: ['entryCloseDate'] });
-  }
-  if (data.postalCloseDate) {
-    const check = checkCloseInput(closeInputForPickedDate(data.postalCloseDate), data.startDate, 'postal close date');
-    if (!check.ok) ctx.addIssue({ code: 'custom', message: check.message, path: ['postalCloseDate'] });
-  }
-});
+}).superRefine(checkNewShowDates);
 
 type CreateShowValues = z.infer<typeof createShowSchema>;
-
-/**
- * The new show's open / close instants exactly as shows.create takes them
- * (and as the Review step shows them). The pickers hold bare dates:
- * - entries OPEN at 00:00 UK time on the picked date;
- * - entries — and postal entries — CLOSE at 23:59 UK time on the picked date
- *   (founder rule, commit 44ffeaad; owner `closeInputForPickedDate`). Until
- *   2026-09-22 this stored 00:00, closing entries at the start of the last
- *   day the schedule advertised.
- * UK time whatever zone the browser is in. Throws on a date that isn't
- * real — call it before anything is written.
- */
-export function newShowDatesPayload(values: Pick<CreateShowValues, 'entriesOpenDate' | 'entryCloseDate' | 'postalCloseDate'>) {
-  return {
-    entriesOpenDate: values.entriesOpenDate ? fromLondonDateTimeInput(values.entriesOpenDate) : undefined,
-    entryCloseDate: values.entryCloseDate
-      ? fromLondonDateTimeInput(closeInputForPickedDate(values.entryCloseDate))
-      : undefined,
-    postalCloseDate: values.postalCloseDate
-      ? fromLondonDateTimeInput(closeInputForPickedDate(values.postalCloseDate))
-      : undefined,
-  };
-}
 
 const STEPS = [
   'Basic Info',
@@ -245,6 +178,20 @@ function formatDateDisplay(dateStr: string) {
 
 
 export default function NewShowPage() {
+  return (
+    <Suspense>
+      <NewShow />
+    </Suspense>
+  );
+}
+
+/** `?from=<show id>` is "same as last time": one screen instead of the steps. */
+function NewShow() {
+  const from = useSearchParams().get('from');
+  return from ? <CopyShowForm key={from} showId={from} /> : <NewShowSteps />;
+}
+
+function NewShowSteps() {
   const router = useRouter();
   const { data: session } = useSession();
   const [step, setStep] = useState(0);
@@ -749,6 +696,7 @@ export default function NewShowPage() {
       <Form {...form}>
         <form onSubmit={(e) => e.preventDefault()}>
           {/* Step 1: Basic Info */}
+          {step === 0 && currentOrgId && <EarlierShows organisationId={currentOrgId} />}
           {step === 0 && (
             <Card>
               <CardHeader>
@@ -1662,78 +1610,6 @@ export default function NewShowPage() {
         </form>
       </Form>
     </div>
-  );
-}
-
-function DatePickerField({
-  control,
-  name,
-  label,
-  placeholder,
-  disablePast,
-  disableAfter,
-  disableBefore,
-}: {
-  control: ReturnType<typeof useForm<CreateShowValues>>['control'];
-  name: 'startDate' | 'entriesOpenDate' | 'entryCloseDate' | 'postalCloseDate';
-  label: string;
-  placeholder: string;
-  disablePast?: boolean;
-  /** Disable dates after this date (inclusive — the date itself IS selectable) */
-  disableAfter?: Date;
-  /** Disable dates before this date (inclusive — the date itself IS selectable) */
-  disableBefore?: Date;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <FormField
-      control={control}
-      name={name}
-      render={({ field }) => (
-        <FormItem>
-          <FormLabel>{label}</FormLabel>
-          <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-              <FormControl>
-                <Button
-                  variant="outline"
-                  className={cn(
-                    'w-full justify-start text-left font-normal',
-                    !field.value && 'text-muted-foreground'
-                  )}
-                >
-                  <CalendarIcon className="size-4" />
-                  {field.value
-                    ? format(parseLocalDate(field.value), 'd MMM yyyy')
-                    : placeholder}
-                </Button>
-              </FormControl>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="start">
-              <Calendar
-                mode="single"
-                selected={
-                  field.value ? parseLocalDate(field.value) : undefined
-                }
-                onSelect={(date) => {
-                  field.onChange(
-                    date ? format(date, 'yyyy-MM-dd') : ''
-                  );
-                  setOpen(false);
-                }}
-                disabled={(date) => {
-                  if (disablePast && date < new Date()) return true;
-                  if (disableAfter && date > disableAfter) return true;
-                  if (disableBefore && date < disableBefore) return true;
-                  return false;
-                }}
-              />
-            </PopoverContent>
-          </Popover>
-          <FormMessage />
-        </FormItem>
-      )}
-    />
   );
 }
 
