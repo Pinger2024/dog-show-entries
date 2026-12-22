@@ -97,6 +97,8 @@ export function GroupBookingsReport({
       toast.success('Group removed');
       utils.secretary.getExtrasSummary.invalidate({ showId });
       utils.secretary.getShowStats.invalidate({ showId });
+      // The Revenue box at the top of the page.
+      utils.secretary.getShowEntryStats.invalidate({ showId });
       setRemoving(null);
     },
     onError: (err) => toast.error(err.message),
