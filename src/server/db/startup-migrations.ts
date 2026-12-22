@@ -128,6 +128,14 @@ export async function migrateGroupBookings(database: NonNullable<Database>): Pro
   await database.execute(sql`
     UPDATE sundry_items SET enabled = false WHERE kind::text = 'progeny_group' AND enabled = true;
   `);
+  // A group the secretary added from a paper form (22 Dec 2026).
+  await database.execute(sql`
+    ALTER TABLE order_group_bookings
+      ADD COLUMN IF NOT EXISTS paper_booker_name TEXT,
+      ADD COLUMN IF NOT EXISTS paper_booker_email TEXT,
+      ADD COLUMN IF NOT EXISTS paper_payment_method TEXT,
+      ADD COLUMN IF NOT EXISTS recorded_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+  `);
   await database.execute(sql`
     CREATE INDEX IF NOT EXISTS order_group_bookings_order_id_idx ON order_group_bookings(order_id);
   `);
@@ -464,6 +472,13 @@ export async function runStartupMigrations() {
   // ADD VALUE is idempotent with IF NOT EXISTS; PG ≥ 12 allows it here. ──
   await db.execute(sql`
     ALTER TYPE entry_audit_action ADD VALUE IF NOT EXISTS 'extras_added';
+  `);
+
+  // ── 2026-12-02: Best Opposite Sex as an award a club can tick (Mandy).
+  // Appended to the end of achievement_type, matching ACHIEVEMENT_TYPES in
+  // lib/placements.ts. Idempotent with IF NOT EXISTS. ──
+  await db.execute(sql`
+    ALTER TYPE achievement_type ADD VALUE IF NOT EXISTS 'best_opposite_sex';
   `);
 
   // ── 2026-09-30: SV height and chest depth per entry (Mandy) — every dog

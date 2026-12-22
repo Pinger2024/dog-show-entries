@@ -8,6 +8,15 @@ export const MANUAL_PAYMENT_METHODS = ['bank_transfer', 'postal', 'cash', 'onlin
 
 export type ManualPaymentMethod = (typeof MANUAL_PAYMENT_METHODS)[number];
 
+/**
+ * How a Kennel Group on a paper form was paid. The club took the money itself,
+ * so "online" isn't one of them. The secretary has to choose - nothing is
+ * picked for her, because the breeder's receipt repeats it.
+ */
+export const PAPER_FORM_PAYMENT_METHODS = ['cash', 'postal', 'bank_transfer'] as const satisfies readonly ManualPaymentMethod[];
+
+export type PaperFormPaymentMethod = (typeof PAPER_FORM_PAYMENT_METHODS)[number];
+
 /** What the dialog starts on, and what the server assumes when none is sent. */
 export const DEFAULT_MANUAL_PAYMENT_METHOD: ManualPaymentMethod = 'bank_transfer';
 

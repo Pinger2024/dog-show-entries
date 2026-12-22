@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_STATEMENT_DISCOUNT } from '@/lib/statement-discount';
 import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { adminProcedure } from '../procedures';
@@ -32,10 +33,10 @@ const issueInputSchema = z.object({
   showId: z.string().uuid(),
   packageFeePence: z.number().int().min(0),
   packageFeeDescription: z.string().min(1).max(500),
-  // Remi's discount off Stripe's card fee — an INPUT, not a constant,
-  // because the Stripe deal can change and past statements must keep
-  // whatever rate applied when they were issued.
-  discount: discountConfigSchema.default({ mode: 'perTransaction', value: 20, label: 'Remi discount' }),
+  // A discount off the club's card fees — an INPUT, not a constant, so past
+  // statements keep whatever applied when they were issued. Defaults to none
+  // (lib/statement-discount.ts).
+  discount: discountConfigSchema.default({ ...DEFAULT_STATEMENT_DISCOUNT }),
   // Only honoured on a club's FIRST-ever issue (its numbering counter is
   // still untouched) — lets us pick up numbering after the hand-issued
   // scripts (e.g. South Western's next real one is 0005, following

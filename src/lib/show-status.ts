@@ -84,6 +84,15 @@ export function entryWindowOpen(
   return true;
 }
 
+/**
+ * May the secretary still add things by hand - a postal entry, a Kennel Group
+ * from a paper form? Wider than entryWindowOpen on purpose: paper forms are
+ * typed in after entries close too.
+ */
+export function showTakesManualRecords(show: { status: string }): boolean {
+  return ['entries_open', 'entries_closed', 'published'].includes(show.status);
+}
+
 type ShowDays = {
   status: string;
   startDate: string;

@@ -2223,13 +2223,10 @@ type GroupBlockDog = { name: string; catalogueNumber: string | null };
 
 function GroupBlock({
   title,
-  byline,
   dogs,
   heading,
 }: {
   title: string;
-  /** e.g. "Breeder: Bea Breeder" - omitted when null. */
-  byline: { label: string; value: string } | null;
   dogs: readonly GroupBlockDog[];
   /** A coat heading, kept in the same unbreakable block as its first group
    *  so it can never be stranded at the foot of a page. */
@@ -2239,12 +2236,6 @@ function GroupBlock({
     <KeepTogether style={groupStyles.block}>
       {heading ? <Text style={groupStyles.subheading}>{heading}</Text> : null}
       <Text style={styles.dogName}>{title}</Text>
-      {byline ? (
-        <Text style={styles.entryDetail}>
-          <Text style={styles.entryDetailLabel}>{byline.label}: </Text>
-          {byline.value}
-        </Text>
-      ) : null}
       {dogs.map((dog, i) => (
         <View key={i} style={groupStyles.dogRow}>
           <Text style={{ ...groupStyles.dogLine, ...groupStyles.dogIndex }}>{`${i + 1}.`}</Text>
@@ -2279,7 +2270,6 @@ export function GroupsPages({ show }: FrontMatterProps) {
                 key={`${label}-${i}`}
                 heading={i === 0 ? label : undefined}
                 title={g.kennelName}
-                byline={g.bookerName ? { label: 'Breeder', value: g.bookerName } : null}
                 dogs={g.dogs}
               />
             ));
@@ -2297,7 +2287,6 @@ export function GroupsPages({ show }: FrontMatterProps) {
             <GroupBlock
               key={`progeny-${i}`}
               title={`${PARENT_ROLE_LABELS[g.role]}: ${uppercaseName(g.parentName)}`}
-              byline={null}
               dogs={g.dogs}
             />
           ))}

@@ -9,7 +9,7 @@
  * emails (secretary.getProgenyGroups).
  */
 import { useState } from 'react';
-import { Check, Mail, TriangleAlert } from 'lucide-react';
+import { Check, Loader2, Mail, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import type { RouterOutputs } from '@/server/trpc/router';
@@ -40,11 +40,17 @@ export function ProgenyGroupBlock({
   group,
   onConfirm,
   onRemove,
+  onConsent,
+  savingEntryId,
   busy,
 }: {
   group: ProgenyReportGroup;
   onConfirm: () => void;
   onRemove: () => void;
+  /** The owner has told the secretary yes (or she tapped by mistake). */
+  onConsent: (entryId: string, consent: boolean) => void;
+  /** The dog whose answer is being saved. */
+  savingEntryId?: string | null;
   busy: boolean;
 }) {
   const confirmed = group.confirmedIds.length > 0;
@@ -117,18 +123,42 @@ export function ProgenyGroupBlock({
               {o.ownerName && <p className="break-words text-xs text-muted-foreground">{o.ownerName}</p>}
             </div>
             {o.consented ? (
-              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-se-fresh-deep">
-                <Check className="size-3.5" /> Ticked
-              </span>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-se-fresh-deep">
+                  <Check className="size-3.5" /> Ticked
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Undo the tick for ${o.registeredName}`}
+                  className="min-h-[2.75rem] px-1 text-xs text-muted-foreground underline underline-offset-2 disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => onConsent(o.entryId, false)}
+                >
+                  Undo
+                </button>
+              </div>
             ) : (
-              <span className="shrink-0 text-xs text-muted-foreground">Not ticked</span>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <span className="text-xs text-muted-foreground">Not ticked</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="min-h-[2.75rem]"
+                  aria-label={`The owner of ${o.registeredName} said yes`}
+                  disabled={busy}
+                  onClick={() => onConsent(o.entryId, true)}
+                >
+                  {savingEntryId === o.entryId && <Loader2 className="size-3.5 animate-spin" />}
+                  Owner said yes
+                </Button>
+              </div>
             )}
           </li>
         ))}
       </ul>
       {group.offspring.some((o) => !o.consented) && (
         <p className="text-xs text-muted-foreground">
-          If an owner says yes, you can tick the box for them on the Entries page.
+          If an owner tells you yes, tap &ldquo;Owner said yes&rdquo; beside their dog and it joins the group.
         </p>
       )}
 
@@ -190,10 +220,20 @@ export function ProgenyGroupsReport({ showId }: { showId: string }) {
     onError: (err) => toast.error(err.message),
   });
 
+  const consent = trpc.secretary.setEntryProgenyGroupConsent.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.progenyGroupConsent ? 'Ticked for the owner' : 'Tick taken off');
+      refresh();
+      // The Entries page shows the same tick.
+      utils.entries.getForShow.invalidate({ showId });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
   if (!isRegional) return null;
   const list = groups ?? [];
   const { confirmed, ready, potential } = progenyGroupLists(list);
-  const busy = confirm.isPending || remove.isPending;
+  const busy = confirm.isPending || remove.isPending || consent.isPending;
 
   const block = (g: ProgenyReportGroup) => (
     <ProgenyGroupBlock
@@ -202,6 +242,8 @@ export function ProgenyGroupsReport({ showId }: { showId: string }) {
       busy={busy}
       onConfirm={() => confirm.mutate({ showId, candidateKey: g.key })}
       onRemove={() => setRemoving(g)}
+      onConsent={(entryId, yes) => consent.mutate({ showId, entryId, consent: yes })}
+      savingEntryId={consent.isPending ? consent.variables.entryId : null}
     />
   );
 
@@ -232,7 +274,7 @@ export function ProgenyGroupsReport({ showId }: { showId: string }) {
             </Section>
             <Section
               title="Could be a group if more owners tick the box"
-              hint="Enough offspring are entered, but not enough owners have ticked the box yet."
+              hint="Enough offspring are entered, but not enough owners have ticked the box yet. If you speak to an owner and they agree, tick it for them here."
               groups={potential}
             >
               {block}

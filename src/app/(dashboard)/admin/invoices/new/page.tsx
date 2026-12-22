@@ -20,9 +20,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { formatCurrency, poundsToPence } from '@/lib/date-utils';
+import { DEFAULT_STATEMENT_DISCOUNT } from '@/lib/statement-discount';
 import { ArrowLeft, AlertTriangle, ChevronDown, Loader2, FileCheck2 } from 'lucide-react';
 
-const DEFAULT_DISCOUNT_PENCE = 20;
 
 export default function NewInvoicePage() {
   return (
@@ -41,9 +41,9 @@ function NewInvoiceFlow() {
   const [packageFee, setPackageFee] = useState('');
   const [packageFeeDescription, setPackageFeeDescription] = useState('Catalogue package');
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [discountMode, setDiscountMode] = useState<'perTransaction' | 'percent' | 'fixed'>('perTransaction');
-  const [discountValue, setDiscountValue] = useState(String(DEFAULT_DISCOUNT_PENCE));
-  const [discountLabel, setDiscountLabel] = useState('Remi discount');
+  const [discountMode, setDiscountMode] = useState<'perTransaction' | 'percent' | 'fixed'>(DEFAULT_STATEMENT_DISCOUNT.mode);
+  const [discountValue, setDiscountValue] = useState(String(DEFAULT_STATEMENT_DISCOUNT.value));
+  const [discountLabel, setDiscountLabel] = useState<string>(DEFAULT_STATEMENT_DISCOUNT.label);
   const [startingNumber, setStartingNumber] = useState('');
 
   const { data: shows } = trpc.admin.listAllShows.useQuery();
@@ -59,7 +59,7 @@ function NewInvoiceFlow() {
           showId,
           packageFeePence,
           packageFeeDescription: packageFeeDescription || 'Catalogue package',
-          discount: { mode: discountMode, value: discountValueParsed, label: discountLabel || 'Remi discount' },
+          discount: { mode: discountMode, value: discountValueParsed, label: discountLabel || DEFAULT_STATEMENT_DISCOUNT.label },
           ...(startingNumberParsed != null && !Number.isNaN(startingNumberParsed)
             ? { startingNumber: startingNumberParsed }
             : {}),
@@ -272,7 +272,7 @@ function NewInvoiceFlow() {
                     />
                     <p className="text-xs text-muted-foreground">
                       {discountMode === 'perTransaction'
-                        ? `Defaults to ${formatCurrency(DEFAULT_DISCOUNT_PENCE)} per card payment — Remi's negotiated Stripe discount.`
+                        ? 'Normally 0: clubs pay the actual card fees with no discount. Only enter an amount to give this club a discount on purpose.'
                         : discountMode === 'percent'
                           ? 'Whole-number percent off the card processing fee total.'
                           : 'A single flat amount off the card processing fee total.'}
