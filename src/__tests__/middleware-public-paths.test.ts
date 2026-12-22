@@ -68,6 +68,14 @@ describe('middleware matcher excludes SEO/well-known/static paths', () => {
  * matcher above. Regression guard for the "results-approval route missing
  * from the allowlist" bug this feature was told not to repeat.
  */
+describe('a crash report', () => {
+  it('is taken from someone who is not signed in', () => {
+    // It went to the sign-in page, so no public visitor's crash was ever heard
+    // of (found by sending one to the live site, 22 Dec 2026).
+    expect(isPublicRoute('/api/client-error')).toBe(true);
+  });
+});
+
 describe('isPublicRoute allows the token-gated critique pages', () => {
   const mustBePublic = [
     '/critiques/11111111-1111-1111-1111-111111111111',

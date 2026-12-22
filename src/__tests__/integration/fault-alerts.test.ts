@@ -93,6 +93,17 @@ describe('where a fault can surface', () => {
     expect(sent()).toEqual([]);
   });
 
+  it('anyone may report one, but no single address can flood the inbox', async () => {
+    const from = (ip: string, message: string) =>
+      clientError(new Request('http://localhost/api/client-error', {
+        method: 'POST', headers: { 'cf-connecting-ip': ip }, body: JSON.stringify({ boundary: 'error.tsx', message, url: 'https://remishowmanager.co.uk/shows' }),
+      }));
+    for (const word of ['one', 'two', 'three', 'four', 'five']) await from('203.0.113.7', word);
+    expect(sent()).toHaveLength(3);
+    await from('203.0.113.8', 'six');
+    expect(sent()).toHaveLength(4);
+  });
+
   it('an error on the server', async () => {
     const context = { routerKind: 'App Router', routePath: '/shows/[id]', routeType: 'render', revalidateReason: undefined } as const;
     await onRequestError(new Error('Boom'), { path: '/shows/x?secret=1', method: 'GET', headers: {} }, context);
