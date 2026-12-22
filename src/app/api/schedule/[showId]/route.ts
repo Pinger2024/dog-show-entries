@@ -2,8 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withPreparedSponsorLogos } from '@/lib/safe-image-fetch';
 import { publicOrgColumns } from '@/server/trpc/public-org-columns';
 import { db } from '@/server/db';
-import { breedGroupRank } from '@/lib/class-order';
-import { loadBreedGroupOrder } from '@/server/services/class-order';
 import { eq, asc } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
 import { renderScheduleWithFit } from '@/server/services/schedule-render';
@@ -50,7 +48,7 @@ export async function GET(
 
   // Fetch show classes, judge assignments, sponsors, discount groups,
   // and catalogue adverts concurrently
-  const [showClasses, judgeAssignments, showSponsorData, discountGroups, advertRows, sundryItemRows, showBreedRows, groupOrder] = await Promise.all([
+  const [showClasses, judgeAssignments, showSponsorData, discountGroups, advertRows, sundryItemRows, showBreedRows] = await Promise.all([
     db.query.showClasses.findMany({
       where: eq(schema.showClasses.showId, showId),
       with: {
@@ -89,7 +87,6 @@ export async function GET(
       where: eq(schema.showBreeds.showId, showId),
       columns: { breedId: true, ccOffered: true },
     }),
-    loadBreedGroupOrder(db),
   ]);
 
   const adverts: ScheduleAdvert[] = advertRows.map((ad) => ({
@@ -115,8 +112,6 @@ export async function GET(
     classType: sc.classDefinition?.type ?? null,
     svCoatType: (sc as { svCoatType?: 'stock' | 'long_stock' | null }).svCoatType ?? null,
     breedGroupName: sc.breed?.group?.name ?? sc.classGroup ?? null,
-    // RKC group order from breed_groups (lib/class-order.ts), never typed out.
-    breedGroupSortOrder: sc.breed?.group?.sortOrder ?? breedGroupRank(sc.classGroup, groupOrder),
     classGroup: sc.classGroup,
     entryFee: sc.entryFee ?? null,
     ccOffered: sc.breedId ? ccOfferedByBreed.get(sc.breedId) === true : false,

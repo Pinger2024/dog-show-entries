@@ -2326,24 +2326,9 @@ export const secretaryRouter = createTRPCRouter({
         // append at the end and renumber in raw sortOrder, which moved a mixed
         // Veteran stored last from class 1 to the end (BAGSD's live classes).
         // Junior Handler + Special Award Classes stay unnumbered (bug hunt #5).
+        // It also makes a new breed one of the show's breeds, no CCs until the
+        // secretary ticks them.
         await insertClassesInOrder(ctx.db, input.showId, values, { numbers: true });
-
-        // Keep the explicit per-show breed configuration in step when a
-        // secretary adds breeds after initial show creation. Championship
-        // CC allocations default to false until the secretary confirms them.
-        const addedBreedIds = Array.from(new Set(
-          values.map((item) => item.breedId).filter((breedId): breedId is string => !!breedId),
-        ));
-        if (addedBreedIds.length > 0) {
-          await ctx.db.insert(showBreeds).values(
-            addedBreedIds.map((breedId, displayOrder) => ({
-              showId: input.showId,
-              breedId,
-              ccOffered: false,
-              displayOrder,
-            })),
-          ).onConflictDoNothing();
-        }
       }
 
       return { created: values.length };
@@ -6419,12 +6404,8 @@ export const secretaryRouter = createTRPCRouter({
           message: `Latest arrival (${latestArrival}) can't be before the show opens (${showOpen}).`,
         });
       }
-      if (latestArrival && judgingStart && latestArrival > judgingStart) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: `Latest arrival (${latestArrival}) must be before judging starts (${judgingStart}).`,
-        });
-      }
+      // Latest arrival after judging starts is allowed: the schedule page warns
+      // (arrivalAfterJudging, lib/show-times.ts) and the secretary decides (Mandy 8690).
 
       // Merge (rather than replace) scheduleData against the current
       // DB value. The mutation is called from several places (schedule

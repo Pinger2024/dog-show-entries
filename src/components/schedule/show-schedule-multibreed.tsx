@@ -37,6 +37,7 @@ import { entryDeclaration } from '@/lib/rkc-entry-declaration';
 import { isRkcJudgesWelfareStatement } from '@/lib/rkc-statements';
 import { what3wordsAddress } from '@/lib/what3words';
 import { judgeDisplayName } from '@/lib/judging/display-name';
+import { breedsRunAtoZ } from '@/lib/class-order';
 
 // ── Main Component ─────────────────────────────────────────────────────────────
 //
@@ -858,7 +859,9 @@ export function ShowScheduleMultibreed({
             verbatim above the classification block) and pre-empts exhibitor
             confusion when the schedule is published before ring allocation. */}
         <Text style={{ fontFamily: 'Times', fontSize: 7.5, fontStyle: 'italic', color: C.textMedium, textAlign: 'center', marginBottom: 8 }}>
-          Classification is in alphabetical order within each Group — not in ring order.
+          {breedsRunAtoZ(deduplicatedClasses)
+            ? 'Classification is in alphabetical order within each Group — not in ring order.'
+            : 'Classification is not in ring order.'}
         </Text>
 
         {/* All-breed table: No / Class / Sex / Breed, grouped by RKC group
@@ -892,7 +895,7 @@ export function ShowScheduleMultibreed({
             return c.sex == null ? `${base} Dog or Bitch` : base;
           };
 
-          type GroupBucket = { name: string; sortOrder: number; classes: ScheduleClass[] };
+          type GroupBucket = { name: string; classes: ScheduleClass[] };
           const buckets = new Map<string, GroupBucket>();
           const ungrouped: ScheduleClass[] = [];
           const sacClasses: ScheduleClass[] = [];
@@ -908,7 +911,6 @@ export function ShowScheduleMultibreed({
               if (!buckets.has(key)) {
                 buckets.set(key, {
                   name: key,
-                  sortOrder: cls.breedGroupSortOrder ?? 999,
                   classes: [],
                 });
               }
@@ -917,9 +919,8 @@ export function ShowScheduleMultibreed({
               ungrouped.push(cls);
             }
           }
-          const orderedGroups = Array.from(buckets.values()).sort(
-            (a, b) => a.sortOrder - b.sortOrder,
-          );
+          // The classes arrive in show order (lib/class-order.ts), so the groups do too.
+          const orderedGroups = Array.from(buckets.values());
 
           // Per-group judge banner: pull all group-level panel judges keyed
           // by group name, so each section heading can list the group's

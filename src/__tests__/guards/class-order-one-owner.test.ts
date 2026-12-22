@@ -64,6 +64,13 @@ describe('class order — one owner', () => {
     expect(found, `a class sort of its own; use orderShowClasses / showClassBlocks (${MSG}):\n${show(found)}`).toEqual([]);
   });
 
+  it('one writer for a show’s breeds and their order (addShowBreeds); the CC tick writes only the tick', () => {
+    const found = sourceMatches(/\binsert\((schema\.)?showBreeds\)/);
+    expect(found.map((m) => m.file), MSG).toEqual(['src/server/trpc/routers/secretary.ts']);
+    const router = fs.readFileSync(path.join(PROJECT_ROOT, found[0]!.file), 'utf8');
+    expect(router.slice(router.indexOf('insert(showBreeds)'), router.indexOf('insert(showBreeds)') + 400)).not.toMatch(/displayOrder/);
+  });
+
   it('no per-class renumber loop: order and numbers are written in one statement (writeClassOrder)', () => {
     const found = sourceMatches(/\.set\(\{\s*(sortOrder|classNumber)\b/);
     expect(found, `an UPDATE per class; use applyShowClassOrder / insertClassesInOrder (${MSG}):\n${show(found)}`).toEqual([]);

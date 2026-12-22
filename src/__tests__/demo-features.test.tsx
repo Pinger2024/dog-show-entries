@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { scanFiles } from './helpers/static-scan';
 
-vi.mock('@/lib/auth', () => ({ auth: vi.fn(async () => ({ user: { id: 'someone' } })) }));
 vi.mock('@/lib/auth-utils', () => ({ requireRole: vi.fn(async () => ({})) }));
 vi.mock('next/navigation', () => ({
   notFound: () => { throw new Error('NOT_FOUND'); },
@@ -30,7 +29,6 @@ import { AllBreedStart } from '@/components/shows/all-breed-start';
 import { LateEntrySurchargeSettings } from '@/app/(secretary)/secretary/shows/[id]/_components/late-entry-surcharge';
 import ProspectsPage from '@/app/(dashboard)/admin/prospects/page';
 import ProspectClubPage from '@/app/(dashboard)/admin/prospects/[id]/page';
-import { POST } from '@/app/api/schedule-import/route';
 
 const before = process.env.NEXT_PUBLIC_DEMO_FEATURES;
 const set = (v: string | undefined) => {
@@ -68,16 +66,12 @@ describe('what is on the demo but not live', () => {
     expect(late({ ...groupShow, lateEntrySurchargePence: 200 })).not.toBe('');
   });
 
-  it('live: an all-breed show starts straight from its breeds; the demo also offers a schedule or an earlier show', () => {
-    expect(start()).toBe('pick the breeds');
-    set('on');
+  it('live since 22 Dec: an all-breed show can start from a previous schedule or an earlier show', () => {
     expect(start()).toContain('Start from a previous schedule');
     expect(start()).toContain('Same classes as');
   });
 
-  it('live: reading a schedule and Clubs to contact are not there at all', async () => {
-    const res = await POST(new Request('http://localhost/api/schedule-import', { method: 'POST' }) as never);
-    expect(res.status).toBe(404);
+  it('live: Clubs to contact is not there at all', async () => {
     await expect(ProspectsPage()).rejects.toThrow('NOT_FOUND');
     await expect(ProspectClubPage({ params: Promise.resolve({ id: 'x' }) })).rejects.toThrow('NOT_FOUND');
     set('on');

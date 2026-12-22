@@ -10,9 +10,6 @@
  * live site never sets it. The variable is read at BUILD time in the browser.
  */
 export const DEMO_FEATURES = {
-  /** "Start from a previous schedule" / "Same classes as" - Mandy 8469: breed
-   *  order, and whether CC breeds are ticked only when asked. */
-  copyClasses: 'Set up an all-breed show from an earlier schedule',
   /** Mandy 8408: refunds, a withdrawn dog entered again, late postal entries. */
   lateEntryCharge: 'An extra charge on entries made after a date',
   /** The live list has not been loaded - Michael's word needed first. */

@@ -18,7 +18,9 @@
  *
  *   A show's classes fall into BLOCKS, and the blocks run in this order:
  *     1. each breed, group by group in RKC group order (breed_groups.sortOrder),
- *        breeds by name within a group, and after a group's breeds that
+ *        breeds by name within a group (or, on a show set up from an earlier
+ *        schedule, groups and breeds both in that schedule's order:
+ *        show_breeds.display_order, Mandy 8683), and after a group's breeds that
  *        group's own breed-less classes (AVNSC, AV Imported Register, an
  *        "Any Variety <group>" class) — a breed-less class belongs to a group
  *        only through `show_classes.class_group`, the group's NAME;
@@ -183,22 +185,53 @@ export interface OrderableClass {
   classDefinition?: { type?: string | null; name?: string | null; sortOrder?: number | null } | null;
 }
 
+/** A breed's place among its group's breeds: show_breeds.display_order. 0 = none set, so the breed goes by name. */
+export interface ShowBreedOrderRow {
+  breedId: string;
+  displayOrder: number;
+}
+
 export interface ClassOrderContext {
   multiBreed: boolean;
   wusv: boolean;
   groupOrder: BreedGroupOrder;
+  /** breed id → its place, for the breeds that have one (a show set up from an earlier schedule). */
+  breedOrder: ReadonlyMap<string, number>;
 }
 
-/** Everything the order needs to know about the show. `groups` is the breed_groups table (name + sortOrder). */
+/** Everything the order needs to know about the show. `groups` is the breed_groups table (name + sortOrder), `showBreeds` the show's show_breeds rows. */
 export function classOrderContext(
   show: { showScope?: string | null; showRuleset?: string | null },
   groups: Iterable<BreedGroupOrderRow> | BreedGroupOrder = [],
+  showBreeds: readonly ShowBreedOrderRow[] = [],
 ): ClassOrderContext {
   return {
     multiBreed: isMultiBreedShow(show),
     wusv: show.showRuleset === 'wusv',
     groupOrder: groups instanceof Map ? groups : breedGroupOrder(groups as Iterable<BreedGroupOrderRow>),
+    breedOrder: new Map(showBreeds.filter((b) => b.displayOrder > 0).map((b) => [b.breedId, b.displayOrder])),
   };
+}
+
+/**
+ * Where a breed added later goes among its group's breeds, given their names in
+ * the order they run: after the last one that comes before it by name, so an
+ * A to Z list stays A to Z and an old schedule's own order is left alone.
+ */
+export function placeForBreed(namesInOrder: readonly string[], name: string): number {
+  return namesInOrder.findLastIndex((other) => other.localeCompare(name) <= 0) + 1;
+}
+
+/** Do these classes, already in show order, list each group's breeds A to Z? What the printed schedule may say about itself. */
+export function breedsRunAtoZ(classes: readonly { breedName?: string | null; breedGroupName?: string | null }[]): boolean {
+  const last = new Map<string, string>();
+  for (const { breedName, breedGroupName } of classes) {
+    if (!breedName) continue;
+    const before = last.get(breedGroupName ?? '');
+    if (before && before.localeCompare(breedName) > 0) return false;
+    last.set(breedGroupName ?? '', breedName);
+  }
+  return true;
 }
 
 export type ClassBlockKind = 'show' | 'breed' | 'group_variety' | 'variety' | 'special' | 'jh';
@@ -211,6 +244,8 @@ export interface ClassBlock {
   groupName: string | null;
   /** breed_groups.sortOrder; Infinity when unknown. */
   groupRank: number;
+  /** The breed's own place in its group; Infinity when it goes by name. */
+  breedRank: number;
 }
 
 const BLOCK_TIER: Record<ClassBlockKind, number> = {
@@ -226,13 +261,13 @@ const BLOCK_TIER: Record<ClassBlockKind, number> = {
 export function classBlock(cls: OrderableClass, ctx: ClassOrderContext): ClassBlock {
   if (!ctx.multiBreed) {
     // The fold: one block, whichever rows carry the breed.
-    return { kind: 'show', key: 'show', breedName: null, groupName: null, groupRank: 0 };
+    return { kind: 'show', key: 'show', breedName: null, groupName: null, groupRank: 0, breedRank: Infinity };
   }
   if (isSpecialAwardClass(cls)) {
-    return { kind: 'special', key: 'special', breedName: null, groupName: null, groupRank: Infinity };
+    return { kind: 'special', key: 'special', breedName: null, groupName: null, groupRank: Infinity, breedRank: Infinity };
   }
   if (isJuniorHandler(cls)) {
-    return { kind: 'jh', key: 'jh', breedName: null, groupName: null, groupRank: Infinity };
+    return { kind: 'jh', key: 'jh', breedName: null, groupName: null, groupRank: Infinity, breedRank: Infinity };
   }
   if (cls.breedId || cls.breed) {
     const group = cls.breed?.group ?? null;
@@ -243,6 +278,7 @@ export function classBlock(cls: OrderableClass, ctx: ClassOrderContext): ClassBl
       breedName: cls.breed?.name ?? null,
       groupName: group?.name ?? null,
       groupRank: rank,
+      breedRank: ctx.breedOrder.get(cls.breedId ?? '') ?? Infinity,
     };
   }
   const groupRank = breedGroupRank(cls.classGroup, ctx.groupOrder);
@@ -253,18 +289,35 @@ export function classBlock(cls: OrderableClass, ctx: ClassOrderContext): ClassBl
       breedName: null,
       groupName: cls.classGroup!,
       groupRank,
+      breedRank: Infinity,
     };
   }
-  return { kind: 'variety', key: 'variety', breedName: null, groupName: null, groupRank: Infinity };
+  return { kind: 'variety', key: 'variety', breedName: null, groupName: null, groupRank: Infinity, breedRank: Infinity };
 }
 
-function compareBlocks(a: ClassBlock, b: ClassBlock): number {
+/**
+ * group name → its place, on a show set up from an earlier schedule: where that
+ * schedule's first breed of the group comes. Empty for any other show.
+ */
+function givenGroupOrder(blocks: readonly ClassBlock[]): ReadonlyMap<string, number> {
+  const first = new Map<string, number>();
+  for (const { groupName, breedRank } of blocks) {
+    if (groupName && breedRank < (first.get(groupName) ?? Infinity)) first.set(groupName, breedRank);
+  }
+  return first;
+}
+
+function compareBlocks(a: ClassBlock, b: ClassBlock, givenGroups: ReadonlyMap<string, number>): number {
   const t = BLOCK_TIER[a.kind] - BLOCK_TIER[b.kind];
   if (t !== 0) return t;
+  const ag = givenGroups.get(a.groupName ?? '') ?? Infinity;
+  const bg = givenGroups.get(b.groupName ?? '') ?? Infinity;
+  if (ag !== bg) return ag < bg ? -1 : 1;
   if (a.groupRank !== b.groupRank) return a.groupRank < b.groupRank ? -1 : 1;
   // A group's breeds before that group's own variety classes.
   const sub = (a.kind === 'group_variety' ? 1 : 0) - (b.kind === 'group_variety' ? 1 : 0);
   if (sub !== 0) return sub;
+  if (a.breedRank !== b.breedRank) return a.breedRank < b.breedRank ? -1 : 1;
   const byName = (a.breedName ?? '').localeCompare(b.breedName ?? '');
   if (byName !== 0) return byName;
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
@@ -285,8 +338,9 @@ function orderBy<T extends OrderableClass>(
     section: SECTION_RANK[classSectionKey(cls)],
     sort: sortKey(cls),
   }));
+  const givenGroups = givenGroupOrder(keyed.map((k) => k.block));
   keyed.sort((a, b) => {
-    const blocks = compareBlocks(a.block, b.block);
+    const blocks = compareBlocks(a.block, b.block, givenGroups);
     if (blocks !== 0) return blocks;
     if (a.section !== b.section) return a.section - b.section;
     if (a.sort !== b.sort) return a.sort - b.sort;

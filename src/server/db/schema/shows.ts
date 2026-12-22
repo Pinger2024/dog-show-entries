@@ -143,6 +143,7 @@ import { showChecklistItems } from './show-checklist';
 import { sundryItems } from './sundry-items';
 import { showSponsors } from './sponsors';
 import { showDiscountGroups } from './show-discount-groups';
+import { showBreeds } from './show-breeds';
 import { critiqueDocuments } from './critique-documents';
 
 export const shows = pgTable(
@@ -265,6 +266,7 @@ export const showsRelations = relations(shows, ({ one, many }) => ({
     relationName: 'showSecretary',
   }),
   showClasses: many(showClasses),
+  showBreeds: many(showBreeds),
   entries: many(entries),
   rings: many(rings),
   judgeAssignments: many(judgeAssignments),

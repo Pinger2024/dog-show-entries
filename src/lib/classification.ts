@@ -55,6 +55,12 @@ export function withClassesAt(plan: ClassificationPlan, place: PlanPlace, classe
   return { ...plan, groups: groups.filter((g) => g.classes.length > 0) };
 }
 
+/** Add a breed with its classes, just before another breed, or last. */
+export function addBreed(plan: ClassificationPlan, breedId: string, classes: PlanClass[], beforeBreedId?: string): ClassificationPlan {
+  const at = plan.breeds.findIndex((b) => b.breedId === beforeBreedId);
+  return { ...plan, breeds: plan.breeds.toSpliced(at < 0 ? plan.breeds.length : at, 0, { breedId, classes }) };
+}
+
 /** Add a class unless it is already there. */
 export const addClass = (plan: ClassificationPlan, place: PlanPlace, cls: PlanClass) => {
   const now = classesAt(plan, place);

@@ -25,7 +25,6 @@ function svClass(r: Row, i: number): ScheduleClass {
     breedName: 'German Shepherd Dog',
     classType: r.classType,
     breedGroupName: null,
-    breedGroupSortOrder: null,
     entryFee: null,
     ...({ svCoatType: r.svCoatType ?? null } as { svCoatType?: 'stock' | 'long_stock' | null }),
   } as ScheduleClass;

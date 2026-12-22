@@ -98,12 +98,12 @@ async function checkChanges(
   return definitionsByName(db, changes.map((c) => c.cls.name));
 }
 
-/** Add classes to a show. `keepOrder`: run them in the order given (a whole plan), not in the usual class order. */
+/** Add classes to a show. `keepOrder`: run them in the order given (a whole plan), not in the usual class order; `keepBreedOrder`: the same for its breeds. */
 async function addClasses(
   db: ClassOrderDb,
   show: ShowForClassification,
   changes: readonly PlanChange[],
-  opts: { numbers: boolean; keepOrder: boolean },
+  opts: { numbers: boolean; keepOrder: boolean; keepBreedOrder: boolean },
 ) {
   if (changes.length === 0) return;
   const defs = await checkChanges(db, show, changes);
@@ -125,14 +125,6 @@ async function addClasses(
     };
   });
   await insertClassesInOrder(db, show.id, values, opts);
-
-  const breedIds = [...new Set(values.flatMap((v) => v.breedId ?? []))];
-  if (breedIds.length > 0) {
-    await db
-      .insert(showBreeds)
-      .values(breedIds.map((breedId, displayOrder) => ({ showId: show.id, breedId, ccOffered: false, displayOrder })))
-      .onConflictDoNothing();
-  }
 }
 
 function wholePlan(plan: ClassificationPlan): PlanChange[] {
@@ -148,14 +140,15 @@ export async function checkClassification(
   await checkChanges(db, show, wholePlan(plan));
 }
 
-/** Set up a new show's classes from a plan, numbered 1..N. */
+/** Set up a new show's classes from a plan, numbered 1..N. `keepBreedOrder`: the plan is an earlier schedule's, so its breeds stay in that order. */
 export async function createClassification(
   db: ClassOrderDb,
   show: ShowForClassification & { showType: string },
   plan: ClassificationPlan,
   ccBreedIds: readonly string[],
+  opts: { keepBreedOrder: boolean },
 ) {
-  await addClasses(db, show, wholePlan(plan), { numbers: true, keepOrder: true });
+  await addClasses(db, show, wholePlan(plan), { numbers: true, keepOrder: true, ...opts });
   if (show.showType === 'championship' && ccBreedIds.length > 0) {
     await db
       .update(showBreeds)
@@ -238,7 +231,7 @@ export async function changeClassification(
     const { ids } = await loadClassification(tx, show.id);
     const removed = await removeShowClasses(tx, show.id, changes.remove.flatMap((c) => ids.get(placeKey(c.place, c.cls)) ?? []));
     const add = changes.add.filter((c) => !ids.has(placeKey(c.place, c.cls)));
-    await addClasses(tx, show, add, { numbers, keepOrder: false });
+    await addClasses(tx, show, add, { numbers, keepOrder: false, keepBreedOrder: false });
     // Adding renumbers as it goes; taking classes out alone does not.
     if (numbers && add.length === 0 && removed > 0) await applyShowClassOrder(tx, show.id, { numbers: true });
     return { added: add.length, removed, numbers };

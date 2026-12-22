@@ -1,5 +1,5 @@
 /**
- * The public schedule page's classes, by breed, each breed split into the
+ * The public schedule page's classes (given in show order), by breed, each breed split into the
  * show's running-order sections (Mixed → Dog → Bitch → Junior Handling) by
  * THE owner of that split, `sectionClasses` (lib/class-labels.ts).
  *
@@ -12,6 +12,8 @@
  */
 import { sectionClasses, type ClassSection, type SectionableClass } from '@/lib/class-labels';
 import type { JudgedClass } from '@/lib/judging/class-judge';
+
+const NO_GROUP = 999;
 
 export type BreedGroupClass = SectionableClass & {
   id: string;
@@ -32,7 +34,7 @@ export function breedClassGroups<T extends BreedGroupClass>(
   for (const sc of classes) {
     if (specialAwardClassIds.has(sc.id)) continue;
     const breedName = sc.breed?.name ?? 'Any Breed';
-    const entry = byBreed.get(breedName) ?? { groupSortOrder: sc.breed?.group?.sortOrder ?? 999, classes: [] };
+    const entry = byBreed.get(breedName) ?? { groupSortOrder: sc.breed?.group?.sortOrder ?? NO_GROUP, classes: [] };
     entry.classes.push(sc);
     byBreed.set(breedName, entry);
   }
@@ -42,7 +44,8 @@ export function breedClassGroups<T extends BreedGroupClass>(
       groupSortOrder,
       sections: sectionClasses(breedClasses, (c) => c),
     }))
-    .sort((a, b) => a.groupSortOrder - b.groupSortOrder || a.breedName.localeCompare(b.breedName));
+    // Breeds stay as the classes arrive, which is the show's own order (lib/class-order.ts); classes with no breed come last.
+    .sort((a, b) => Number(a.groupSortOrder === NO_GROUP) - Number(b.groupSortOrder === NO_GROUP));
 }
 
 /**

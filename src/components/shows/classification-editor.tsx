@@ -4,8 +4,9 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
-import { compareBreedGroups } from '@/lib/class-order';
+import { compareBreedGroups, placeForBreed } from '@/lib/class-order';
 import {
+  addBreed,
   addClass,
   classesAt,
   planCounts,
@@ -195,7 +196,13 @@ export function ClassificationEditor({
   }, [allBreeds]);
 
   const counts = planCounts(plan);
-  const inShow = useMemo(() => new Set(plan.breeds.map((b) => b.breedId)), [plan.breeds]);
+  // breed id → its place: the breeds are listed in the order they will run.
+  const inShow = useMemo(() => new Map(plan.breeds.map((b, i) => [b.breedId, i])), [plan.breeds]);
+  const firstPlace = (group: (typeof groups)[number]) => Math.min(...group.breeds.map((b) => inShow.get(b.id) ?? Infinity));
+  // Same-place groups (none of their breeds in the show) keep the RKC order.
+  const groupsInOrder = [...groups].sort((a, b) => (firstPlace(a) === firstPlace(b) ? 0 : firstPlace(a) - firstPlace(b)));
+  const breedsHere = (group: (typeof groups)[number]) =>
+    group.breeds.filter((b) => inShow.has(b.id)).sort((a, b) => inShow.get(a.id)! - inShow.get(b.id)!);
   // Most breeds run Dog and Bitch classes separately → start the picker there.
   const usualSex: ClassSex = plan.breeds.flatMap((b) => b.classes).some((c) => c.sex === null) ? null : 'dog';
 
@@ -231,7 +238,9 @@ export function ClassificationEditor({
             className="min-h-11 shrink-0"
             onClick={() => {
               const classes = usualClasses(plan, new Set(group.breeds.map((b) => b.id)));
-              change(withClassesAt(plan, place, classes), `${breed.name} added with ${countLabel(classes.length, 'class')}`);
+              const here = breedsHere(group);
+              const before = here[placeForBreed(here.map((b) => b.name), breed.name)];
+              change(addBreed(plan, breed.id, classes, before?.id), `${breed.name} added with ${countLabel(classes.length, 'class')}`);
               setOpenRow(breed.id);
             }}
           >
@@ -292,8 +301,8 @@ export function ClassificationEditor({
         </div>
       ) : (
         <>
-          {groups.map((group) => {
-            const here = group.breeds.filter((b) => inShow.has(b.id));
+          {groupsInOrder.map((group) => {
+            const here = breedsHere(group);
             const place = { groupName: group.name };
             const own = classesAt(plan, place);
             const open = openGroup === group.name;
@@ -333,9 +342,11 @@ export function ClassificationEditor({
             );
           })}
           <div className="rounded-lg border">
-            <Row title="Stakes and handling" detail={countLabel(plan.show.length, 'class')} open={openRow === 'show'} onToggle={() => toggle('show')}>
+            <Row title="Any Variety, stakes and handling" detail={countLabel(plan.show.length, 'class')} open={openRow === 'show'} onToggle={() => toggle('show')}>
               {box('show', 'the show', (
                 <>
+                  <p className="text-sm text-muted-foreground">Any Variety, open to every breed</p>
+                  <ClassPicker names={VARIETY_LEVELS.map((l) => varietyClassName('any', l))} {...pickerFor('show', 'the show')} />
                   <p className="text-sm text-muted-foreground">Stakes</p>
                   <ClassPicker names={VARIETY_LEVELS.map((l) => varietyClassName('stakes', l))} {...pickerFor('show', 'the show')} />
                   <p className="text-sm text-muted-foreground">Handling</p>

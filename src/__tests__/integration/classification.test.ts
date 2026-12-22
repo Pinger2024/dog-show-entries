@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { asc, eq } from 'drizzle-orm';
-import { showBreeds, showClasses, shows } from '@/server/db/schema';
+import { classDefinitions, showBreeds, showClasses, shows } from '@/server/db/schema';
 import { testDb } from '../helpers/db';
 import { createTestCaller } from '../helpers/context';
 import { makeBreed, makeBreedGroup, makeClassDef, makeDog, makeEntry, makeEntryClass, makeSecretaryWithOrg, makeUser, makeVenue } from '../helpers/factories';
@@ -62,10 +62,11 @@ describe('all-breed classification', () => {
     const { caller, base, plan, whippet } = await setUp();
     const show = await caller.shows.create({ ...base, classification: { plan, ccBreedIds: [whippet.id] } });
     expect(await list(show.id)).toEqual([
-      '1 Beagle: Open',
-      '2 Whippet: Special Beginners',
-      '3 Whippet: Puppy',
-      '4 Whippet: Open',
+      // Whippet before Beagle: the old schedule's own breed order (Mandy 8683).
+      '1 Whippet: Special Beginners',
+      '2 Whippet: Puppy',
+      '3 Whippet: Open',
+      '4 Beagle: Open',
       '5 Hound: AVNSC Puppy',
       '6 Hound: AV Open',
       '7 show: AV Puppy Stakes',
@@ -79,7 +80,7 @@ describe('all-breed classification', () => {
     expect(cc.filter((b) => b.ccOffered).map((b) => b.breedId)).toEqual([whippet.id]);
 
     const back = await caller.secretary.getClassification({ showId: show.id });
-    expect(back.plan).toEqual({ ...plan, breeds: [plan.breeds[1], plan.breeds[0]] });
+    expect(back.plan).toEqual(plan);
     expect(back.ccBreedIds).toEqual([whippet.id]);
     // Group classes are picked by group, so the breed class pickers never list them.
     expect((await caller.secretary.listClassDefinitions()).map((d) => d.name)).not.toContain('AVNSC Puppy');
@@ -122,6 +123,34 @@ describe('all-breed classification', () => {
     ]);
   });
 
+  it('a breed added later finds its place without moving the old schedule’s own order; ticked breeds still run A to Z', async () => {
+    const { caller, base, plan, whippet, beagle } = await setUp();
+    const greyhound = await makeBreed({ name: 'Greyhound', groupId: whippet.groupId });
+    const basset = await makeBreed({ name: 'Basset Hound', groupId: whippet.groupId });
+    const terrier = await makeBreed({ name: 'Border Terrier', groupId: (await makeBreedGroup({ name: 'Terrier', sortOrder: 10 })).id });
+    const breedsOf = async (showId: string) =>
+      [...new Set((await list(showId)).map((l) => l.replace(/^\S+ |:.*$/g, '')))].filter((n) => !['Hound', 'show'].includes(n));
+
+    const show = await caller.shows.create({ ...base, classification: { plan } });
+    await caller.secretary.saveClassification({
+      showId: show.id, remove: [], add: [greyhound, basset].map((b) => ({ place: { breedId: b.id }, cls: mixed('Open') })),
+    });
+    expect(await breedsOf(show.id)).toEqual(['Basset Hound', 'Whippet', 'Beagle', 'Greyhound']);
+    // A group the old schedule did not have goes after the ones it did.
+    await caller.secretary.saveClassification({ showId: show.id, remove: [], add: [{ place: { breedId: terrier.id }, cls: mixed('Open') }] });
+    await caller.secretary.autoAssignClassNumbers({ showId: show.id });
+    expect(await breedsOf(show.id)).toEqual(['Basset Hound', 'Whippet', 'Beagle', 'Greyhound', 'Border Terrier']);
+
+    const open = await testDb.query.classDefinitions.findFirst({ where: eq(classDefinitions.name, 'Open') });
+    const ticked = await caller.shows.create({
+      ...base, allBreedClassData: { breedIds: [whippet.id, beagle.id], classDefinitionIds: [open!.id], splitBySex: false, ccBreedIds: [] },
+    });
+    expect(await breedsOf(ticked.id)).toEqual(['Beagle', 'Whippet']);
+    await caller.secretary.addShowClass({ showId: ticked.id, classDefinitionId: open!.id, breedId: greyhound.id, entryFee: 600 });
+    expect(await breedsOf(ticked.id)).toEqual(['Beagle', 'Greyhound', 'Whippet']);
+    expect(await testDb.query.showBreeds.findMany({ where: eq(showBreeds.showId, ticked.id) })).toHaveLength(3);
+  });
+
   it('once the schedule is out, printed numbers stay; a class with entries cannot be taken out', async () => {
     const { caller, base, plan, beagle, whippet } = await setUp();
     const show = await caller.shows.create({ ...base, classification: { plan } });
@@ -129,7 +158,7 @@ describe('all-breed classification', () => {
     await caller.secretary.saveClassification({ showId: show.id, remove: [], add: [{ place: { breedId: beagle.id }, cls: mixed('Puppy') }] });
     const after = await list(show.id);
     expect(after).toContain('- Beagle: Puppy');
-    expect(after).toContain('2 Whippet: Special Beginners');
+    expect(after).toContain('1 Whippet: Special Beginners');
 
     const exhibitor = await makeUser();
     const dog = await makeDog({ ownerId: exhibitor.id, breedId: whippet.id });

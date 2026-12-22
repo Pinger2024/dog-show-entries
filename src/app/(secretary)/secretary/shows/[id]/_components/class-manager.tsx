@@ -70,6 +70,7 @@ interface ClassManagerProps {
   showType: string;
   showScope?: string;
   showRuleset?: string | null;
+  showBreeds?: { breedId: string; displayOrder: number }[];
   classes: {
     id: string;
     entryFee: number;
@@ -83,7 +84,7 @@ interface ClassManagerProps {
   }[];
 }
 
-export function ClassManager({ showId, showType, showScope, showRuleset, classes }: ClassManagerProps) {
+export function ClassManager({ showId, showType, showScope, showRuleset, showBreeds, classes }: ClassManagerProps) {
   const [editingFees, setEditingFees] = useState<Record<string, string>>({});
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [hasInitializedCollapse, setHasInitializedCollapse] = useState(false);
@@ -94,8 +95,8 @@ export function ClassManager({ showId, showType, showScope, showRuleset, classes
   const { data: breedGroupRows } = trpc.breeds.groups.useQuery();
   // THE class order (lib/class-order.ts) — the same order Auto-number uses.
   const orderCtx = useMemo(
-    () => classOrderContext({ showScope, showRuleset }, breedGroupRows ?? []),
-    [showScope, showRuleset, breedGroupRows],
+    () => classOrderContext({ showScope, showRuleset }, breedGroupRows ?? [], showBreeds),
+    [showScope, showRuleset, breedGroupRows, showBreeds],
   );
   const managesCcAllocations = showType === 'championship' && showScope !== 'single_breed' && showRuleset !== 'wusv';
   const { data: ccBreedSettings = [] } = trpc.secretary.getShowBreedCcSettings.useQuery(

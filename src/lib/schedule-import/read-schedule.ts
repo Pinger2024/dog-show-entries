@@ -140,10 +140,63 @@ function showLevelClass(text: string, inStakes: boolean, handling: Handling): { 
   // more groups is something Remi has no class for: the secretary adds those.
   const groups = BREED_GROUPS.filter((g) => new RegExp(`\\b${g}\\b`, 'i').test(t));
   if (groups.length > 1) return null;
-  if (!inStakes && !/stakes?\b/i.test(t) && groups.length === 0) return null;
+  if (!inStakes && !/stakes?\b/i.test(t) && groups.length === 0) {
+    // "AV Puppy Dog or Bitch" at a limited show: open to every breed. Anything
+    // else in the name ("AV Dachshund Puppy") is a class Remi does not have.
+    const plain = t.replace(/^(AV|A\.V\.?|any variety)\b/i, '').replace(/\b(dog or bitch|dog|bitch|d\/b)$/i, '').trim();
+    const only = plain !== t ? levelFrom(plain) : null;
+    return only ? { name: varietyClassName('any', only), groupName: null } : null;
+  }
   const level = LEVEL_WORDS.find((l) => new RegExp(`\\b${l.replace(/ /g, '\\s').replace(/s( Scheme)?$/, 's?').replace('Good\\sCitizen\\sDog\\sScheme', 'Good\\sCitizen')}\\b`, 'i').test(t));
   if (!level) return null;
   return { name: varietyClassName(groups.length ? 'any' : 'stakes', level), groupName: groups[0] ?? null };
+}
+
+/** A numbered line that reads like a class: "3 AV Puppy Dog", never "3 Judging will start at 9.00am". */
+const WRITTEN_CLASS = new RegExp(`^(?:AV|A\\.V\\.?|any variety)\\b.*\\b(${LEVEL_PATTERN})\\b`, 'i');
+
+/** The class numbers a line prints, told from the class beside each one. */
+function classNumbersOn(line: string): number[] {
+  const coded = [...line.matchAll(CODED)].filter((m) => LEVEL_BY_CODE[m[2]!]).map((m) => Number(m[1]));
+  if (coded.length > 0) return coded;
+  const written = [...line.matchAll(NAMED), ...line.matchAll(UNDOTTED)].map((m) => Number(m[1]));
+  const row = line.match(ROW);
+  if (row) written.push(Number(row[1]));
+  for (const cell of numberedCells(line)) if (WRITTEN_CLASS.test(cell.text)) written.push(cell.number);
+  return written;
+}
+
+/**
+ * The line the classes start on: class 1, with class 2 beside it or just below.
+ * Everything before that is the front of the schedule, where a postcode ("HD1
+ * 6ND" = class 6, Novice Dog), a ring list or the rules can look like classes
+ * and use up their numbers. 0 when the classes do not start at 1.
+ */
+function firstClassLine(lines: readonly string[]): number {
+  const found = lines.map(classNumbersOn);
+  for (let i = 0; i < lines.length; i++) {
+    if (found[i]!.includes(1) && found.slice(i, i + 8).some((numbers) => numbers.includes(2))) return i;
+  }
+  return 0;
+}
+
+/** "374 AV Puppy Dog 375 AV Puppy Bitch" → both. Only ever splits at the very next number. */
+function numberedCells(line: string): { number: number; text: string }[] {
+  const cells = line.split('\t');
+  const joined = cells.length > 1 && /^\d{1,4}\.?$/.test(cells[0]!) ? [cells.join(' ')] : cells;
+  return joined.flatMap((cell) => {
+    const out: { number: number; text: string }[] = [];
+    let rest = cell;
+    for (;;) {
+      const m = rest.match(NUMBERED);
+      if (!m) return out;
+      const number = Number(m[1]);
+      const next = m[2]!.search(new RegExp(`\\s${number + 1}\\.?\\s(?=[A-Z]|\\d{1,2}\\s?[-–]\\s?\\d{1,2}\\b)`));
+      out.push({ number, text: next < 0 ? m[2]! : m[2]!.slice(0, next) });
+      if (next < 0) return out;
+      rest = m[2]!.slice(next).trim();
+    }
+  });
 }
 
 export function readSchedule(lines: readonly string[], breeds: readonly ImportBreed[]): ReadSchedule {
@@ -193,7 +246,9 @@ export function readSchedule(lines: readonly string[], breeds: readonly ImportBr
     current = { heading, block };
     return current;
   };
-  const accept = (n: number) => n > 0 && !seen.has(n) && n > highest - 4 && n <= highest + MAX_GAP;
+  /** False until the classes start: headings are still read, so the first breed has its name. */
+  let started = false;
+  const accept = (n: number) => started && n > 0 && !seen.has(n) && n > highest - 4 && n <= highest + MAX_GAP;
   const take = (n: number) => {
     seen.add(n);
     highest = Math.max(highest, n);
@@ -205,7 +260,9 @@ export function readSchedule(lines: readonly string[], breeds: readonly ImportBr
     take(number);
   };
 
+  const start = firstClassLine(lines);
   for (let i = 0; i < lines.length; i++) {
+    started ||= i >= start;
     const line = lines[i]!;
     const groupLine = line.match(GROUP_HEADING);
     if (groupLine && !/best .*group/i.test(line)) {
@@ -274,15 +331,12 @@ export function readSchedule(lines: readonly string[], breeds: readonly ImportBr
     }
 
     // Stakes and handling: numbered lines with the class written out.
-    const cells = line.split('\t');
-    const firstCells = cells.length > 1 && /^\d{1,4}\.?$/.test(cells[0]!) ? [cells.join(' ')] : cells;
     let numbered = false;
-    for (const cell of firstCells) {
-      const m = cell.match(NUMBERED);
-      if (!m || highest === 0 || !accept(Number(m[1]))) continue;
-      const text = m[2]!.replace(/\s*[-–—]?\s*Judge\b.*$/i, '').trim();
+    for (const cell of numberedCells(line)) {
+      if ((highest === 0 && !WRITTEN_CLASS.test(cell.text)) || !accept(cell.number)) continue;
+      const text = cell.text.replace(/\s*[-–—]?\s*Judge\b.*$/i, '').trim();
       const found = showLevelClass(text, stakes, handling);
-      take(Number(m[1]));
+      take(cell.number);
       numbered = true;
       if (found) {
         const sex: ClassSex = /dog or bitch|d\/b/i.test(text) ? null : /\bdog\b(?! scheme)/i.test(text) ? 'dog' : /\bbitch\b/i.test(text) ? 'bitch' : null;
@@ -291,8 +345,8 @@ export function readSchedule(lines: readonly string[], breeds: readonly ImportBr
           ? { kind: 'group', groupName: found.groupName, classes: [] }
           : last?.kind === 'show' ? last : { kind: 'show', classes: [] };
         if (block !== last) blocks.push(block);
-        block.classes.push({ number: Number(m[1]), name: found.name, sex });
-      } else notCopied.push({ number: Number(m[1]), text });
+        block.classes.push({ number: cell.number, name: found.name, sex });
+      } else notCopied.push({ number: cell.number, text });
     }
     if (numbered) {
       current = null;

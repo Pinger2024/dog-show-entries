@@ -205,13 +205,13 @@ async function buildMultiBreedShow(opts: {
   };
 
   const breedMap: Record<string, FixtureBreed> = {};
-  for (const [displayOrder, spec] of opts.breedSpecs.entries()) {
+  for (const spec of opts.breedSpecs) {
     const breed = await findOrCreateBreed(spec.name, groups[spec.group]!.id);
     await testDb.insert(showBreeds).values({
       showId: show.id,
       breedId: breed.id,
       ccOffered: spec.ccOffered,
-      displayOrder,
+      displayOrder: 0, // set up by hand, so its breeds go by name
     });
     const classes: FixtureClass[] = [];
     const sexes: Sex[] = opts.splitBySex ? ['dog', 'bitch'] : [null];

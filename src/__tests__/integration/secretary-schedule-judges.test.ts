@@ -305,17 +305,17 @@ describe('secretary.updateScheduleData time validation', () => {
     ).rejects.toThrow(/before the show opens/);
   });
 
-  it('rejects latest arrival after judging starts', async () => {
+  it('saves a latest arrival after judging starts: the page warns, the secretary decides (Mandy 8690)', async () => {
     const { user, org } = await makeSecretaryWithOrg();
     const show = await makeShow({ organisationId: org.id });
-    await expect(
-      createTestCaller(user).secretary.updateScheduleData({
-        showId: show.id,
-        showOpenTime: '09:00',
-        judgingStartTime: '10:00',
-        scheduleData: { country: 'england', latestArrivalTime: '10:30' },
-      })
-    ).rejects.toThrow(/must be before judging starts/);
+    await createTestCaller(user).secretary.updateScheduleData({
+      showId: show.id,
+      showOpenTime: '09:00',
+      judgingStartTime: '10:00',
+      scheduleData: { country: 'england', latestArrivalTime: '10:30' },
+    });
+    const dbShow = await testDb.query.shows.findFirst({ where: eq(shows.id, show.id) });
+    expect(dbShow?.scheduleData?.latestArrivalTime).toBe('10:30');
   });
 
   it('accepts a sensible 09:00 / 09:30 / 10:00 ordering', async () => {

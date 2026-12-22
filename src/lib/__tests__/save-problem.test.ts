@@ -7,7 +7,7 @@ const refused = (message: string, code: string) =>
 
 describe('saveProblem — why a save was refused, for the person to read', () => {
   it('gives the reason the server gave', () => {
-    const why = 'Latest arrival (11:30) must be before judging starts (09:30).';
+    const why = "Latest arrival (08:45) can't be before the show opens (09:00).";
     expect(saveProblem(refused(why, 'BAD_REQUEST'))).toBe(why);
   });
 

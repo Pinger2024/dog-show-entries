@@ -60,7 +60,7 @@ import {
   RKC_STATEMENTS,
   RKC_STATEMENT_CATEGORIES,
 } from '@/lib/rkc-statements';
-import { SHOW_TIMES } from '@/lib/show-times';
+import { arrivalAfterJudging, SHOW_TIMES } from '@/lib/show-times';
 import { saveProblem } from '@/lib/save-problem';
 import { buildBestAwards } from '@/lib/best-awards';
 import { scheduleDefaultsNote } from '@/lib/schedule-defaults';
@@ -1042,6 +1042,14 @@ function ShowDaySection({
           </Select>
         </div>
       </div>
+      {arrivalAfterJudging(latestArrivalTime, judgingStartTime) && (
+        <p role="status" className="flex items-start gap-2 text-sm">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-se-honey-deep" />
+          <span>
+            Judging starts at {judgingStartTime}, but dogs can arrive until {latestArrivalTime}. If that&rsquo;s right for your show, leave it as it is. If not, change one of the times.
+          </span>
+        </p>
+      )}
       <div className="space-y-1.5">
         <Label htmlFor="onCallVet" className="text-xs">Veterinary surgeon on call</Label>
         <Input id="onCallVet" value={onCallVet} onChange={(e) => setOnCallVet(e.target.value)} placeholder="e.g. Westport Vets, Unit 42, Mill Road, Linlithgow EH49 7SF" className="min-h-[2.75rem]" />
