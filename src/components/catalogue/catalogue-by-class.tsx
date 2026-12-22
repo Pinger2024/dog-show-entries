@@ -4,7 +4,7 @@ import { styles, C } from './catalogue-styles';
 import { CatalogueHeader } from './catalogue-header';
 import type { CatalogueEntry, CatalogueShowInfo, ClassSponsorshipInfo } from './catalogue-types';
 import { formatDobKC, titleCase, formatOwnerKC, formatRegNumber, formatRkcOwnerHeading, uppercaseName, smartOwnerTitleCase, buildSponsorLines, buildPrizeLinesUnderBanner, isJuniorHandlingClass, formatPedigreeSireDam, formatSvQualifications } from './catalogue-utils';
-import { CoverPage, FrontMatterPage, TrophiesPage, ExhibitorIndexPage, BestsWriteInPage, NotForCompetitionPage } from './catalogue-front-matter';
+import { CoverPage, FrontMatterPage, TrophiesPage, ExhibitorIndexPage, BestsWriteInPage, NotForCompetitionPage, GroupsPages } from './catalogue-front-matter';
 import {
   SvAcknowledgementsPage,
   SvClassificationPage,
@@ -1203,6 +1203,9 @@ export function CatalogueByClass({ show, entries, compact, judgeResults }: Props
           `isSvShow` here. Order: principal-awards write-in (results,
           straight after the last class) → Not For Competition list →
           exhibitor index. */}
+      {/* Kennel and Progeny Groups straight after the classes - print only
+          when the show has booked groups (regional shows; see GroupsPages). */}
+      <GroupsPages show={show} />
       {backMatter.awardsWriteIn && <BestsWriteInPage show={show} />}
       {backMatter.notForCompetition && <NotForCompetitionPage entries={entries} />}
       {backMatter.exhibitorIndex && (

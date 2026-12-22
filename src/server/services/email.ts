@@ -15,6 +15,8 @@ import { buildClassLabelMap } from '@/lib/class-labels';
 import { BRAND } from '@/lib/brand';
 import { FEEDBACK_REPLY_TO } from '@/lib/email-addresses';
 import { APP_URL } from '@/lib/app-url';
+import { groupBookingTitle, type GroupBookingRecord } from '@/lib/group-bookings';
+import { listGroupBookingsForOrder } from '@/server/services/group-bookings';
 
 export const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -88,6 +90,46 @@ export type OrderPaidSource =
   | { recordedBy: 'secretary'; paymentMethod: ManualPaymentMethod };
 
 /**
+ * One extra on an email: its name on the left, its price on the right. ONE
+ * renderer for every email that lists extras. A table, never flex: some mail
+ * apps drop flex, and the line then reads "Kennel Group£10.00" (Mandy, 22 Dec
+ * 2026).
+ */
+function extraPriceRow(
+  item: { name: string; quantity: number; unitPrice: number },
+  size: 'normal' | 'large' = 'normal',
+): string {
+  const cell = size === 'large' ? 'padding: 6px 0; font-size: 15px;' : 'padding: 4px 0; font-size: 14px;';
+  return `
+        <table role="presentation" style="width: 100%; border-collapse: collapse;">
+          <tr>
+            <td style="${cell} color: ${BRAND.ink}; text-align: left; vertical-align: top;">${escapeHtml(item.name)}${item.quantity > 1 ? ` x${item.quantity}` : ''}</td>
+            <td style="${cell} padding-left: 12px; font-weight: 600; text-align: right; vertical-align: top; white-space: nowrap;">${formatFee(item.unitPrice * item.quantity)}</td>
+          </tr>
+        </table>`;
+}
+
+/**
+ * The details of each Kennel Group under its line on a receipt -
+ * ONE renderer for every email that lists extras. Names are typed by the
+ * exhibitor, so always escaped.
+ */
+type EmailGroup = Pick<GroupBookingRecord, 'coat' | 'kennelName' | 'dogs'>;
+function groupDetailsHtml(groups: readonly EmailGroup[] | null | undefined): string {
+  if (!groups || groups.length === 0) return '';
+  return groups
+    .map(
+      (g) => `
+        <div style="padding: 0 0 6px 12px; font-size: 13px; line-height: 1.4; color: ${BRAND.ink2};">
+          <span style="color: ${BRAND.ink}; font-weight: 600;">${escapeHtml(groupBookingTitle(g))}</span>${
+            g.dogs.length > 0 ? `<br>${g.dogs.map((d) => escapeHtml(d.name)).join(', ')}` : ''
+          }
+        </div>`,
+    )
+    .join('');
+}
+
+/**
  * An order has just been paid — by card (the Stripe webhook), for a £0 order
  * by checkout itself, or by hand by the secretary. The ONE place that decides
  * who is told: the exhibitor gets their receipt, and the show secretary gets a
@@ -154,7 +196,7 @@ export async function sendEntryConfirmationEmail(
         },
       },
       orderSundryItems: {
-        with: { sundryItem: true },
+        with: { sundryItem: true, groupBookings: true },
       },
     },
   });
@@ -295,11 +337,7 @@ export async function sendEntryConfirmationEmail(
       <!-- Sundry Items -->
       <div style="padding: 16px 24px; border-top: 1px solid ${BRAND.line};">
         <p style="margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: ${BRAND.ink2};">Add-ons</p>
-        ${(order.orderSundryItems ?? []).map((osi) => `
-        <div style="display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px;">
-          <span style="color: ${BRAND.ink};">${osi.sundryItem?.name ?? 'Item'}${osi.quantity > 1 ? ` x${osi.quantity}` : ''}</span>
-          <span style="font-weight: 600;">${formatFee(osi.unitPrice * osi.quantity)}</span>
-        </div>`).join('')}
+        ${(order.orderSundryItems ?? []).map((osi) => `${extraPriceRow({ name: osi.sundryItem?.name ?? 'Item', quantity: osi.quantity, unitPrice: osi.unitPrice })}${groupDetailsHtml(osi.groupBookings)}`).join('')}
       </div>` : ''}
 
       <!-- Total -->
@@ -401,6 +439,9 @@ export async function sendExtrasAddedEmail(
   /** Booking fee charged on this top-up (0 for free-only extras) — the
    *  receipt must show what the card was actually charged, fee included. */
   platformFeePence: number,
+  /** The sundry lines just written - any Kennel Groups bought with
+   *  them are listed under their item. */
+  orderSundryItemIds: readonly string[] = [],
 ) {
   const order = await db.query.orders.findFirst({
     where: eq(orders.id, orderId),
@@ -420,17 +461,14 @@ export async function sendExtrasAddedEmail(
     ? await db.query.sundryItems.findMany({ where: inArray(sundryItems.id, sundryItemIds) })
     : [];
   const nameById = new Map(itemRows.map((r) => [r.id, r.name]));
+  const groups = await listGroupBookingsForOrder(db, orderId, orderSundryItemIds);
 
   const subtotalPence = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
   const grossPence = amountChargedPence(subtotalPence, platformFeePence);
   const orderRef = order.id.slice(0, 8).toUpperCase();
 
   const itemLines = items
-    .map((i) => `
-        <div style="display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px;">
-          <span style="color: ${BRAND.ink};">${nameById.get(i.sundryItemId) ?? 'Extra'}${i.quantity > 1 ? ` x${i.quantity}` : ''}</span>
-          <span style="font-weight: 600;">${formatFee(i.unitPrice * i.quantity)}</span>
-        </div>`)
+    .map((i) => `${extraPriceRow({ name: nameById.get(i.sundryItemId) ?? 'Extra', quantity: i.quantity, unitPrice: i.unitPrice })}${groupDetailsHtml(groups.filter((g) => g.sundryItemId === i.sundryItemId))}`)
     .join('');
 
   const html = `
@@ -529,7 +567,7 @@ export async function sendSecretaryNotificationEmail(orderId: string) {
         },
       },
       orderSundryItems: {
-        with: { sundryItem: true },
+        with: { sundryItem: true, groupBookings: true },
       },
     },
   });
@@ -625,7 +663,7 @@ export async function sendSecretaryNotificationEmail(orderId: string) {
         <div style="margin-top: 12px; padding: 8px 16px;">
           <p style="margin: 0 0 4px; font-size: 11px; text-transform: uppercase; color: ${BRAND.ink2};">Add-ons</p>
           ${(order.orderSundryItems ?? []).map((osi) =>
-            `<p style="margin: 2px 0; font-size: 13px; color: ${BRAND.ink};">${osi.sundryItem?.name ?? 'Item'}${osi.quantity > 1 ? ` x${osi.quantity}` : ''} — ${formatFee(osi.unitPrice * osi.quantity)}</p>`
+            `<p style="margin: 2px 0; font-size: 13px; color: ${BRAND.ink};">${escapeHtml(osi.sundryItem?.name ?? 'Item')}${osi.quantity > 1 ? ` x${osi.quantity}` : ''} — ${formatFee(osi.unitPrice * osi.quantity)}</p>${groupDetailsHtml(osi.groupBookings)}`
           ).join('')}
         </div>` : ''}
         <div style="margin-top: 16px; padding: 12px 16px; background: #eaf7ee; border-radius: 8px;">
@@ -687,17 +725,14 @@ type ExtrasOnlyOrder = {
     quantity: number;
     unitPrice: number;
     sundryItem: { name: string; kind: SundryKind } | null;
+    groupBookings?: EmailGroup[];
   }[];
 };
 
 function extrasItemLines(order: ExtrasOnlyOrder): string {
   return order.orderSundryItems
     .map(
-      (osi) => `
-        <div style="display: flex; justify-content: space-between; padding: 6px 0; font-size: 15px;">
-          <span style="color: ${BRAND.ink};">${escapeHtml(osi.sundryItem?.name ?? 'Item')}${osi.quantity > 1 ? ` x${osi.quantity}` : ''}</span>
-          <span style="font-weight: 600;">${formatFee(osi.unitPrice * osi.quantity)}</span>
-        </div>`,
+      (osi) => `${extraPriceRow({ name: osi.sundryItem?.name ?? 'Item', quantity: osi.quantity, unitPrice: osi.unitPrice }, 'large')}${groupDetailsHtml(osi.groupBookings)}`,
     )
     .join('');
 }

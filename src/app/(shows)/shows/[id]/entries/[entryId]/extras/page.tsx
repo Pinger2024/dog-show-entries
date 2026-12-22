@@ -21,6 +21,9 @@ import { StripeProvider } from '@/components/providers/stripe-provider';
 import { PaymentForm } from '@/app/(shows)/shows/[id]/enter/payment-form';
 import { cn } from '@/lib/utils';
 import { SE_H } from '@/components/show-experience/tokens';
+import { GroupExtrasPanel, type GroupPanelLine } from '@/components/group-bookings/group-extras-panel';
+import { isGroupKind } from '@/lib/sundry-kind';
+import { groupCheckoutPayload } from '@/lib/group-bookings';
 
 /**
  * Add extras to an entry that's already confirmed and paid for — design doc
@@ -39,6 +42,8 @@ export default function AddExtrasPage({
 
   // sundryItemId -> quantity. null quantity (0) means "not selected".
   const [selection, setSelection] = useState<Record<string, number>>({});
+  // Kennel Groups being added, each with its details.
+  const [groups, setGroups] = useState<Array<GroupPanelLine & { sundryItemId: string }>>([]);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [payAmount, setPayAmount] = useState<number | null>(null);
 
@@ -58,12 +63,16 @@ export default function AddExtrasPage({
     return map;
   }, [entry]);
 
-  const items = useMemo(
+  // The lines and each group's details - one owner, as the entry basket.
+  const { sundryItems: items, groupBookings } = useMemo(
     () =>
-      Object.entries(selection)
-        .filter(([, qty]) => qty > 0)
-        .map(([sundryItemId, quantity]) => ({ sundryItemId, quantity })),
-    [selection],
+      groupCheckoutPayload(
+        Object.entries(selection)
+          .filter(([, qty]) => qty > 0)
+          .map(([sundryItemId, quantity]) => ({ sundryItemId, quantity })),
+        groups,
+      ),
+    [selection, groups],
   );
 
   const { data: preview, isFetching: previewLoading } = trpc.orders.previewExtras.useQuery(
@@ -94,7 +103,7 @@ export default function AddExtrasPage({
 
   function handleSubmit() {
     if (!orderId || items.length === 0) return;
-    addExtras.mutate({ orderId, entryId, items });
+    addExtras.mutate({ orderId, entryId, items, groupBookings });
   }
 
   if (entryLoading) {
@@ -183,6 +192,25 @@ export default function AddExtrasPage({
           </p>
         ) : (
           availableItems.map((item) => {
+            if (isGroupKind(item.kind)) {
+              return (
+                <GroupExtrasPanel
+                  key={item.id}
+                  item={item}
+                  groups={groups.filter((g) => g.sundryItemId === item.id)}
+                  alreadyOnOrder={alreadyOnOrder.get(item.id) ?? 0}
+                  onAdd={(details) =>
+                    setGroups((prev) => {
+                      let n = prev.length + 1;
+                      while (prev.some((g) => g.id === `group-${n}`)) n++;
+                      return [...prev, { id: `group-${n}`, sundryItemId: item.id, details }];
+                    })
+                  }
+                  onUpdate={(id, details) => setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, details } : g)))}
+                  onRemove={(id) => setGroups((prev) => prev.filter((g) => g.id !== id))}
+                />
+              );
+            }
             const existing = alreadyOnOrder.get(item.id) ?? 0;
             const selectedQty = selection[item.id] ?? 0;
             const isCheckbox = item.maxPerOrder === 1;

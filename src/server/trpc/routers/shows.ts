@@ -28,6 +28,7 @@ import { publicOrgColumns } from '../public-org-columns';
 import { redactJudgeAssignmentForPublic } from '../public-judge-fields';
 import { toPublicScheduleData } from '../public-show-fields';
 import { isUuid, generateShowSlug } from '@/lib/slugify';
+import { knownSundryKind } from '@/server/services/sundry-selection';
 import { hasUserPurchasedCatalogue, isCatalogueReleasedToExhibitors } from '@/lib/catalogue-utils';
 import { ONLINE_CATALOGUE_ACCESS_KINDS } from '@/lib/sundry-kind';
 import { isCloseDateWithinFloor, entryCloseFloorMessage, resolveEntryCloseExtension } from '@/lib/entry-close-rules';
@@ -1030,7 +1031,8 @@ export const showsRouter = createTRPCRouter({
       return ctx.db.query.sundryItems.findMany({
         where: and(
           eq(sundryItems.showId, showId),
-          eq(sundryItems.enabled, true)
+          eq(sundryItems.enabled, true),
+          knownSundryKind(),
         ),
         orderBy: [asc(sundryItems.sortOrder), asc(sundryItems.createdAt)],
       });

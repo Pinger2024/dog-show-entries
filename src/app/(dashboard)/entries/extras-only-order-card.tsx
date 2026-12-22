@@ -7,6 +7,7 @@ import { formatCurrency } from '@/lib/date-utils';
 import type { RouterOutputs } from '@/server/trpc/router';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { MyGroupBookings } from '@/components/group-bookings/my-group-bookings';
 
 export type ExtrasOnlyOrder = RouterOutputs['orders']['myExtrasOnlyOrders'][number];
 type CataloguePurchase = RouterOutputs['shows']['getMyCataloguePurchases'][number];
@@ -70,6 +71,9 @@ export function ExtrasOnlyOrderCard({
           </div>
         ))}
       </div>
+
+      {/* Kennel Groups on this order - changeable while entries are open */}
+      <MyGroupBookings orderId={order.id} className="border-t px-3 py-3 sm:px-4" />
 
       {catalogue && (
         <div className="border-t bg-se-fresh-soft px-3 py-2.5 sm:px-4">

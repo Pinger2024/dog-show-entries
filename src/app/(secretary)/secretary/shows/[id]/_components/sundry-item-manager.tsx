@@ -18,12 +18,16 @@ import {
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import {
-  SUNDRY_KINDS,
   SUNDRY_KIND_LABELS,
   inferSundryKindFromName,
+  isGroupKind,
   isSundryKind,
+  sundryKindAllowedOnShow,
+  sundryKindsForShow,
   type SundryKind,
 } from '@/lib/sundry-kind';
+import { defaultSundryForGroupKind } from '@/lib/group-bookings';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Table,
   TableBody,
@@ -67,6 +71,29 @@ const COMMON_SUNDRY_PRESETS: Array<{
   { name: 'Club Membership — Junior', kind: 'membership', description: 'Annual membership for under-16s', maxPerOrder: 1 },
 ];
 
+type SundryPreset = (typeof COMMON_SUNDRY_PRESETS)[number];
+
+/** Kennel Group as a quick pick - regional shows only, so the
+ *  secretary finds them in the same list as the catalogue and parking. Name and
+ *  rules text come from their one owner (lib/group-bookings.ts). */
+const GROUP_SUNDRY_PRESETS: SundryPreset[] = (['kennel_group'] as const).map((kind) => {
+  const d = defaultSundryForGroupKind(kind)!;
+  return { name: d.name, kind, description: d.description };
+});
+
+/** The quick picks this show can offer (groups only where the kind is allowed). */
+export function presetsForShow(showRuleset: string | null | undefined): SundryPreset[] {
+  return [...COMMON_SUNDRY_PRESETS, ...GROUP_SUNDRY_PRESETS].filter((p) => sundryKindAllowedOnShow(p.kind, showRuleset));
+}
+
+/** A group's price may be £0 (prices not yet agreed, Mandy 8603) but must be
+ *  typed in; every other quick pick needs a price above £0, as before. */
+export function presetPriceMissing(preset: SundryPreset, raw: string | undefined): boolean {
+  const price = parseFloat(raw ?? '');
+  if (isGroupKind(preset.kind)) return Number.isNaN(price) || price < 0;
+  return !price || price <= 0;
+}
+
 /** "What is this?" - the secretary says what an extra is; Remi never guesses
  *  it from the name afterwards (src/lib/sundry-kind.ts). Native select: it
  *  behaves best on a phone. */
@@ -74,10 +101,13 @@ function KindSelect({
   id,
   value,
   onChange,
+  kinds,
 }: {
   id: string;
   value: SundryKind | '';
   onChange: (kind: SundryKind) => void;
+  /** What this show may offer (sundryKindsForShow) - groups only on regionals. */
+  kinds: readonly SundryKind[];
 }) {
   return (
     <div className="space-y-2">
@@ -93,14 +123,18 @@ function KindSelect({
         <option value="" disabled>
           Choose one...
         </option>
-        {SUNDRY_KINDS.map((k) => (
+        {/* An item's current kind stays listed even if the show can't
+            offer it now, so editing never silently changes it. */}
+        {(value && !kinds.includes(value) ? [...kinds, value] : kinds).map((k) => (
           <option key={k} value={k}>
             {SUNDRY_KIND_LABELS[k]}
           </option>
         ))}
       </select>
       <p className="text-xs text-muted-foreground">
-        This tells Remi what to do with it, for example send parking passes or unlock the catalogue.
+        {isGroupKind(value || null)
+          ? 'Breeders name the kennel, the coat and the dogs when they book. You will see every group on the Kennel & Progeny Groups page, and they print in the catalogue.'
+          : 'This tells Remi what to do with it, for example send parking passes or unlock the catalogue.'}
       </p>
     </div>
   );
@@ -210,7 +244,9 @@ function PresetPicker({
   );
 }
 
-export function SundryItemManager({ showId }: { showId: string }) {
+export function SundryItemManager({ showId, showRuleset }: { showId: string; showRuleset?: string | null }) {
+  const kindsForShow = sundryKindsForShow(showRuleset);
+  const showPresets = presetsForShow(showRuleset);
   const { data: items, isLoading } = trpc.secretary.getSundryItems.useQuery({ showId });
   const utils = trpc.useUtils();
 
@@ -229,7 +265,7 @@ export function SundryItemManager({ showId }: { showId: string }) {
   // Preset picker state — tracks which presets are selected and their prices
   const [presetSelections, setPresetSelections] = useState<Record<string, { selected: boolean; price: string }>>(() => {
     const initial: Record<string, { selected: boolean; price: string }> = {};
-    for (const p of COMMON_SUNDRY_PRESETS) {
+    for (const p of [...COMMON_SUNDRY_PRESETS, ...GROUP_SUNDRY_PRESETS]) {
       initial[p.name] = { selected: false, price: '' };
     }
     return initial;
@@ -365,16 +401,13 @@ export function SundryItemManager({ showId }: { showId: string }) {
   }
 
   function handleAddSelectedPresets() {
-    const selected = COMMON_SUNDRY_PRESETS.filter((p) => presetSelections[p.name]?.selected);
+    const selected = showPresets.filter((p) => presetSelections[p.name]?.selected);
     if (selected.length === 0) {
       toast.error('Select at least one item');
       return;
     }
     // Validate all selected items have a price
-    const missing = selected.filter((p) => {
-      const price = parseFloat(presetSelections[p.name]?.price ?? '');
-      return !price || price <= 0;
-    });
+    const missing = selected.filter((p) => presetPriceMissing(p, presetSelections[p.name]?.price));
     if (missing.length > 0) {
       toast.error(`Set a price for: ${missing.map((m) => m.name).join(', ')}`);
       return;
@@ -427,7 +460,7 @@ export function SundryItemManager({ showId }: { showId: string }) {
             </div>
           ) : (items ?? []).length === 0 ? (
             <PresetPicker
-              presets={COMMON_SUNDRY_PRESETS}
+              presets={showPresets}
               selections={presetSelections}
               onToggle={togglePreset}
               onPriceChange={setPresetPrice}
@@ -443,7 +476,7 @@ export function SundryItemManager({ showId }: { showId: string }) {
               {/* Mobile view */}
               <div className="space-y-2 sm:hidden">
                 {enabledItems.map((item) => {
-                  const needsPrice = item.priceInPence === 0;
+                  const needsPrice = item.priceInPence === 0 && !isGroupKind(item.kind);
                   return (
                     <div key={item.id} className={cn(
                       'flex items-center justify-between gap-3 rounded-lg border p-3',
@@ -523,7 +556,7 @@ export function SundryItemManager({ showId }: { showId: string }) {
                   </TableHeader>
                   <TableBody>
                     {enabledItems.map((item) => {
-                      const needsPrice = item.priceInPence === 0;
+                      const needsPrice = item.priceInPence === 0 && !isGroupKind(item.kind);
                       return (
                         <TableRow key={item.id} className={needsPrice ? 'bg-se-honey-soft' : undefined}>
                           <TableCell>
@@ -622,7 +655,7 @@ export function SundryItemManager({ showId }: { showId: string }) {
             {/* Quick-select presets that aren't already on the show */}
             {(() => {
               const existingNames = new Set((items ?? []).map((i) => i.name));
-              const available = COMMON_SUNDRY_PRESETS.filter((p) => !existingNames.has(p.name));
+              const available = showPresets.filter((p) => !existingNames.has(p.name));
               if (available.length === 0) return null;
               return (
                 <div className="space-y-2">
@@ -666,17 +699,28 @@ export function SundryItemManager({ showId }: { showId: string }) {
             </div>
             <KindSelect
               id="sundry-kind"
+              kinds={kindsForShow}
               value={formKind}
               onChange={(k) => {
                 setFormKind(k);
                 setKindTouched(true);
+                // A Kennel Group starts with its name and the
+                // schedule's rules as the description (she can change both).
+                const preset = defaultSundryForGroupKind(k);
+                if (preset) {
+                  if (!formName.trim()) setFormName(preset.name);
+                  if (!formDescription.trim()) setFormDescription(preset.description);
+                }
               }}
             />
             <div className="space-y-2">
               <Label htmlFor="sundry-desc">Description (optional)</Label>
-              <Input
+              <Textarea
                 id="sundry-desc"
                 placeholder="Shown to exhibitors at checkout"
+                rows={isGroupKind(formKind || null) ? 5 : 2}
+                maxLength={500}
+                className="text-base"
                 value={formDescription}
                 onChange={(e) => setFormDescription(e.target.value)}
               />
@@ -740,6 +784,7 @@ export function SundryItemManager({ showId }: { showId: string }) {
             </div>
             <KindSelect
               id="edit-sundry-kind"
+              kinds={kindsForShow}
               value={formKind}
               onChange={(k) => {
                 setFormKind(k);
@@ -748,8 +793,11 @@ export function SundryItemManager({ showId }: { showId: string }) {
             />
             <div className="space-y-2">
               <Label htmlFor="edit-sundry-desc">Description</Label>
-              <Input
+              <Textarea
                 id="edit-sundry-desc"
+                rows={isGroupKind(formKind || null) ? 5 : 2}
+                maxLength={500}
+                className="text-base"
                 value={formDescription}
                 onChange={(e) => setFormDescription(e.target.value)}
               />

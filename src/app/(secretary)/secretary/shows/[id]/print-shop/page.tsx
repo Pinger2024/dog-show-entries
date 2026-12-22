@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { PENDING_STATUSES, calculatePrintOrderFee } from '@/lib/print-products';
 import { trpc } from '@/lib/trpc';
 import { useShowId } from '../_lib/show-context';
+import { ProgenyReadyReminder } from '../_components/progeny-ready-reminder';
 import { formatCurrency } from '@/lib/date-utils';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -146,6 +147,7 @@ export default function PrintShopPage() {
   if (hasOrders && !showNewOrder && step === 'packages') {
     return (
       <div className="space-y-4">
+        <ProgenyReadyReminder showId={showId} />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className={cn(SE_H, 'font-serif text-lg')}>Print Shop</h2>
@@ -202,6 +204,7 @@ export default function PrintShopPage() {
 
     return (
       <div className="space-y-4">
+        <ProgenyReadyReminder showId={showId} />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className={cn(SE_H, 'font-serif text-lg')}>Print Shop</h2>

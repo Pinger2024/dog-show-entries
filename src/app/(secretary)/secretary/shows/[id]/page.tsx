@@ -76,6 +76,7 @@ import { SE_H } from '@/components/show-experience/tokens';
 import { formatDate } from './_lib/show-utils';
 import { useShowId } from './_lib/show-context';
 import { PhaseActionPanel } from './_components/phase-action-panel';
+import { ProgenyReadyReminder } from './_components/progeny-ready-reminder';
 import { SetupWizard } from './_components/setup-wizard';
 import { ClassManager, BulkClassCreator, AddIndividualClass, VarietyClassQuickAdd } from './_components/class-manager';
 import { SundryItemManager } from './_components/sundry-item-manager';
@@ -122,6 +123,9 @@ export default function OverviewPage() {
 
   return (
     <div className="space-y-6">
+      {/* Regional shows: a Progeny Group is waiting to be confirmed */}
+      <ProgenyReadyReminder showId={showId} />
+
       {/* Phase Action Panel */}
       <PhaseActionPanel />
 
@@ -297,7 +301,7 @@ export default function OverviewPage() {
       {/* Sundry items management */}
       <div id="sundry-items">
         <SecLabel>Sundry Items</SecLabel>
-        <SundryItemManager showId={showId} />
+        <SundryItemManager showId={showId} showRuleset={show.showRuleset} />
       </div>
 
       {/* Delete show (draft only) */}

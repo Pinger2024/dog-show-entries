@@ -11,6 +11,8 @@ import { Confetti } from '@/components/show-experience/confetti';
 import type { catalogueNoteFor } from '@/lib/sundry-kind';
 import { CatalogueNote } from './catalogue-note';
 import { seeOrderLaterCopy } from '@/lib/sign-in';
+import { GroupBookingSummary } from '@/components/group-bookings/group-booking-form';
+import type { GroupBookingDetails } from '@/lib/group-bookings';
 
 export interface ExtrasOnlyConfirmationProps {
   firstName?: string | null;
@@ -25,6 +27,8 @@ export interface ExtrasOnlyConfirmationProps {
   orderId: string | null;
   paymentAmount: number;
   items: { sundryItemId: string; name: string; quantity: number; unitPrice: number }[];
+  /** Kennel Groups booked, each with its dogs. */
+  groups?: { id: string; name: string; unitPrice: number; details: GroupBookingDetails }[];
   /** What to tell them about a catalogue - from `catalogueNoteFor`
    *  (lib/sundry-kind.ts), the same answer the receipt email gives. */
   catalogueNote: ReturnType<typeof catalogueNoteFor>;
@@ -49,6 +53,7 @@ export function ExtrasOnlyConfirmation({
   orderId,
   paymentAmount,
   items,
+  groups = [],
   catalogueNote,
   hasParking,
 }: ExtrasOnlyConfirmationProps) {
@@ -113,6 +118,12 @@ export function ExtrasOnlyConfirmation({
                   <span className="shrink-0 text-se-ink3">
                     {formatCurrency(item.unitPrice * item.quantity)}
                   </span>
+                </div>
+              ))}
+              {groups.map((g) => (
+                <div key={g.id} className="flex justify-between gap-3">
+                  <GroupBookingSummary details={g.details} className="flex-1" />
+                  <span className="shrink-0 text-se-ink3">{formatCurrency(g.unitPrice)}</span>
                 </div>
               ))}
             </div>

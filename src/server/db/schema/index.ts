@@ -67,7 +67,7 @@ export { showBreeds, showBreedsRelations } from './show-breeds';
 export { users, usersRelations } from './users';
 export { accounts, sessions, verificationTokens } from './auth';
 export { dogs, dogsRelations } from './dogs';
-export { entries, entriesRelations, catalogueNumberAsc } from './entries';
+export { entries, entriesRelations, catalogueNumberAsc, catalogueEntriesWhere } from './entries';
 export { entryClasses, entryClassesRelations } from './entry-classes';
 export { results, resultsRelations } from './results';
 export { judges, judgesRelations } from './judges';
@@ -121,6 +121,15 @@ export {
   orderSundryItems,
   orderSundryItemsRelations,
 } from './order-sundry-items';
+export {
+  orderGroupBookings,
+  orderGroupBookingsRelations,
+} from './order-group-bookings';
+export {
+  showProgenyGroups,
+  showProgenyGroupsRelations,
+  progenyParentRoleEnum,
+} from './show-progeny-groups';
 export { invitations, invitationsRelations } from './invitations';
 export { shareEvents, shareEventsRelations } from './share-events';
 export {

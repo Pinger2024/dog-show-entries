@@ -65,12 +65,18 @@ import { CatalogueJudging } from '@/components/catalogue/catalogue-judging';
 import { CatalogueRingside } from '@/components/catalogue/catalogue-ringside';
 import type {
   CatalogueEntry,
+  CatalogueKennelGroup,
   CatalogueShowInfo,
   ShowSponsorInfo,
   ShowClassInfo,
 } from '@/components/catalogue/catalogue-types';
 import type { MarkedResult, MarkedAchievement } from '@/components/catalogue/catalogue-marked';
 import { catalogueNumberRule } from '@/lib/catalogue-number-rule';
+import { sortGroupsForCatalogue } from '@/lib/group-bookings';
+import { listBookedGroupsForShow, type BookedGroup } from '@/server/services/group-bookings';
+import { resolveGroupDogs, type GroupDogCandidate } from '@/lib/group-bookings';
+import { findProgenyGroupCandidates, progenyGroupsForCatalogue } from '@/lib/progeny-groups';
+import { listConfirmedProgenyGroups, toProgenyEntryInputs } from '@/server/services/progeny-groups';
 
 // 'judge-copy' — the SV/WUSV regional catalogue re-rendered post-results
 // with the write-in placings/grading grid filled in with the real result,
@@ -248,6 +254,21 @@ export function computeSnapshotHash(snapshot: CatalogueSnapshot): string {
 
 // ── Build ────────────────────────────────────────────────────────────────
 
+/** Booked Kennel Groups as the catalogue prints them, in catalogue order, each
+ *  dog resolved (resolveGroupDogs) against the entries THIS catalogue prints. */
+function orderGroupsForCatalogue(
+  groups: readonly BookedGroup[],
+  candidates: readonly GroupDogCandidate[],
+): CatalogueKennelGroup[] {
+  return sortGroupsForCatalogue(groups).map((g) => ({
+    coat: g.coat,
+    kennelName: g.kennelName,
+    bookerName: g.booker.name,
+    // In the snapshot, so its hash changes when a number does.
+    dogs: resolveGroupDogs(g.dogs, candidates).map((d) => ({ name: d.name, catalogueNumber: d.catalogueNumber })),
+  }));
+}
+
 export async function buildCatalogueSnapshot(db: Database, showId: string): Promise<CatalogueSnapshot> {
   const show = await db.query.shows.findFirst({
     where: eq(schema.shows.id, showId),
@@ -284,7 +305,7 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
       // format's needs. `absentees` is derived at render time by filtering
       // this set the same way paidConfirmedAbsentNonJhWhere would.
       db.query.entries.findMany({
-        where: and(eq(schema.entries.showId, showId), eq(schema.entries.status, 'confirmed'), isNull(schema.entries.deletedAt)),
+        where: schema.catalogueEntriesWhere(showId),
         with: {
           dog: {
             with: {
@@ -324,6 +345,31 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
         orderBy: [asc(schema.catalogueAdverts.sortOrder)],
       }),
     ]);
+
+  // Kennel Groups - the same "booked" the secretary's report uses
+  // (paid order, linked to its paid line). Regional shows only.
+  const bookedGroups = show.showRuleset === 'wusv' ? await listBookedGroupsForShow(db, showId) : [];
+  const catalogueGroups = orderGroupsForCatalogue(
+    bookedGroups,
+    entries.flatMap((e) =>
+      e.dog ? [{ entryId: e.id, dogId: e.dog.id, registeredName: e.dog.registeredName, catalogueNumber: e.catalogueNumber }] : [],
+    ),
+  );
+
+  // Progeny Groups - the ones the secretary confirmed, each with the
+  // offspring whose owners ticked the box, worked out from THESE entries
+  // (the same owner as her card: services/progeny-groups.ts). In the
+  // snapshot, so the hash changes when a group, an offspring or a number does.
+  const catalogueProgenyGroups =
+    show.showRuleset === 'wusv'
+      ? progenyGroupsForCatalogue(
+          findProgenyGroupCandidates(toProgenyEntryInputs(entries), await listConfirmedProgenyGroups(db, showId)),
+        ).map((g) => ({
+          role: g.role,
+          parentName: g.parentName,
+          dogs: g.offspring.map((o) => ({ name: o.registeredName, catalogueNumber: o.catalogueNumber })),
+        }))
+      : [];
 
   const showDonationRows = await db.query.showDonations.findMany({
     where: eq(schema.showDonations.showId, showId),
@@ -581,6 +627,10 @@ export async function buildCatalogueSnapshot(db: Database, showId: string): Prom
     skipTrophiesPage: classSponsorships.length > 0,
     customStatements: scheduleData?.customStatements,
     donations: showDonationRows.length > 0 ? showDonationRows.map((d) => ({ name: d.donorName, affix: d.affix })) : undefined,
+    // Spread, not `groupBookings: undefined`: canonicalStringify hashes an
+    // undefined key, which would change every existing show's snapshot hash.
+    ...(catalogueGroups.length > 0 ? { kennelGroups: catalogueGroups } : {}),
+    ...(catalogueProgenyGroups.length > 0 ? { progenyGroups: catalogueProgenyGroups } : {}),
     allShowClasses: allShowClasses.length > 0 ? allShowClasses : undefined,
     welcomeNote: scheduleData?.welcomeNote,
     outsideAttraction: scheduleData?.outsideAttraction === true ? true : undefined,

@@ -45,6 +45,10 @@ const NOT_A_DOG_HISTORY_VIEW: Record<string, string> = {
   'src/server/services/show-metrics.ts': "a show's money",
   'src/server/services/regional-entry.ts': 'entry rule: one regional entry per dog',
   'src/server/services/test-data-generator.ts': 'test data',
+  'src/server/services/group-bookings.ts':
+    "a show's entries for its catalogue and its secretary's group-dog picker; exhibitor-facing reads return names only (group-bookings-edit-and-numbers test)",
+  'src/server/services/progeny-groups.ts':
+    "whether one entry has a dog (the Progeny Group tickbox), and a show's entries for its secretary and catalogue; nothing reaches an exhibitor (public-data-privacy test)",
 };
 
 const READS_A_DOGS_ENTRIES = /entries\.dogId/;

@@ -42,6 +42,9 @@ import { hasJudgingConflict } from '@/lib/judge-exhibitor-conflict';
 import { entryAgeError } from '@/lib/date-utils';
 import { svCoatDisplayName } from '@/lib/class-labels';
 import { dogAccessCondition } from '@/server/dog-access';
+import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
+import { setProgenyGroupConsent } from '@/server/services/progeny-groups';
+import { scheduleCatalogueRefresh } from '@/server/services/catalogue-jobs';
 
 export const entriesRouter = createTRPCRouter({
   create: protectedProcedure
@@ -52,6 +55,8 @@ export const entriesRouter = createTRPCRouter({
         classIds: z.array(z.string().uuid()).min(1),
         handlerId: z.string().uuid().optional(),
         isNfc: z.boolean().default(false),
+        /** Regional shows: the Progeny Group tickbox (lib/progeny-groups.ts). */
+        progenyGroupConsent: z.boolean().default(false),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -351,6 +356,10 @@ export const entriesRouter = createTRPCRouter({
           handlerId: input.handlerId ?? null,
           isNfc: input.isNfc,
           totalFee: newClassesFee,
+          progenyGroupConsent: progenyGroupConsentToStore(
+            { showRuleset: show.showRuleset, entryType: 'standard', hasDog: true },
+            input.progenyGroupConsent,
+          ),
         })
         .returning();
 
@@ -503,6 +512,9 @@ export const entriesRouter = createTRPCRouter({
           order: {
             with: {
               orderSundryItems: {
+                // Kennel Groups are read via orders.myGroupBookings
+                // (names only) - never this relation, which holds the
+                // secretary's entry links.
                 with: { sundryItem: true },
               },
             },
@@ -734,6 +746,24 @@ export const entriesRouter = createTRPCRouter({
       await renumberAfterRemoval(ctx.db, entry.showId);
 
       return updated!;
+    }),
+
+  /**
+   * The exhibitor ticks or unticks their own entry's Progeny Group box
+   * (regional shows; Mandy, 16 Dec 2026) until entries close - the one
+   * writer, services/progeny-groups.ts. Returns only this entry's own value.
+   */
+  setProgenyGroupConsent: protectedProcedure
+    .input(z.object({ entryId: z.string().uuid(), consent: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const updated = await setProgenyGroupConsent(ctx.db, {
+        entryId: input.entryId,
+        consent: input.consent,
+        changer: { by: 'exhibitor', userId: ctx.session.user.id },
+      });
+      // A confirmed Progeny Group prints its ticked dogs in the catalogue.
+      scheduleCatalogueRefresh(ctx.db, updated.showId, 'progeny-consent');
+      return { entryId: updated.entryId, progenyGroupConsent: updated.progenyGroupConsent };
     }),
 
   // ── Entry editing (class changes) ────────────────────────

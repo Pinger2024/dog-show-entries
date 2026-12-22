@@ -1,6 +1,23 @@
 import { z } from 'zod';
-import { SUNDRY_KINDS } from '@/lib/sundry-kind';
+import { SUNDRY_KINDS, isGroupKind, sundryKindAllowedOnShow, type SundryKind } from '@/lib/sundry-kind';
+import { groupBookingDetailsSchema } from '@/lib/group-bookings';
+import {
+  groupBookingsReferenceItem,
+  groupDogCandidates,
+  linesIncludeGroups,
+  linkGroupDog,
+  listBookedGroupsWithDogs,
+  updateGroupBooking,
+  writeOrderSundryLines,
+} from '@/server/services/group-bookings';
 import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
+import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
+import {
+  confirmProgenyGroup,
+  listProgenyGroupCandidates,
+  removeProgenyGroup,
+  setProgenyGroupConsent,
+} from '@/server/services/progeny-groups';
 import { findPersonByEmail } from '@/server/services/people';
 import { loadSvResultsData } from '@/server/services/sv-results-data';
 import { loadSvMeasurementSheet } from '@/server/services/sv-measurement';
@@ -203,6 +220,17 @@ function statusFromEntries(orderEntries: ReadonlyArray<{ status: string }>): str
   if (orderEntries.some((e) => e.status === 'confirmed')) return 'confirmed';
   if (orderEntries.every((e) => e.status === 'withdrawn')) return 'withdrawn';
   return orderEntries[0]?.status ?? 'pending';
+}
+
+/** Refuse a sundry kind the show can't have (groups on a non-regional show). */
+async function assertSundryKindsAllowed(db: Database, showId: string, kinds: readonly SundryKind[]) {
+  const show = await db.query.shows.findFirst({ where: eq(shows.id, showId), columns: { showRuleset: true } });
+  if (kinds.some((k) => !sundryKindAllowedOnShow(k, show?.showRuleset))) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Kennel Groups can only be offered at regional shows.',
+    });
+  }
 }
 
 export const secretaryRouter = createTRPCRouter({
@@ -1719,11 +1747,70 @@ export const secretaryRouter = createTRPCRouter({
         };
       });
 
+      // Kennel Groups booked — the same "booked" the catalogue
+      // prints (services/group-bookings.ts).
+      // Each dog resolved to its entry (catalogue number) - secretary only.
+      const groupBookings = (await listBookedGroupsWithDogs(ctx.db, input.showId)).map((g) => ({
+        id: g.id,
+        coat: g.coat,
+        kennelName: g.kennelName,
+        dogs: g.dogs,
+        resolvedDogs: g.resolvedDogs,
+        itemName: g.itemName,
+        booker: g.booker,
+      }));
+
       return {
         sundrySections: sections,
         classSponsors: classSponsorEntries,
         showSponsors: showSponsorEntries,
+        groupBookings,
       };
+    }),
+
+  /** A secretary corrects a Kennel Group's details (names, coat,
+   *  kennel) - through the one writer, services/group-bookings.ts. */
+  updateGroupBooking: secretaryProcedure
+    .input(
+      z.object({
+        showId: z.string().uuid(),
+        id: z.string().uuid(),
+        details: groupBookingDetailsSchema,
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const updated = await updateGroupBooking(ctx.db, { id: input.id, showId: input.showId, details: input.details });
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'group-booking-update'); // groups print in a closed show's catalogue
+      return updated;
+    }),
+
+  /** The show's confirmed entries, for "which entry is this group dog?" -
+   *  secretary only; exhibitors never see other people's entries. */
+  groupDogCandidates: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const rows = await groupDogCandidates(ctx.db, input.showId);
+      return rows.sort((a, b) => Number(a.catalogueNumber ?? 1e9) - Number(b.catalogueNumber ?? 1e9) || a.registeredName.localeCompare(b.registeredName, 'en-GB'));
+    }),
+
+  /** The secretary says which entry a group dog is (null = back to matching by name). */
+  linkGroupDog: secretaryProcedure
+    .input(
+      z.object({
+        showId: z.string().uuid(),
+        id: z.string().uuid(),
+        dogIndex: z.number().int().min(0),
+        dogName: z.string().max(200),
+        entryId: z.string().uuid().nullable(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      await linkGroupDog(ctx.db, input);
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'group-dog-link');
+      return { ok: true };
     }),
 
   // ── RKC registration flags (NAF/TAF/CNAF) ──────────────────
@@ -1777,6 +1864,63 @@ export const secretaryRouter = createTRPCRouter({
         });
 
       return updated;
+    }),
+
+  /**
+   * The secretary ticks or unticks an entry's Progeny Group box (regional
+   * shows) - an owner rings to say yes or no. Any time, unlike the exhibitor.
+   * The one writer: services/progeny-groups.ts.
+   */
+  setEntryProgenyGroupConsent: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid(), entryId: z.string().uuid(), consent: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const updated = await setProgenyGroupConsent(ctx.db, {
+        entryId: input.entryId,
+        consent: input.consent,
+        changer: { by: 'secretary', showId: input.showId },
+      });
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'progeny-consent');
+      return updated;
+    }),
+
+  /**
+   * The show's Progeny Groups for the Kennel & Progeny Groups page:
+   * confirmed, ready to confirm, and could-be groups, each with its
+   * offspring worked out live from the entries and - when the sire or dam is
+   * itself entered - its owner's name and email. SECRETARY ONLY: owners'
+   * contact details and other people's dogs. Never expose this to exhibitors.
+   */
+  getProgenyGroups: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      return listProgenyGroupCandidates(ctx.db, input.showId);
+    }),
+
+  /** Confirm a Progeny Group that is ready (worked out again server-side;
+   *  confirming twice changes nothing). It then prints in the catalogue. */
+  confirmProgenyGroup: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid(), candidateKey: z.string().min(1).max(300) }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const res = await confirmProgenyGroup(ctx.db, {
+        showId: input.showId,
+        candidateKey: input.candidateKey,
+        userId: ctx.session.user.id,
+      });
+      if (!res.alreadyConfirmed) scheduleCatalogueRefresh(ctx.db, input.showId, 'progeny-group-confirm');
+      return res;
+    }),
+
+  /** Take a confirmed Progeny Group off (and out of the catalogue). */
+  removeProgenyGroup: secretaryProcedure
+    .input(z.object({ showId: z.string().uuid(), groupId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      const res = await removeProgenyGroup(ctx.db, { showId: input.showId, groupId: input.groupId });
+      scheduleCatalogueRefresh(ctx.db, input.showId, 'progeny-group-remove');
+      return res;
     }),
 
   // ── Class transfer ─────────────────────────────────────────
@@ -3730,6 +3874,9 @@ export const secretaryRouter = createTRPCRouter({
         taf: z.boolean().default(false),
         cnaf: z.boolean().default(false),
         atcNumber: z.string().max(32).optional(),
+        /** Regional shows: the Progeny Group tickbox, as the exhibitor's
+         *  checkout asks it (lib/progeny-groups.ts). */
+        progenyGroupConsent: z.boolean().default(false),
         paymentMethod: z.enum(MANUAL_PAYMENT_METHODS).default(DEFAULT_MANUAL_PAYMENT_METHOD),
         /** The Add Entry dialog's member choice (Mandy, 30 Sept 2026) — an RKC
          *  discount group or a regional membership, priced by
@@ -3890,6 +4037,16 @@ export const secretaryRouter = createTRPCRouter({
           priceInPence: item.unitPrice,
           quantity: item.quantity,
         }));
+        // A Kennel Group needs its details (kennel, coat,
+        // dogs) and this dialog has no form for them yet - refuse before
+        // anything is written rather than book a group with no details.
+        if (await linesIncludeGroups(ctx.db, sundryInputs)) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message:
+              "Kennel Groups can't be added to a manual entry. The exhibitor can book them online from the show's entry page (no dog needed).",
+          });
+        }
       }
 
       // ONE owner for what a manual entry costs — the same function the "Add
@@ -3937,6 +4094,10 @@ export const secretaryRouter = createTRPCRouter({
           taf: input.taf,
           cnaf: input.cnaf,
           atcNumber: formatAtcNumber(input.atcNumber),
+          progenyGroupConsent: progenyGroupConsentToStore(
+            { showRuleset: show.showRuleset, entryType: 'standard', hasDog: true },
+            input.progenyGroupConsent,
+          ),
           totalFee: classFee,
           orderId: order!.id,
           status: 'confirmed',
@@ -3962,17 +4123,15 @@ export const secretaryRouter = createTRPCRouter({
       // (register §6: this path used to compute highest+1 itself, dog-blind).
       await syncCatalogueNumbers(ctx.db, input.showId);
 
-      // Create sundry item records
-      if (selectedSundryItems.length > 0) {
-        await ctx.db.insert(orderSundryItems).values(
-          selectedSundryItems.map((s) => ({
-            orderId: order!.id,
-            sundryItemId: s.id,
-            quantity: s.quantity,
-            unitPrice: s.priceInPence,
-          }))
-        );
-      }
+      // Create sundry item records - the one writer (services/group-bookings.ts).
+      await writeOrderSundryLines(ctx.db, {
+        orderId: order!.id,
+        lines: selectedSundryItems.map((s) => ({
+          sundryItemId: s.id,
+          quantity: s.quantity,
+          unitPrice: s.priceInPence,
+        })),
+      });
 
       // Create a payment record (manual — no Stripe), linked to the order
       await ctx.db.insert(payments).values({
@@ -5861,6 +6020,9 @@ export const secretaryRouter = createTRPCRouter({
     }),
 
   // ── Sundry Items CRUD ────────────────────────────────────
+  // Kennel Groups are regional-show extras only — every write of a
+  // kind below goes through assertSundryKindsAllowed (rule owner:
+  // sundryKindAllowedOnShow in lib/sundry-kind.ts).
 
   getSundryItems: secretaryProcedure
     .input(z.object({ showId: z.string().uuid() }))
@@ -5887,6 +6049,7 @@ export const secretaryRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      await assertSundryKindsAllowed(ctx.db, input.showId, [input.kind]);
 
       // Get next sort order
       const existing = await ctx.db.query.sundryItems.findMany({
@@ -5929,6 +6092,28 @@ export const secretaryRouter = createTRPCRouter({
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
 
       const { id, showId, ...updates } = input;
+      if (updates.kind) {
+        await assertSundryKindsAllowed(ctx.db, showId, [updates.kind]);
+        // A group's details live beside its order lines, so an item that has
+        // been bought can't switch into or out of being a group.
+        const current = await ctx.db.query.sundryItems.findFirst({
+          where: and(eq(sundryItems.id, id), eq(sundryItems.showId, showId)),
+          columns: { kind: true },
+        });
+        if (current && isGroupKind(current.kind) !== isGroupKind(updates.kind)) {
+          const [bought] = await ctx.db
+            .select({ count: sql<number>`count(*)` })
+            .from(orderSundryItems)
+            .where(eq(orderSundryItems.sundryItemId, id));
+          if (Number(bought?.count ?? 0) > 0) {
+            throw new TRPCError({
+              code: 'BAD_REQUEST',
+              message:
+                "This item has already been bought, so it can't be changed to or from a Kennel Group. Add a new item instead.",
+            });
+          }
+        }
+      }
       const [updated] = await ctx.db
         .update(sundryItems)
         .set(updates)
@@ -5955,7 +6140,9 @@ export const secretaryRouter = createTRPCRouter({
 
       const refCount = Number(references[0]?.count ?? 0);
 
-      if (refCount > 0) {
+      // A Kennel Group waiting on an add-extras payment holds the
+      // item without a line yet - hide it too, never break that payment.
+      if (refCount > 0 || (await groupBookingsReferenceItem(ctx.db, input.id))) {
         // Soft delete: disable instead
         await ctx.db
           .update(sundryItems)
@@ -5988,6 +6175,7 @@ export const secretaryRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       await verifyShowAccess(ctx.db, ctx.session.user.id, input.showId, { callerIsAdmin: ctx.callerIsAdmin });
+      await assertSundryKindsAllowed(ctx.db, input.showId, input.items.map((i) => i.kind));
 
       // Get next sort order
       const existing = await ctx.db.query.sundryItems.findMany({

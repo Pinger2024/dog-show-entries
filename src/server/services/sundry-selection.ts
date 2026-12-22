@@ -25,6 +25,18 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import type { db as Database } from '@/server/db';
 import { sundryItems } from '@/server/db/schema';
+import { SUNDRY_KINDS } from '@/lib/sundry-kind';
+
+/**
+ * An item whose kind this build still knows. A database from an earlier
+ * build can hold a retired kind ('progeny_group', 16 Dec 2026 - Progeny
+ * Groups are found by the organisers, never sold); such an item is never on
+ * sale, here or in the public list (shows.getSundryItems), even if someone
+ * switches it back on.
+ */
+export function knownSundryKind() {
+  return inArray(sundryItems.kind, [...SUNDRY_KINDS]);
+}
 
 export type SundrySelectionInput = {
   sundryItemId: string;
@@ -109,6 +121,7 @@ export async function validateSundrySelection(
       inArray(sundryItems.id, requestedIds),
       eq(sundryItems.showId, showId),
       eq(sundryItems.enabled, true),
+      knownSundryKind(),
     ),
   });
   const availableMap = new Map(availableItems.map((i) => [i.id, i]));

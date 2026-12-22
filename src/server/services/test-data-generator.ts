@@ -9,6 +9,7 @@ import { db } from '@/server/db';
 import { eq, asc, sql, and, isNull, inArray } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
 import { VETERAN_MIN_AGE_MONTHS } from '@/lib/date-utils';
+import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
 
 // ── Realistic UK kennel prefixes and suffixes ──
 
@@ -683,6 +684,11 @@ export async function populateShowWithTestData(opts: PopulateOptions): Promise<P
           catalogueNumber: isNfc ? null : String(catNumCounter++),
           catalogueRequested: planned.catalogueRequested,
           totalFee: planned.totalFee,
+          // Generated entries never tick the Progeny Group box (one owner).
+          progenyGroupConsent: progenyGroupConsentToStore(
+            { showRuleset: show.showRuleset, entryType: 'standard', hasDog: true },
+            false,
+          ),
         };
       })
     ).returning({ id: schema.entries.id });

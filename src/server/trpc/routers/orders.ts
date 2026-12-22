@@ -62,6 +62,20 @@ import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
 import { formatAtcNumber } from '@/lib/registration-flags';
 import { specialAwardClassFee } from '@/lib/class-labels';
 import { dogAccessCondition } from '@/server/dog-access';
+import { groupBookingDetailsSchema, groupBookingInputSchema } from '@/lib/group-bookings';
+import {
+  listMyGroupBookings,
+  prepareGroupBookings,
+  stageGroupBookings,
+  updateGroupBookingAsBooker,
+  writeOrderSundryLines,
+} from '@/server/services/group-bookings';
+import { scheduleCatalogueRefresh } from '@/server/services/catalogue-jobs';
+import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
+
+/** Kennel Group details, one per group booked (British Sieger).
+ *  Checked against the group lines by the one writer, services/group-bookings. */
+const groupBookingsInput = z.array(groupBookingInputSchema).max(20).default([]);
 
 const cartEntrySchema = z.object({
   entryType: z.enum(['standard', 'junior_handler']).default('standard'),
@@ -74,6 +88,9 @@ const cartEntrySchema = z.object({
   taf: z.boolean().default(false),
   cnaf: z.boolean().default(false),
   atcNumber: z.string().max(32).optional(),
+  /** Regional shows: the Progeny Group tickbox (lib/progeny-groups.ts).
+   *  Stored only where it applies - progenyGroupConsentToStore. */
+  progenyGroupConsent: z.boolean().default(false),
   // Junior handler fields
   handlerName: z.string().optional(),
   handlerDob: z.string().optional(),
@@ -96,6 +113,8 @@ const checkoutInputSchema = z.object({
     sundryItemId: z.string().uuid(),
     quantity: z.number().int().min(1),
   })).default([]),
+  /** The details of each Kennel Group among sundryItems. */
+  groupBookings: groupBookingsInput,
   /** Channel the exhibitor arrived from (from the show page's ?src= param). */
   referralSource: z
     .string()
@@ -761,6 +780,11 @@ async function placeOrder(
 
   totalAmount += sundryTotal;
 
+  // Kennel Group details must match the group lines - checked now,
+  // before the order or any payment exists, by the same function the writer
+  // runs (services/group-bookings.ts).
+  await prepareGroupBookings(db, { lines: validatedSundryItems, groupBookings: input.groupBookings });
+
   // Platform handling fee (£1 + 1% of subtotal) — the exhibitor pays
   // totalAmount + platformFee at Stripe. Fee is 0 for £0 orders so
   // free entries bypass Stripe entirely.
@@ -824,6 +848,10 @@ async function placeOrder(
         taf: entryInput.taf,
         cnaf: entryInput.cnaf,
         atcNumber: formatAtcNumber(entryInput.atcNumber),
+        progenyGroupConsent: progenyGroupConsentToStore(
+          { showRuleset: show.showRuleset, entryType: entryInput.entryType, hasDog: !!entryInput.dogId },
+          entryInput.progenyGroupConsent,
+        ),
       })
       .returning();
 
@@ -882,17 +910,12 @@ async function placeOrder(
     });
   }
 
-  // Create order sundry items
-  if (validatedSundryItems.length > 0) {
-    await db.insert(orderSundryItems).values(
-      validatedSundryItems.map((s) => ({
-        orderId: order!.id,
-        sundryItemId: s.sundryItemId,
-        quantity: s.quantity,
-        unitPrice: s.unitPrice,
-      }))
-    );
-  }
+  // Create order sundry items (and each group's details) - the one writer.
+  await writeOrderSundryLines(db, {
+    orderId: order!.id,
+    lines: validatedSundryItems,
+    groupBookings: input.groupBookings,
+  });
 
   // Free entries (£0) — skip Stripe, auto-confirm
   if (totalAmount === 0) {
@@ -986,6 +1009,7 @@ const guestCheckoutInputSchema = z.object({
   sundryItems: z
     .array(z.object({ sundryItemId: z.string().uuid(), quantity: z.number().int().min(1) }))
     .min(1),
+  groupBookings: groupBookingsInput,
   referralSource: z.string().regex(/^[a-z0-9_-]+$/i).max(32).optional(),
   buyer: z.object({
     name: z.string().trim().min(2).max(120),
@@ -1069,6 +1093,7 @@ export const ordersRouter = createTRPCRouter({
           showId: input.showId,
           entries: [],
           sundryItems: input.sundryItems,
+          groupBookings: input.groupBookings,
           referralSource: input.referralSource,
         }),
         { cancelStaleOrders: false, buyer: 'guest' },
@@ -1169,6 +1194,8 @@ export const ordersRouter = createTRPCRouter({
             quantity: z.number().int().min(1),
           })
         ).min(1),
+        /** The details of each Kennel Group among items. */
+        groupBookings: groupBookingsInput,
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1193,16 +1220,17 @@ export const ordersRouter = createTRPCRouter({
         });
       }
 
+      // Group details must match the group lines - refused here, before any
+      // write or payment (services/group-bookings.ts, the one writer).
+      await prepareGroupBookings(ctx.db, { lines: pricing.lines, groupBookings: input.groupBookings });
+
       // Free-only extras (gross 0): apply immediately, no Stripe involved.
       if (pricing.grossPence === 0) {
-        await ctx.db.insert(orderSundryItems).values(
-          pricing.lines.map((line) => ({
-            orderId: input.orderId,
-            sundryItemId: line.sundryItemId,
-            quantity: line.quantity,
-            unitPrice: line.unitPrice,
-          }))
-        );
+        const { orderSundryItemIds } = await writeOrderSundryLines(ctx.db, {
+          orderId: input.orderId,
+          lines: pricing.lines,
+          groupBookings: input.groupBookings,
+        });
 
         await ctx.db
           .update(orders)
@@ -1224,7 +1252,7 @@ export const ordersRouter = createTRPCRouter({
           },
         });
 
-        sendExtrasAddedEmail(input.orderId, input.entryId, pricing.lines, pricing.platformFeePence).catch((err) =>
+        sendExtrasAddedEmail(input.orderId, input.entryId, pricing.lines, pricing.platformFeePence, orderSundryItemIds).catch((err) =>
           console.error('[orders.addExtras] Extras email failed:', err)
         );
 
@@ -1254,14 +1282,25 @@ export const ordersRouter = createTRPCRouter({
         pendingExtras,
       });
 
-      await ctx.db.insert(payments).values({
+      const [stagingPayment] = await ctx.db.insert(payments).values({
         orderId: input.orderId,
         entryId: input.entryId,
         stripePaymentId: pi.id,
         amount: pricing.grossPence,
         status: 'pending',
         type: 'adjustment',
-      });
+      }).returning({ id: payments.id });
+
+      // The webhook writes the lines on success; any group details are held
+      // against this payment until then (invisible until linked).
+      if (input.groupBookings.length > 0) {
+        await stageGroupBookings(ctx.db, {
+          orderId: input.orderId,
+          paymentId: stagingPayment!.id,
+          lines: pricing.lines,
+          groupBookings: input.groupBookings,
+        });
+      }
 
       return {
         requiresPayment: true as const,
@@ -1307,6 +1346,24 @@ export const ordersRouter = createTRPCRouter({
             ? input.cursor + input.limit
             : null,
       };
+    }),
+
+  /** The signed-in person's own Kennel Groups (names only), each
+   *  saying whether they can still change it (entries open). */
+  myGroupBookings: protectedProcedure.query(({ ctx }) => listMyGroupBookings(ctx.db, ctx.session.user.id)),
+
+  /** The booker changes their own group while entries are open - the same
+   *  writer as the secretary's edit (services/group-bookings.ts). */
+  updateMyGroupBooking: protectedProcedure
+    .input(z.object({ id: z.string().uuid(), details: groupBookingDetailsSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const updated = await updateGroupBookingAsBooker(ctx.db, {
+        id: input.id,
+        userId: ctx.session.user.id,
+        details: input.details,
+      });
+      scheduleCatalogueRefresh(ctx.db, updated.showId, 'group-booking-update');
+      return updated;
     }),
 
   // Orders the calling exhibitor placed for extras ONLY — a catalogue, parking

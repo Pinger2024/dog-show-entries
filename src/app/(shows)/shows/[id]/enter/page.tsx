@@ -67,6 +67,8 @@ import {
 } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { RegistrationFlagsField } from '@/components/shows/registration-flags-field';
+import { ProgenyConsentCheckbox } from '@/components/progeny-groups/progeny-consent-checkbox';
+import { progenyGroupConsentAsked } from '@/lib/progeny-groups';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
@@ -88,8 +90,12 @@ import {
   buyerDetailsValid,
   signedOutNeedsSignIn,
   entryTypeOptionCount,
+  checkoutExtras,
   type WizardStep,
 } from './use-entry-cart';
+import { GroupExtrasPanel } from '@/components/group-bookings/group-extras-panel';
+import { GroupBookingSummary } from '@/components/group-bookings/group-booking-form';
+import { isGroupKind } from '@/lib/sundry-kind';
 import { signInHref } from '@/lib/sign-in';
 import { ExtrasOnlyConfirmation } from './extras-only-confirmation';
 import { SecLabel, Chip, Eyebrow, SEButton, SECard, SEDarkPanel } from '@/components/show-experience/kit';
@@ -323,7 +329,7 @@ export default function EnterShowPage() {
   // confirmation. Otherwise leave them where they are to carry on / retry.
   useEffect(() => {
     // A cart of extras with no dog has no entries but IS a real payment.
-    if (cart.entries.length === 0 && cart.sundryItems.length === 0) return;
+    if (cart.entries.length === 0 && cart.extrasCount === 0) return;
     const snap = loadPaymentSnapshot(idOrSlug);
     if (!snap) return;
     let cancelled = false;
@@ -670,6 +676,14 @@ export default function EnterShowPage() {
         });
       }
     }
+    // Same for each Kennel Group in the basket.
+    for (const group of cart.groupBookings) {
+      const serverItem = sundryItemsData.find((s) => s.id === group.sundryItemId);
+      if (!serverItem) continue;
+      if (serverItem.priceInPence !== group.unitPrice || serverItem.name !== group.name) {
+        cart.updateGroupBooking(group.id, { unitPrice: serverItem.priceInPence, name: serverItem.name });
+      }
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sundryItemsData]);
 
@@ -682,13 +696,13 @@ export default function EnterShowPage() {
 
   // Warn user before leaving the page if they have entries in the cart
   useEffect(() => {
-    if ((cart.entries.length === 0 && cart.sundryItems.length === 0) || cart.step === 'confirmation') return;
+    if ((cart.entries.length === 0 && cart.extrasCount === 0) || cart.step === 'confirmation') return;
     function handleBeforeUnload(e: BeforeUnloadEvent) {
       e.preventDefault();
     }
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [cart.entries.length, cart.sundryItems.length, cart.step]);
+  }, [cart.entries.length, cart.extrasCount, cart.step]);
 
   // Win summary for smart class recommendations — pass showId so suggestions
   // are filtered to classes actually in this show's schedule
@@ -984,13 +998,13 @@ export default function EnterShowPage() {
       // `showId` is the show's uuid (not the URL slug).
       const guest = signedOut && isExtrasOnly;
       if (guest && !buyerDetailsValid(cart.buyer)) return;
+      // The extras and each Kennel Group's details - one owner.
+      const extras = checkoutExtras(cart);
       const result = guest
         ? await guestCheckoutMutation.mutateAsync({
             showId,
-            sundryItems: cart.sundryItems.map((s) => ({
-              sundryItemId: s.sundryItemId,
-              quantity: s.quantity,
-            })),
+            sundryItems: extras.sundryItems,
+            groupBookings: extras.groupBookings,
             referralSource,
             buyer: { name: cart.buyer!.name.trim(), email: cart.buyer!.email.trim() },
             // Proof of this browser's last attempt, so the server can cancel
@@ -1013,14 +1027,13 @@ export default function EnterShowPage() {
             taf: e.taf ?? false,
             cnaf: e.cnaf ?? false,
             atcNumber: e.atcNumber || undefined,
+            progenyGroupConsent: e.progenyGroupConsent ?? false,
             handlerName: e.handlerName,
             handlerDob: e.handlerDob,
             handlerKcNumber: e.handlerKcNumber,
           })),
-        sundryItems: cart.sundryItems.map((s) => ({
-          sundryItemId: s.sundryItemId,
-          quantity: s.quantity,
-        })),
+        sundryItems: extras.sundryItems,
+        groupBookings: extras.groupBookings,
         referralSource,
         discountGroupId: isExtrasOnly ? undefined : (cart.discountGroupId ?? undefined),
         regionalMembership: isExtrasOnly ? undefined : (regionalMembership ?? undefined),
@@ -1224,15 +1237,15 @@ export default function EnterShowPage() {
       </nav>
 
       {/* Cart badge */}
-      {(cart.entries.some(isCompleteEntry) || cart.sundryItems.length > 0) && cart.step !== 'cart_review' && cart.step !== 'payment' && cart.step !== 'confirmation' && (
+      {(cart.entries.some(isCompleteEntry) || cart.extrasCount > 0) && cart.step !== 'cart_review' && cart.step !== 'payment' && cart.step !== 'confirmation' && (
         <div className="mb-4 flex items-center justify-between rounded-[13px] border border-se-line bg-se-surface px-3 py-2 sm:px-4">
           <div className="flex items-center gap-2 text-xs text-se-ink2 sm:text-sm">
             <ShoppingCart className="size-4" />
             <span>
               {cart.entries.filter(isCompleteEntry).length} entr
               {cart.entries.filter(isCompleteEntry).length !== 1 ? 'ies' : 'y'}
-              {cart.sundryItems.length > 0 &&
-                ` + ${cart.sundryItems.length} extra${cart.sundryItems.length !== 1 ? 's' : ''}`}{' '}
+              {cart.extrasCount > 0 &&
+                ` + ${cart.extrasCount} extra${cart.extrasCount !== 1 ? 's' : ''}`}{' '}
               in cart
             </span>
             {cart.grandTotal > 0 && (
@@ -1242,7 +1255,7 @@ export default function EnterShowPage() {
           <button
             type="button"
             onClick={() => cart.setStep('cart_review')}
-            disabled={!cart.entries.some(isCompleteEntry) && cart.sundryItems.length === 0}
+            disabled={!cart.entries.some(isCompleteEntry) && cart.extrasCount === 0}
             className="text-xs font-semibold text-se-fresh-deep hover:underline disabled:opacity-40"
           >
             View Cart
@@ -2168,6 +2181,19 @@ export default function EnterShowPage() {
                       onChange={(next) => cart.setRegistrationFlags(entry.id, next)}
                     />
                   )}
+                  {/* Regional shows: may this dog be in its sire's or dam's
+                      Progeny Group? Unticked unless they tick it. */}
+                  {progenyGroupConsentAsked({
+                    showRuleset: show?.showRuleset,
+                    entryType: entry.entryType,
+                    hasDog: !!entry.dogId,
+                  }) && (
+                    <ProgenyConsentCheckbox
+                      id={`progeny-${entry.id}`}
+                      checked={entry.progenyGroupConsent ?? false}
+                      onChange={(consent) => cart.setProgenyConsent(entry.id, consent)}
+                    />
+                  )}
                   <p className="font-bold text-se-ink">{formatCurrency(reviewFeeByEntryId.get(entry.id) ?? entry.totalFee)}</p>
                 </div>
               </SECard>
@@ -2193,6 +2219,22 @@ export default function EnterShowPage() {
                   : "Optional extras for this show — don't forget to pre-order your catalogue. You won't be able to add these after you've paid."}
               </p>
               {sundryItemsData.map((item) => {
+                // Kennel Groups: each group is its own basket line
+                // with its dogs, added through the group form.
+                if (isGroupKind(item.kind)) {
+                  return (
+                    <GroupExtrasPanel
+                      key={item.id}
+                      item={item}
+                      groups={cart.groupBookings.filter((g) => g.sundryItemId === item.id)}
+                      onAdd={(details) =>
+                        cart.addGroupBooking({ sundryItemId: item.id, name: item.name, unitPrice: item.priceInPence, details })
+                      }
+                      onUpdate={(id, details) => cart.updateGroupBooking(id, { details })}
+                      onRemove={(id) => cart.removeGroupBooking(id)}
+                    />
+                  );
+                }
                 const inCart = cart.sundryItems.find((s) => s.sundryItemId === item.id);
                 const isCheckbox = item.maxPerOrder === 1;
 
@@ -2677,7 +2719,7 @@ export default function EnterShowPage() {
                 (isExtrasOnly
                   // Extras only: nothing to declare (no dog), so the only thing
                   // missing can be the extras themselves.
-                  ? cart.sundryItems.length === 0
+                  ? cart.extrasCount === 0
                   : !healthDeclared ||
                     !termsAccepted ||
                     // A membership that asks for a number must have one (regional).
@@ -2699,7 +2741,7 @@ export default function EnterShowPage() {
                 <>
                   {/* Nothing ticked yet: say what to do, not "Free" — an empty
                       order isn't a free one. */}
-                  {isExtrasOnly && cart.sundryItems.length === 0
+                  {isExtrasOnly && cart.extrasCount === 0
                     ? 'Choose an extra above'
                     : signedOut && isExtrasOnly && !buyerDetailsValid(cart.buyer)
                       ? 'Add your name and email above'
@@ -2776,6 +2818,7 @@ export default function EnterShowPage() {
           orderId={orderId}
           paymentAmount={paymentAmount}
           items={cart.sundryItems}
+          groups={cart.groupBookings}
           catalogueNote={catalogueNoteFor(cartSundryKinds)}
           hasParking={includesParkingPass(cartSundryKinds)}
         />
@@ -3059,6 +3102,14 @@ export default function EnterShowPage() {
                     )}
                   </div>
                 ))}
+                {/* Kennel Groups booked with the entry, with their dogs. */}
+                {cart.groupBookings.length > 0 && (
+                  <div className="space-y-2 border-t border-se-line pt-3">
+                    {cart.groupBookings.map((g) => (
+                      <GroupBookingSummary key={g.id} details={g.details} />
+                    ))}
+                  </div>
+                )}
                 <div className="flex justify-between border-t border-se-line pt-3 text-base font-bold text-se-ink">
                   <span>Paid</span>
                   <span>{formatCurrency(paymentAmount)}</span>

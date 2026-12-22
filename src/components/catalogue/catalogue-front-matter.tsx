@@ -16,6 +16,7 @@ import { formatLondonLongDate } from '@/lib/date-utils';
 import { pickSvCoverJudges } from '@/lib/schedule-judges';
 import { what3wordsAddress } from '@/lib/what3words';
 import { displayShowTypeTitle } from '@/lib/show-types';
+import { PARENT_ROLE_LABELS } from '@/lib/progeny-groups';
 
 // A5 portrait is 148mm x 210mm = ~419.53pt x ~595.28pt. These widths are the
 // usable content width inside CoverPage's coverTopBand (paddingHorizontal:
@@ -2172,6 +2173,138 @@ export function NotForCompetitionPage({
       })}
       <CatalogueFolio />
     </PageFrame>
+  );
+}
+
+// ── Kennel Groups and Progeny Groups (British Sieger, Dec 2026) ─────
+//
+// Regional shows only, in practice: the snapshot loads groups only for a
+// WUSV show, and these pages print nothing when there are none - so the
+// decision is the data's, not a second ruleset check. Each group is one
+// KeepTogether block (a direct child of the page, never inside another
+// wrapper View - minPresenceAhead/wrap rules). Kennel Groups print in
+// sortGroupsForCatalogue's order (lib/group-bookings.ts); Progeny Groups
+// are the CONFIRMED ones with their ticked offspring, in
+// progenyGroupsForCatalogue's order (lib/progeny-groups.ts).
+
+const groupStyles = {
+  subheading: {
+    fontFamily: 'Inter',
+    fontSize: 9,
+    fontWeight: 'bold' as const,
+    color: C.primary,
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  block: {
+    marginBottom: 6,
+    paddingBottom: 4,
+    borderBottomWidth: 0.5,
+    borderBottomColor: C.ruleLight,
+  },
+  dogRow: {
+    flexDirection: 'row' as const,
+    paddingLeft: 22,
+    marginBottom: 0.5,
+  },
+  dogLine: {
+    fontFamily: 'Inter',
+    fontSize: 7,
+    color: C.textDark,
+  },
+  // Fixed columns so every name starts at the same place, numbered or not.
+  dogIndex: { width: 12 },
+  dogNumber: { width: 24, fontWeight: 'bold' as const },
+  dogName: { flex: 1 },
+};
+
+/** One group's dogs: number column (blank when unmatched), then the name. */
+type GroupBlockDog = { name: string; catalogueNumber: string | null };
+
+function GroupBlock({
+  title,
+  byline,
+  dogs,
+  heading,
+}: {
+  title: string;
+  /** e.g. "Breeder: Bea Breeder" - omitted when null. */
+  byline: { label: string; value: string } | null;
+  dogs: readonly GroupBlockDog[];
+  /** A coat heading, kept in the same unbreakable block as its first group
+   *  so it can never be stranded at the foot of a page. */
+  heading?: string;
+}) {
+  return (
+    <KeepTogether style={groupStyles.block}>
+      {heading ? <Text style={groupStyles.subheading}>{heading}</Text> : null}
+      <Text style={styles.dogName}>{title}</Text>
+      {byline ? (
+        <Text style={styles.entryDetail}>
+          <Text style={styles.entryDetailLabel}>{byline.label}: </Text>
+          {byline.value}
+        </Text>
+      ) : null}
+      {dogs.map((dog, i) => (
+        <View key={i} style={groupStyles.dogRow}>
+          <Text style={{ ...groupStyles.dogLine, ...groupStyles.dogIndex }}>{`${i + 1}.`}</Text>
+          {/* The dog's catalogue number when it is matched to its entry; blank if not. */}
+          <Text style={{ ...groupStyles.dogLine, ...groupStyles.dogNumber }}>{dog.catalogueNumber ?? ''}</Text>
+          <Text style={{ ...groupStyles.dogLine, ...groupStyles.dogName }}>{uppercaseName(dog.name)}</Text>
+        </View>
+      ))}
+    </KeepTogether>
+  );
+}
+
+export function GroupsPages({ show }: FrontMatterProps) {
+  const kennel = show.kennelGroups ?? [];
+  const progeny = show.progenyGroups ?? [];
+  if (kennel.length === 0 && progeny.length === 0) return null;
+  const coats: Array<{ coat: 'long_stock' | 'stock'; label: string }> = [
+    { coat: 'long_stock', label: 'Long Coat' },
+    { coat: 'stock', label: 'Short Coat' },
+  ];
+
+  return (
+    <>
+      {kennel.length > 0 && (
+        <PageFrame size="A5" style={styles.frontMatterPage} wrap>
+          <SectionBand title="Kennel Groups" />
+          {coats.flatMap(({ coat, label }) => {
+            const inCoat = kennel.filter((g) => g.coat === coat);
+            if (inCoat.length === 0) return [];
+            return inCoat.map((g, i) => (
+              <GroupBlock
+                key={`${label}-${i}`}
+                heading={i === 0 ? label : undefined}
+                title={g.kennelName}
+                byline={g.bookerName ? { label: 'Breeder', value: g.bookerName } : null}
+                dogs={g.dogs}
+              />
+            ));
+          })}
+          <CatalogueFolio />
+        </PageFrame>
+      )}
+      {progeny.length > 0 && (
+        <PageFrame size="A5" style={styles.frontMatterPage} wrap>
+          <SectionBand title="Progeny Groups" />
+          <Text style={{ fontFamily: 'Times', fontStyle: 'italic', fontSize: 8, color: C.textMedium, marginBottom: 8 }}>
+            Progeny Groups are not placed by the judge.
+          </Text>
+          {progeny.map((g, i) => (
+            <GroupBlock
+              key={`progeny-${i}`}
+              title={`${PARENT_ROLE_LABELS[g.role]}: ${uppercaseName(g.parentName)}`}
+              byline={null}
+              dogs={g.dogs}
+            />
+          ))}
+          <CatalogueFolio />
+        </PageFrame>
+      )}
+    </>
   );
 }
 
