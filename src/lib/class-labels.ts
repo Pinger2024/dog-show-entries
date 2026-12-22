@@ -106,6 +106,10 @@ export const SV_CLASS_AUTO_CREATE_COMBOS: Array<{ sex: 'bitch' | 'dog'; coat: 's
   { sex: 'dog', coat: 'stock' },
 ];
 
+/** How many classes each age gets on a new regional show (Dog and Bitch, each
+ *  in both coats) - for telling the secretary how many are coming. */
+export const SV_CLASSES_PER_AGE = SV_CLASS_AUTO_CREATE_COMBOS.length;
+
 /** Strip the "SV " disambiguation prefix the DB carries on some age defs. */
 export function svDisplayAge(name: string | null | undefined): string {
   return (name ?? '').replace(/^SV\s+/, '');

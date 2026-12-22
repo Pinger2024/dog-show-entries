@@ -51,6 +51,8 @@ import type { AllBreedClassData } from '@/components/shows/all-breed-class-setup
 import { AllBreedStart } from '@/components/shows/all-breed-start';
 import { planCounts } from '@/lib/classification';
 import { ClassChipPicker } from '@/components/shows/class-chip-picker';
+import { RegionalClassesSummary } from '@/components/shows/regional-classes-summary';
+import { displayShowTypeLabel, isRegionalShow } from '@/lib/show-types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -1794,7 +1796,7 @@ function ReviewStep({
   form: ReturnType<typeof useForm<CreateShowValues>>;
   organisations: { id: string; name: string }[];
   venues: { id: string; name: string; postcode: string | null }[];
-  classDefinitions: { id: string; name: string }[];
+  classDefinitions: { id: string; name: string; type: string; sortOrder: number | null }[];
   classSexArrangements: readonly { value: string; label: string }[];
   allBreedData: AllBreedClassData;
   onEditStep: (step: number) => void;
@@ -1820,6 +1822,9 @@ function ReviewStep({
   const showScope = showScopes.find((s) => s.value === values.showScope);
   const classSexArrangement = classSexArrangements.find((a) => a.value === values.classSexArrangement);
   const isAllBreed = values.showScope === 'general';
+  // A regional's classes are added for her on Create, and it has no
+  // subsequent or NFC fee - so neither is asked for in the steps, nor shown here.
+  const isRegional = isRegionalShow(values.showRuleset);
 
   return (
     <Card>
@@ -1848,7 +1853,7 @@ function ReviewStep({
           <div className="space-y-1">
             <p className="font-serif text-lg font-semibold">{values.name}</p>
             <div className="flex flex-wrap gap-1.5 mt-2">
-              {showType && <Badge variant="secondary">{showType.label}</Badge>}
+              {showType && <Badge variant="secondary">{displayShowTypeLabel(showType.value, values.showRuleset)}</Badge>}
               {showScope && <Badge variant="secondary">{showScope.label}</Badge>}
               {classSexArrangement && <Badge variant="outline">{classSexArrangement.label}</Badge>}
             </div>
@@ -1913,16 +1918,20 @@ function ReviewStep({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="text-center">
               <p className="text-lg font-bold">£{Number(values.firstEntryFee).toFixed(2)}</p>
-              <p className="text-xs text-muted-foreground">First</p>
+              <p className="text-xs text-muted-foreground">{isRegional ? 'Entry fee' : 'First'}</p>
             </div>
-            <div className="text-center">
-              <p className="text-lg font-bold">£{Number(values.subsequentEntryFee).toFixed(2)}</p>
-              <p className="text-xs text-muted-foreground">Subsequent</p>
-            </div>
-            <div className="text-center">
-              <p className="text-lg font-bold">£{Number(values.nfcEntryFee).toFixed(2)}</p>
-              <p className="text-xs text-muted-foreground">NFC</p>
-            </div>
+            {!isRegional && (
+              <>
+                <div className="text-center">
+                  <p className="text-lg font-bold">£{Number(values.subsequentEntryFee).toFixed(2)}</p>
+                  <p className="text-xs text-muted-foreground">Subsequent</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-lg font-bold">£{Number(values.nfcEntryFee).toFixed(2)}</p>
+                  <p className="text-xs text-muted-foreground">NFC</p>
+                </div>
+              </>
+            )}
             <div className="text-center">
               <p className="text-lg font-bold">£{Number(values.juniorHandlerFee).toFixed(2)}</p>
               <p className="text-xs text-muted-foreground">Junior Handler</p>
@@ -1963,11 +1972,15 @@ function ReviewStep({
             <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               Classes
             </h3>
-            <Button variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground hover:text-primary" onClick={() => { window.scrollTo({ top: 0, behavior: 'smooth' }); onEditStep(3); }}>
-              <Pencil className="size-3" /> Edit
-            </Button>
+            {!isRegional && (
+              <Button variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground hover:text-primary" onClick={() => { window.scrollTo({ top: 0, behavior: 'smooth' }); onEditStep(3); }}>
+                <Pencil className="size-3" /> Edit
+              </Button>
+            )}
           </div>
-          {isAllBreed && allBreedData.classification ? (
+          {isRegional ? (
+            <RegionalClassesSummary classDefinitions={classDefinitions} />
+          ) : isAllBreed && allBreedData.classification ? (
             <p className="text-sm">
               {planCounts(allBreedData.classification.plan).breeds} breeds and{' '}
               {planCounts(allBreedData.classification.plan).classes.toLocaleString('en-GB')} classes, copied from {allBreedData.classification.sourceName}
