@@ -25,6 +25,7 @@ import { svCoatDisplayName } from '@/lib/class-labels';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ClassAbsentees } from '@/components/shows/class-absentees';
+import { YourDogsToday } from '@/components/shows/your-dogs-today';
 import { SE_H } from '@/components/show-experience/tokens';
 import { cn } from '@/lib/utils';
 import { isShowLive } from '@/lib/show-status';
@@ -306,6 +307,7 @@ export default function LiveResultsPage({
 
       {/* Results content */}
       <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+        <YourDogsToday showId={show.id} className="mb-8" />
         {isUnpublished ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
             <Trophy className="size-12 text-muted-foreground/30" />

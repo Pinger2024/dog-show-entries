@@ -44,6 +44,7 @@ import { RolePickerBanner } from '@/components/dashboard/role-picker-banner';
 import { SE_H } from '@/components/show-experience/tokens';
 import { StewardShowBanner } from '@/components/dashboard/steward-show-banner';
 import { LiveResultsStrip } from '@/components/shows/live-results-strip';
+import { YourDogsToday, useYourDogsToday } from '@/components/shows/your-dogs-today';
 
 function getTimeGreeting(): string {
   const hour = new Date().getHours();
@@ -60,6 +61,9 @@ export default function DashboardPage() {
     staleTime: 60_000,
   });
 
+  const { data: dogsToday } = useYourDogsToday();
+  const atShowToday = !!dogsToday?.some((s) => s.showId === data?.nextShow?.showId);
+
   const hasUpcomingEntry = !!data?.nextShow;
   const hasRecommendedShows = (data?.recommendedShows.length ?? 0) > 0;
   const promoteRecommended = !hasUpcomingEntry && hasRecommendedShows;
@@ -70,6 +74,7 @@ export default function DashboardPage() {
       <StewardShowBanner />
       {/* A show running today → straight to its results (Mandy, 5 Oct 2026). */}
       <LiveResultsStrip />
+      <YourDogsToday />
       <RolePickerBanner />
       <OnboardingChecklist />
       <SecretaryCTA />
@@ -89,7 +94,8 @@ export default function DashboardPage() {
           {/* ─── Hero: Next Show or Find Shows CTA ─── */}
           {data.nextShow ? (
             <>
-              <NextShowHero show={data.nextShow} firstName={firstName} />
+              {/* On the day, "Your entries today" above says all this and more. */}
+              {!atShowToday && <NextShowHero show={data.nextShow} firstName={firstName} />}
               {/* Even with an entry already in, exhibitors need an obvious way to
                   browse other shows and read their (public) schedules — there was
                   no browse affordance in this state at all (Mandy 2026-06-13). */}
