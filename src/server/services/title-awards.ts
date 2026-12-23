@@ -21,6 +21,8 @@ export type ExternalResultDetails = {
   showScope?: ShowKind['showScope'];
   groupPlace?: number | null;
   groupSystem?: boolean | null;
+  /** Won at an all-breed show with one group's classes (services/show-awards.ts). */
+  oneGroup?: boolean;
 };
 
 /**
@@ -79,7 +81,7 @@ export async function loadTitleAwards(
         date: a.date,
         // A show run on Remi knows what it was; a hand-added result says.
         showType: (a.show?.showType ?? details.showType ?? null) as ShowKind['showType'],
-        showScope: (a.show?.showScope ?? details.showScope ?? null) as ShowKind['showScope'],
+        showScope: (details.oneGroup ? 'group' : (a.show?.showScope ?? details.showScope ?? null)) as ShowKind['showScope'],
         groupPlace: details.groupPlace ?? null,
         groupSystem: details.groupSystem ?? null,
       });

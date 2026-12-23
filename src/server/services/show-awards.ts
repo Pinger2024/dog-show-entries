@@ -8,7 +8,7 @@ import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Database } from '@/server/db';
 import { achievements, judgeAssignments, showBreeds, showClasses, shows } from '@/server/db/schema';
-import { awardAreas, awardChoice, awardFullName, awardShape, replacedBy, slotHolders, type AwardArea, type AwardSheet, type AwardSlot, type SheetDog } from '@/lib/award-plan';
+import { awardAreas, awardChoice, awardFullName, awardShape, isAwardShown, replacedBy, slotHolders, type AwardArea, type AwardSheet, type AwardSlot, type SheetDog } from '@/lib/award-plan';
 import { isJuniorHandler, isSpecialAwardClass } from '@/lib/class-labels';
 import { showClassBlocks } from '@/lib/class-order';
 import { isLiveEntry } from '@/lib/entry-counts';
@@ -21,6 +21,8 @@ import { loadClassOrderContext, loadOrderableClasses } from './class-order';
 interface AwardDetails {
   groupPlace?: number;
   groupSystem?: boolean;
+  /** An all-breed show with one group's classes counts as a group show towards titles. */
+  oneGroup?: boolean;
 }
 
 type Tx = Pick<Database, 'query'>;
@@ -88,7 +90,7 @@ async function loadAwardSheet(db: Tx, showId: string) {
     }));
 
   const sheet: AwardSheet = {
-    show: { showScope: show.showScope, showType: show.showType, startDate: show.startDate, judgedOnGroupSystem: show.scheduleData?.judgedOnGroupSystem },
+    show: { showScope: show.showScope, showType: show.showType, startDate: show.startDate, judgedOnGroupSystem: show.scheduleData?.judgedOnGroupSystem, ownVeteranRule: !!show.scheduleData?.bestVeteranInShowEligibility?.trim() },
     classes,
     dogs,
     awards: awards.map((a) => ({ id: a.id, type: a.type, dogId: a.dogId, place: (a.details as AwardDetails | null)?.groupPlace ?? null })),
@@ -105,7 +107,8 @@ export async function getShowAwards(db: Database, showId: string) {
     return { dogId, name: dog?.registeredName ?? 'Unknown dog', catalogueNumber: dog?.catalogueNumber ?? null, breedName: dog?.breedName ?? null };
   };
   const judged = new Set(sheet.classes.filter((c) => c.breedName && c.results.some((r) => r.placement != null)).map((c) => c.breedName));
-  return awardAreas(sheet).map((area) => ({
+  const areas = awardAreas(sheet);
+  return areas.map((area) => ({
     key: area.key,
     kind: area.kind,
     name: area.name,
@@ -113,9 +116,9 @@ export async function getShowAwards(db: Database, showId: string) {
     /** Has anything been placed yet? Only asked of a breed. */
     judged: area.kind !== 'breed' || judged.has(area.name),
     slots: area.slots.flatMap((slot) => {
+      if (!isAwardShown(sheet, areas, area, slot)) return [];
       const { dogIds, waitingFor } = awardChoice(sheet, area, slot);
       const [held] = slotHolders(sheet, area, slot);
-      if (slot.optional && !held && dogIds.length === 0) return [];
       return [{
         key: slot.key,
         type: slot.type,
@@ -154,11 +157,14 @@ function judgesFor(rows: Awaited<ReturnType<typeof loadAwardJudges>>, area: Awar
     return ids(rows.filter((r) => r.kind === 'breed' && r.breed?.name === area.name && (!sex || !r.sex || r.sex === sex)));
   }
   if (area.kind === 'group') {
-    const kind = { group_placement: 'group', puppy_group_placement: 'puppy_group' }[slot.type as string];
+    const kind = { group_placement: 'group', puppy_group_placement: 'puppy_group', veteran_group_placement: 'veteran_group', special_beginner_group_placement: 'special_beginners_group' }[slot.type as string];
     return kind ? ids(rows.filter((r) => r.kind === kind && r.breedGroup?.name === area.name)) : [];
   }
   // At a one-group show the group's places are the Best in Show judge's.
-  const kind = ({ group_placement: 'best_in_show', puppy_group_placement: 'best_puppy_in_show' }[slot.type as string] ?? slot.type.replace(/^reserve_/, '')) as JudgeAssignmentKind;
+  const kind = ({
+    group_placement: 'best_in_show', puppy_group_placement: 'best_puppy_in_show',
+    veteran_group_placement: 'best_veteran_in_show', special_beginner_group_placement: 'best_special_beginner_in_show',
+  }[slot.type as string] ?? slot.type.replace(/^reserve_/, '')) as JudgeAssignmentKind;
   return ids(rows.filter((r) => r.kind === kind));
 }
 
@@ -200,9 +206,10 @@ export async function setShowAward(db: Database, input: { showId: string; slotKe
       return;
     }
 
+    const shape = awardShape(sheet);
     const details: AwardDetails = {
       ...(slot.place ? { groupPlace: slot.place } : {}),
-      ...(area.kind === 'show' ? { groupSystem: awardShape(sheet) !== 'direct' } : {}),
+      ...(area.kind === 'show' ? { groupSystem: shape === 'group_system', ...(shape === 'one_group' ? { oneGroup: true } : {}) } : {}),
     };
     const judges = judgesFor(await loadAwardJudges(tx, input.showId), area, slot);
     await writeAward(tx, from, {

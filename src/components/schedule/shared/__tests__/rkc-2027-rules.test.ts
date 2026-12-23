@@ -115,6 +115,14 @@ describe('Best Veteran in Show eligibility — F(1)27', () => {
     ).toContain('Best Veteran in Show must be selected from the Best Veteran in Group winners.');
   });
 
+  it("2027 a breed club's show of several varieties selects from the Best Veterans in Breed", () => {
+    for (const showType of ['open', 'limited', 'championship']) {
+      const text = defaultBestVeteranEligibility({ multiBreed: true, varieties: true, showType, regulationYear: 2027 });
+      expect(text).toContain('Best Veteran in Show must be selected from the Best Veteran in Breed winners.');
+      expect(text).not.toMatch(/Any Variety|Group/);
+    }
+  });
+
   it('2027 General Open and Limited shows select from the AV Veteran classes', () => {
     for (const showType of ['open', 'limited']) {
       expect(

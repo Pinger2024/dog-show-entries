@@ -4,6 +4,7 @@ import { formatCurrency, NFC_MIN_AGE_WEEKS } from '@/lib/date-utils';
 import { getRkcScheduleProfile, type RkcRegulationYear } from '@/lib/rkc-schedule-profile';
 import { RKC_JUDGES_WELFARE_STATEMENT } from '@/lib/rkc-statements';
 import { firstEntryFeePhrase, lateEntrySurchargeSentence } from '@/lib/fee-wording';
+import { isVarietiesShow } from '@/lib/show-scope';
 import type { ScheduleShowInfo } from './types';
 import { C, formatTime, s } from './styles';
 import { Rule } from './elements';
@@ -90,10 +91,13 @@ export function rkcObjectionEligibilityRule(regulationYear: RkcRegulationYear): 
  */
 export function defaultBestVeteranEligibility({
   multiBreed,
+  varieties = false,
   showType,
   regulationYear,
 }: {
   multiBreed: boolean;
+  /** A breed club's show of several varieties (lib/show-scope.ts). */
+  varieties?: boolean;
   showType: string;
   regulationYear: RkcRegulationYear;
 }): string {
@@ -103,6 +107,9 @@ export function defaultBestVeteranEligibility({
   const age = 'A Veteran is a dog of 7 years or more on the first day of the show.';
   if (!multiBreed) {
     return `${age} A Best Veteran is declared from any Veterans entered in any breed classes.`;
+  }
+  if (varieties) {
+    return `${age} Best Veteran in Breed: A Best Veteran is declared from any Veteran entered in any breed classes. Best Veteran in Show must be selected from the Best Veteran in Breed winners.`;
   }
   if (showType === 'championship') {
     return `${age} Best Veteran in Show must be selected from the Best Veteran in Group winners.`;
@@ -202,7 +209,7 @@ function BestPuppyRule({ multiBreed, groupSystem, regulationYear }: { multiBreed
   );
 }
 
-function BestInShowRule({ multiBreed, groupSystem }: { multiBreed: boolean; groupSystem: boolean }) {
+function BestInShowRule({ multiBreed, varieties, groupSystem }: { multiBreed: boolean; varieties: boolean; groupSystem: boolean }) {
   if (!multiBreed) {
     return (
       <Text style={s.ruleText}>
@@ -219,7 +226,9 @@ function BestInShowRule({ multiBreed, groupSystem }: { multiBreed: boolean; grou
       Where a breed is separately classified a Best of Breed may be declared but only from those dogs which have received a first prize in a breed class at the show. Where separate classes are provided for each sex of a breed a Best of each Sex must be declared.
       {'\n'}{groupSystem
         ? 'Best of Group and subsequent placings must be selected from the Best of Breed winners in each group, the dog declared Best Any Variety Not Separately Classified in each group, and the Best dog from Any Variety Imported Breed Register classes in each group. Best in Show must be selected from the Best of Group winners. Reserve Best in Show must be selected from the remaining Group winners following the selection of Best in Show.'
-        : 'Best in Show and subsequent placings must be selected from those dogs declared Best of Breed, Best Any Variety Not Separately Classified and Best Any Variety Imported Breed Register.'}
+        : varieties
+          ? 'The dog declared Best in Show must be selected from those dogs which have been declared Best of Breed or Best Any Variety Not Separately Classified. Reserve Best in Show must be selected from the remaining Best of Breed(s) and the dog/bitch declared by the breed judge to be Reserve Best of Breed to the dog declared Best in Show.'
+          : 'Best in Show and subsequent placings must be selected from those dogs declared Best of Breed, Best Any Variety Not Separately Classified and Best Any Variety Imported Breed Register.'}
     </Text>
   );
 }
@@ -273,11 +282,11 @@ export function RkcNumberedRules({ show, multiBreed }: { show: ScheduleShowInfo;
       <Rule num="8">Puppies under {profile.minimumPuppyAgeMonths === 4 ? 'four' : 'six'} calendar months of age on the first day of the Show are not eligible for exhibition.</Rule>
       <Rule num="9">The mating of bitches within the precincts of the Show is forbidden.</Rule>
       <BestPuppyRule multiBreed={multiBreed} groupSystem={profile.isGroupSystem} regulationYear={profile.regulationYear} />
-      <BestInShowRule multiBreed={multiBreed} groupSystem={profile.isGroupSystem} />
+      <BestInShowRule multiBreed={multiBreed} varieties={isVarietiesShow(show)} groupSystem={profile.isGroupSystem} />
       {sd?.hasBestVeteranInShow && (
         <Text style={s.ruleText}>
           <Text style={s.ruleTextBold}>Best Veteran in Show:</Text>{' '}
-          {sd.bestVeteranInShowEligibility?.trim() || defaultBestVeteranEligibility({ multiBreed, showType: show.showType, regulationYear: profile.regulationYear })}
+          {sd.bestVeteranInShowEligibility?.trim() || defaultBestVeteranEligibility({ multiBreed, varieties: isVarietiesShow(show), showType: show.showType, regulationYear: profile.regulationYear })}
         </Text>
       )}
       <Rule num="12">Exhibits will not be admitted to Group or Best in Show competition after a period of ten minutes has elapsed since the announcement that exhibits are required for judging, unless they have been unavoidably delayed by previous judging not being completed on time, and then only with the special permission of the Show Management.</Rule>

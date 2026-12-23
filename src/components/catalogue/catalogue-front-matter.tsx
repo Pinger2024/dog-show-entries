@@ -2414,9 +2414,12 @@ function GroupsWriteInPage({ show }: FrontMatterProps) {
       <SectionBand title={areas.some((a) => a.kind === 'group') ? 'Groups and Best in Show' : 'Best in Show'} />
       {areas.map((area) => {
         const labels = [...area.slots.map((s) => s.label), ...(area.kind === 'show' ? extra : [])];
-        // The puppy awards go down the right, beside the others.
-        const [left, right] = [labels.filter((l) => !l.includes('Puppy')), labels.filter((l) => l.includes('Puppy'))];
-        const pairs = Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [left[i], right[i]]);
+        // Two columns: the puppies beside the main awards, then the Special Beginners beside the veterans.
+        const column = (l: string) => (l.includes('Puppy') ? 1 : l.includes('Veteran') ? 2 : l.includes('Special Beginner') ? 3 : 0);
+        const pairs = [[0, 1], [2, 3]].flatMap(([a, b]) => {
+          const [left, right] = [labels.filter((l) => column(l) === a), labels.filter((l) => column(l) === b)];
+          return Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [left[i], right[i]]);
+        });
         return (
           <KeepTogether key={area.name} style={{ marginBottom: 8 }}>
             {area.kind === 'group' && <Text style={{ fontFamily: 'Inter', fontSize: 8.5, fontWeight: 'bold', color: C.primary, marginBottom: 6 }}>{area.name} Group</Text>}

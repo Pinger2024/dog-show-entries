@@ -7,6 +7,7 @@ import { Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import type { Style } from '@react-pdf/types';
 import { blockClassTitle, blockRuns, catalogueBlocks, splitBlock, startsBand, type BlockClass, type CatalogueBlock } from './catalogue-blocks';
 import { CC_AWARDS } from '@/lib/award-plan';
+import { isVarietiesShow } from '@/lib/show-scope';
 import { C } from './catalogue-styles';
 import type { CatalogueEntry, CatalogueShowInfo } from './catalogue-types';
 import { buildSponsorLines, displayEntryName } from './catalogue-utils';
@@ -128,6 +129,12 @@ export function BlockClassPages({
     );
   };
 
+  /** A breed's awards that only some shows go on to judge. */
+  const more = (block: CatalogueBlock) => [
+    ...(show.showType === 'championship' || isVarietiesShow(show) ? ['Best Veteran'] : []),
+    ...(block.classes.some((c) => /special beginner/i.test(c.name)) ? ['Best Special Beginner'] : []),
+  ];
+
   const blocks = catalogueBlocks(show, entries).flatMap((b) => splitBlock(b, 'classes', 100));
   const runs = blockRuns(blocks, (b) => b.classes.reduce((n, c) => n + 1 + c.entries.length, 0), 120);
   return (
@@ -144,7 +151,8 @@ export function BlockClassPages({
                   j === block.classes.length - 1 && block.breedName && block.dogs.length + cls.entries.length > 0 && !block.continues ? (
                     <>
                       {block.cc && <WriteIn labels={CC_AWARDS.map(([, label]) => label.replace('Reserve', 'Res'))} />}
-                      <WriteIn labels={['Best of Breed', 'Best Puppy']} />
+                      <WriteIn labels={['Best of Breed', 'Res Best of Breed', 'Best Puppy']} />
+                      {more(block).length > 0 && <WriteIn labels={more(block)} />}
                     </>
                   ) : null,
                 ),

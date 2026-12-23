@@ -4,14 +4,14 @@
  */
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { achievements, showBreeds, shows } from '@/server/db/schema';
+import { achievements, classDefinitions, showBreeds, showClasses, shows } from '@/server/db/schema';
 import { shcexProgress } from '@/lib/rkc-titles';
 import { getAwardSlips } from '@/server/services/show-awards';
 import { loadTitleAwards } from '@/server/services/title-awards';
 import { makeClevelandShapedShow, makeToydogShapedShow, type FixtureClass, type MultiBreedShowFixture } from '../fixtures/multibreed-show';
 import { createTestCaller } from '../helpers/context';
 import { testDb } from '../helpers/db';
-import { dateStr, makeBreed, makeDog, makeEntry, makeEntryClass, makeJudge, makeJudgeAssignment, makeResult, makeStewardAssignment, makeUser } from '../helpers/factories';
+import { dateStr, makeBreed, makeClassDef, makeDog, makeEntry, makeEntryClass, makeJudge, makeJudgeAssignment, makeResult, makeStewardAssignment, makeUser } from '../helpers/factories';
 
 const START = dateStr(30);
 /** Born so many months before the show. */
@@ -35,6 +35,17 @@ async function run(name: string, breedId: string, sex: 'dog' | 'bitch', placed: 
   return dog!.id;
 }
 const breedId = (name: string) => show.breeds[name]!.breed.id;
+/** A class the show's shape doesn't have: a breed's, a group's or the whole show's. */
+async function addClass(name: string, of: { breed?: string; group?: string; sex?: 'dog' | 'bitch' } = {}) {
+  const def = (await testDb.query.classDefinitions.findFirst({ where: eq(classDefinitions.name, name) })) ?? (await makeClassDef({ name, type: 'special' }));
+  const [row] = await testDb.insert(showClasses).values({
+    showId: show.show.id, classDefinitionId: def!.id, breedId: of.breed ? breedId(of.breed) : null, sex: of.sex ?? null,
+    classGroup: of.group ?? null, isBreedSpecific: !!of.breed, entryFee: 600, sortOrder: 900,
+  }).returning();
+  return row as unknown as FixtureClass;
+}
+const labels = async (kind: string, name?: string) =>
+  (await board()).filter((a) => a.kind === kind && (!name || a.name === name)).flatMap((a) => a.slots.map((s) => s.label));
 const variety = (group: string, name: string) => show.varietyClasses.find((c) => c.classGroup === group && c.className === name)!;
 
 const secretary = () => createTestCaller({ ...show.secretary, role: 'secretary' } as never);
@@ -91,6 +102,10 @@ describe('an all-breed show judged on the group system', () => {
     await give('show|best_in_show', border);
     expect((await slot('show|reserve_best_in_show')).names).toEqual(['Lab']);
     expect((await slot('show|best_puppy_in_show')).names).toEqual(['Lab Puppy']);
+    // The two were the wrong way round: the dog can't be both.
+    await give('show|reserve_best_in_show', lab);
+    await give('show|best_in_show', lab);
+    expect((await slot('show|reserve_best_in_show')).holder).toBeNull();
   });
 
   it('refuses a dog the rules do not allow, and an award the show does not give', async () => {
@@ -121,9 +136,95 @@ describe('an all-breed show judged on the group system', () => {
     await makeJudgeAssignment({ showId: show.show.id, judgeId: bisJudge!.id, kind: 'best_in_show' });
     const slips = await getAwardSlips(testDb, show.show.id);
     const signedBy = (judgeId: string) => slips.flatMap((s) => s.awards.filter((a) => a.judgeIds.includes(judgeId)).map((a) => `${s.title}: ${a.label}`));
-    expect(signedBy(breedJudge!.id)).toEqual(['Labrador Retriever: Best of Breed', 'Labrador Retriever: Best Puppy in Breed', 'Labrador Retriever: Best Veteran in Breed']);
+    expect(signedBy(breedJudge!.id)).toEqual(['Labrador Retriever: Best of Breed', 'Labrador Retriever: Reserve Best of Breed', 'Labrador Retriever: Best Puppy in Breed', 'Labrador Retriever: Best Veteran in Breed']);
     expect(signedBy(groupJudge!.id)).toEqual(['Gundog Group: Group 1st', 'Gundog Group: Group 2nd', 'Gundog Group: Group 3rd', 'Gundog Group: Group 4th']);
     expect(signedBy(bisJudge!.id)).toEqual(['Best in Show: Best in Show', 'Best in Show: Reserve Best in Show']);
+  });
+
+  it('Reserve Best of Breed: a class winner or second to the Best of Breed, and it can be left blank', async () => {
+    const open = show.breedClass('Labrador Retriever', 'Open');
+    const third = await run('Lab Third', breedId('Labrador Retriever'), 'dog', [[open, 3]]);
+    expect(await labels('breed', 'Labrador Retriever')).not.toContain('Reserve Best of Breed');
+    await give('breed:Labrador Retriever|best_of_breed', lab);
+    // Second in Post Graduate to nobody we know of, and third in Open: neither can be.
+    expect((await slot('breed:Labrador Retriever|reserve_best_of_breed')).names).toEqual(['Lab Puppy']);
+    await expect(give('breed:Labrador Retriever|reserve_best_of_breed', third)).rejects.toThrow(/can't be given/);
+    await give('breed:Labrador Retriever|reserve_best_of_breed', labPup);
+    // It goes no further: only the Best of Breed is in the group.
+    expect((await slot('group:Gundog|group_placement|1')).names).toEqual(['Lab']);
+    // Put in wrong: the Reserve was really second to a dog in another class, and is Best of Breed.
+    const postGrad = await run('Lab Winner', breedId('Labrador Retriever'), 'dog', [[show.breedClass('Labrador Retriever', 'Post Graduate'), 1]]);
+    await give('breed:Labrador Retriever|reserve_best_of_breed', postGrad);
+    await give('breed:Labrador Retriever|best_of_breed', postGrad);
+    expect((await slot('breed:Labrador Retriever|reserve_best_of_breed')).holder).toBeNull();
+    // One dog in the breed: nobody to be reserve, so it isn't asked for.
+    await give('breed:Border Terrier|best_of_breed', border);
+    expect(await labels('breed', 'Border Terrier')).toEqual(['Best of Breed']);
+  });
+
+  it('Best Veteran in Show comes from the Any Variety Veteran classes, where the show has them', async () => {
+    const c = show.breedClass;
+    const old = await run('Old Cocker', breedId('Cocker Spaniel'), 'dog', [[c('Cocker Spaniel', 'Post Graduate'), 1]], 100);
+    expect((await slot('show|best_veteran_in_show')).names).toEqual(['Old Cocker']);
+    const [gundog, stakes] = [await addClass('AV Veteran', { group: 'Gundog' }), await addClass('AV Veteran Stakes')];
+    await run('Old Lab', breedId('Labrador Retriever'), 'dog', [[gundog, 1]], 110);
+    await run('Older Lab', breedId('Labrador Retriever'), 'bitch', [[gundog, 2], [stakes, 1]], 130);
+    await run('Old Border', breedId('Border Terrier'), 'dog', [[stakes, 2]], 120);
+    // The older Lab was beaten in one class and the Border in the other.
+    expect((await slot('show|best_veteran_in_show')).names).toEqual(['Old Lab']);
+    await expect(give('show|best_veteran_in_show', old)).rejects.toThrow(/can't be given/);
+    // A club that wrote its own rule in the schedule keeps to that one.
+    await testDb.update(shows).set({ scheduleData: { judgedOnGroupSystem: true, bestVeteranInShowEligibility: 'Any veteran entered.' } }).where(eq(shows.id, show.show.id));
+    expect((await slot('show|best_veteran_in_show')).names).toEqual(['Old Cocker', 'Old Lab']);
+  });
+
+  it('before 2027, Best Veteran in Show comes from the Best Veterans in Breed', async () => {
+    await testDb.update(shows).set({ startDate: '2026-12-30', endDate: '2026-12-30' }).where(eq(shows.id, show.show.id));
+    const old = await run('Old Cocker', breedId('Cocker Spaniel'), 'dog', [[show.breedClass('Cocker Spaniel', 'Post Graduate'), 1]], 110);
+    await run('Old Lab', breedId('Labrador Retriever'), 'dog', [[await addClass('AV Veteran Stakes'), 1]], 110);
+    expect((await slot('show|best_veteran_in_show')).waitingFor).toBe('Record each Best Veteran in Breed first.');
+    await give('breed:Cocker Spaniel|best_veteran_in_breed', old);
+    expect((await slot('show|best_veteran_in_show')).names).toEqual(['Old Cocker']);
+  });
+
+  it('puts the breeds’ Special Beginners through their own groups', async () => {
+    expect((await labels('show')).join()).not.toMatch(/Special Beginner/);
+    const [labs, borders] = [await addClass('Special Beginners', { breed: 'Labrador Retriever' }), await addClass('Special Beginners', { breed: 'Border Terrier' })];
+    const [labSb, borderSb] = [await run('Lab SB', breedId('Labrador Retriever'), 'dog', [[labs, 1]]), await run('Border SB', breedId('Border Terrier'), 'bitch', [[borders, 1]])];
+    await run('Lab SB Two', breedId('Labrador Retriever'), 'dog', [[labs, 2]]);
+    expect((await slot('breed:Labrador Retriever|best_special_beginner_in_breed')).names).toEqual(['Lab SB']);
+    expect(await labels('breed', 'Cocker Spaniel')).not.toContain('Best Special Beginner in Breed');
+    await give('breed:Labrador Retriever|best_special_beginner_in_breed', labSb);
+    await give('breed:Border Terrier|best_special_beginner_in_breed', borderSb);
+    expect((await slot('group:Gundog|special_beginner_group_placement|1')).names).toEqual(['Lab SB']);
+    expect((await slot('show|best_special_beginner_in_show')).waitingFor).toBe('Record each Special Beginner Group winner first.');
+    await give('group:Gundog|special_beginner_group_placement|1', labSb);
+    await give('group:Terrier|special_beginner_group_placement|1', borderSb);
+    expect((await slot('show|best_special_beginner_in_show')).names).toEqual(['Border SB', 'Lab SB']);
+    await give('show|best_special_beginner_in_show', borderSb);
+    expect((await slot('show|reserve_best_special_beginner_in_show')).names).toEqual(['Lab SB']);
+  });
+
+  it('a championship show has Veteran Groups, and their winners go for Best Veteran in Show', async () => {
+    await testDb.update(shows).set({ showType: 'championship' }).where(eq(shows.id, show.show.id));
+    const c = show.breedClass;
+    const [oldLab, oldBorder] = [
+      await run('Old Lab', breedId('Labrador Retriever'), 'dog', [[c('Labrador Retriever', 'Post Graduate'), 1]], 100),
+      await run('Old Border', breedId('Border Terrier'), 'dog', [[c('Border Terrier', 'Post Graduate'), 1]], 100),
+    ];
+    const judge = await makeJudge();
+    await makeJudgeAssignment({ showId: show.show.id, judgeId: judge!.id, kind: 'veteran_group', breedGroupId: show.groups.Gundog!.id });
+    // A veteran has been placed, so every award after it says what it is waiting for.
+    expect((await slot('group:Gundog|veteran_group_placement|1')).waitingFor).toBe('Record each Best Veteran in Breed first.');
+    expect((await slot('show|best_veteran_in_show')).waitingFor).toBe('Record each Veteran Group winner first.');
+    expect((await labels('group', 'Toy')).join()).not.toMatch(/Veteran/);
+    await give('breed:Labrador Retriever|best_veteran_in_breed', oldLab);
+    await give('breed:Border Terrier|best_veteran_in_breed', oldBorder);
+    await give('group:Gundog|veteran_group_placement|1', oldLab);
+    expect((await slot('show|best_veteran_in_show')).names).toEqual(['Old Lab']);
+    await give('show|best_veteran_in_show', oldLab);
+    const [placing] = await testDb.query.achievements.findMany({ where: and(eq(achievements.showId, show.show.id), eq(achievements.type, 'veteran_group_placement')) });
+    expect(placing).toMatchObject({ judgeId: judge!.id, details: { groupPlace: 1 } });
   });
 
   it("never offers a group's award to another group's dog", async () => {
@@ -242,20 +343,22 @@ describe('a one-group championship show', () => {
     await give('breed:Russian Toy|best_of_breed', toy);
     // A breed with no CCs on offer has a Best Dog, and that is not a CC.
     await give('breed:Russian Toy|best_dog', toy);
-    expect((await loadTitleAwards(testDb, toy, true)).awards).toEqual([]);
+    const toyTwo = await run('Russian Two', breedId('Russian Toy'), 'dog', [[c('Russian Toy', 'Open', 'dog'), 2]]);
+    await give('breed:Russian Toy|reserve_best_dog', toyTwo);
+    for (const id of [toy, toyTwo]) expect((await loadTitleAwards(testDb, id, true)).awards).toEqual([]);
     expect((await loadTitleAwards(testDb, dog, true)).awards.map((a) => a.kind)).toEqual(['cc']);
     expect((await slot('show|best_in_show')).names).toEqual(['Pug Bitch', 'Russian']);
     await give('show|best_in_show', bitch);
     expect((await slot('show|reserve_best_in_show')).names).toEqual(['Russian']);
-    // First in the only group is Best in Show, so its places start at second, for the dogs that are left.
-    const labels = async () => (await board()).filter((a) => a.kind !== 'breed').flatMap((a) => a.slots.map((s) => s.label));
-    expect(await labels()).toEqual(['Best in Show', 'Reserve Best in Show', 'Group 2nd', 'Group 3rd', 'Group 4th']);
-    expect((await slot('show|group_placement|2')).names).toEqual(['Russian']);
-    await give('show|group_placement|2', toy);
-    // The judge's decision was put in the wrong way round: Best in Show takes the dog out of second.
+    // First in the only group is Best in Show and second is the Reserve, so only third and fourth are left.
+    expect(await labels('show')).toEqual(['Best in Show', 'Reserve Best in Show', 'Group 3rd', 'Group 4th']);
+    await give('show|group_placement|3', toy);
+    // The judge's decision was put in wrong: the Reserve takes the dog out of third, and Best in Show takes it out of Reserve.
+    await give('show|reserve_best_in_show', toy);
+    expect(await labels('show')).toEqual(['Best in Show', 'Reserve Best in Show']);
     await give('show|best_in_show', toy);
     expect((await slot('show|best_in_show')).holder?.name).toBe('Russian');
-    expect((await slot('show|group_placement|2')).holder).toBeNull();
+    expect((await slot('show|reserve_best_in_show')).holder).toBeNull();
   });
 
   it('gives no CC to a breed that stops having them', async () => {
@@ -263,11 +366,32 @@ describe('a one-group championship show', () => {
     expect((await board()).find((a) => a.name === 'Pug')!.slots.map((s) => s.type)).toEqual(['best_dog', 'best_bitch', 'best_of_breed']);
   });
 
-  it('offers the unbeaten veteran for Best Veteran in Show, whichever class it ran in', async () => {
+  it('Best Veteran in Show comes from the Best Veterans in Breed: unbeaten by another, whichever class they ran in', async () => {
     const c = show.breedClass;
-    await run('Old Pug', breedId('Pug'), 'dog', [[c('Pug', 'Open', 'dog'), 2]], 100);
+    const old = await run('Old Pug', breedId('Pug'), 'dog', [[c('Pug', 'Open', 'dog'), 2]], 100);
     await run('Older Pug', breedId('Pug'), 'dog', [[c('Pug', 'Open', 'dog'), 3]], 120);
-    expect((await slot('show|best_veteran_in_show')).names).toEqual(['Old Pug']);
     expect((await slot('breed:Pug|best_veteran_in_breed')).names).toEqual(['Old Pug']);
+    // One breed has a veteran, so there is a Best Veteran to wait for and nobody to be the reserve.
+    expect((await slot('show|best_veteran_in_show')).waitingFor).toBe('Record each Best Veteran in Breed first.');
+    expect(await labels('show')).not.toContain('Reserve Best Veteran in Show');
+    await give('breed:Pug|best_veteran_in_breed', old);
+    expect((await slot('show|best_veteran_in_show')).names).toEqual(['Old Pug']);
+  });
+
+  it('counts as a group show towards a title, whatever the show was set up as', async () => {
+    await testDb.update(shows).set({ showScope: 'general', showType: 'open' }).where(eq(shows.id, show.show.id));
+    const c = show.breedClass;
+    const [pug, russian] = [
+      await run('Pug', breedId('Pug'), 'dog', [[c('Pug', 'Open', 'dog'), 1]]),
+      await run('Russian', breedId('Russian Toy'), 'dog', [[c('Russian Toy', 'Open', 'dog'), 1]]),
+    ];
+    await give('breed:Pug|best_of_breed', pug);
+    await give('breed:Russian Toy|best_of_breed', russian);
+    await give('show|best_in_show', pug);
+    await give('show|reserve_best_in_show', russian);
+    const points = async (id: string) => shcexProgress((await loadTitleAwards(testDb, id, true)).shcexAwards, aged(30));
+    // Best of Breed 1, then 5 for Best in Show and 4 for the Reserve, none of them from a group competition.
+    expect(await points(pug)).toMatchObject({ points: 6, groupPoints: 0, needInfo: 0 });
+    expect(await points(russian)).toMatchObject({ points: 5, groupPoints: 0, needInfo: 0 });
   });
 });

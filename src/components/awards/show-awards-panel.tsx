@@ -21,9 +21,12 @@ interface PanelProps {
 
 const dogLine = (d: { catalogueNumber: string | null; name: string }) => `${d.catalogueNumber ? `${d.catalogueNumber} ` : ''}${d.name}`;
 
-/** Breeds are finished when somebody is Best of Breed; a group when it has its winner. */
-const isDone = (area: Area) =>
-  area.slots.some((s) => s.holder && (area.kind === 'breed' ? s.type === 'best_of_breed' : area.kind === 'show' ? s.type === 'best_in_show' : true));
+/** Breeds are finished when somebody is Best of Breed; a group when it has its winner, or what it gives where groups aren't placed. */
+const isDone = (area: Area) => {
+  const main = { breed: 'best_of_breed', group: 'group_placement', show: 'best_in_show' }[area.kind];
+  const first = area.slots.find((s) => s.type === main);
+  return first ? !!first.holder : area.slots.some((s) => s.holder);
+};
 
 function AwardPick({ slot, showBreed, isPending, onSet }: { slot: Slot; showBreed: boolean } & Pick<PanelProps, 'isPending' | 'onSet'>) {
   const { holder, choices, waitingFor } = slot;
