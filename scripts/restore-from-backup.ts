@@ -13,10 +13,18 @@
  *
  * Env: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, BACKUP_ENCRYPTION_KEY,
  *      BACKUP_R2_BUCKET (default remi), BACKUP_R2_PREFIX (default db-backups),
- *      PG_RESTORE_PATH (optional override).
+ *      PG_RESTORE_PATH, PSQL_PATH (optional overrides).
+ *
+ * WHY IT GOES THROUGH psql: Render's Postgres stamps new columns with a private
+ * option (pg_attver) that stock Postgres rejects. A plain pg_restore then loses
+ * the WHOLE table, `entries` among them (found 22 Dec 2026). So the backup is
+ * written out as SQL, those lines are left out, and the rows of every table are
+ * counted on the way past and compared with what landed. One row short is a failure.
  */
 import 'dotenv/config';
 import { spawn } from 'node:child_process';
+import { Transform, type TransformCallback } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { createDecipheriv, createHash } from 'node:crypto';
 import { existsSync, writeFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -50,6 +58,60 @@ const PG_RESTORE =
     ? '/opt/homebrew/opt/postgresql@18/bin/pg_restore'
     : 'pg_restore');
 
+const PSQL =
+  process.env.PSQL_PATH ||
+  (existsSync('/opt/homebrew/opt/postgresql@18/bin/psql') ? '/opt/homebrew/opt/postgresql@18/bin/psql' : 'psql');
+
+/** Render's private column option, which only Render's own Postgres accepts. */
+const RENDER_ONLY = /^ALTER TABLE (ONLY )?\S+ ALTER COLUMN \S+ SET \(pg_attver=\d+\);$/;
+
+/**
+ * Leaves out Render's private lines and counts each table's rows. Works on raw
+ * bytes, line by line, and never touches a line of data: only lines outside a
+ * COPY block can be left out.
+ */
+class RestoreFilter extends Transform {
+  readonly rows = new Map<string, number>();
+  skipped = 0;
+  private rest: Buffer = Buffer.alloc(0);
+  private table: string | null = null;
+
+  override _transform(chunk: Buffer, _enc: BufferEncoding, done: TransformCallback) {
+    const data = this.rest.length ? Buffer.concat([this.rest, chunk]) : chunk;
+    const keep: Buffer[] = [];
+    let from = 0;
+    for (let end = data.indexOf(10, from); end !== -1; end = data.indexOf(10, from)) {
+      const line = data.subarray(from, end + 1);
+      if (this.keeps(line)) keep.push(line);
+      from = end + 1;
+    }
+    this.rest = data.subarray(from);
+    done(null, Buffer.concat(keep));
+  }
+
+  override _flush(done: TransformCallback) {
+    done(null, this.rest);
+  }
+
+  private keeps(line: Buffer): boolean {
+    if (this.table) {
+      if (line.length === 3 && line[0] === 92 && line[1] === 46) this.table = null; // "\."
+      else this.rows.set(this.table, this.rows.get(this.table)! + 1);
+      return true;
+    }
+    const text = line.toString('utf8').trimEnd();
+    const copy = text.match(/^COPY (\S+) \(.*\) FROM stdin;$/);
+    if (copy) {
+      this.table = copy[1]!;
+      this.rows.set(this.table, 0);
+      return true;
+    }
+    if (!RENDER_ONLY.test(text)) return true;
+    this.skipped++;
+    return false;
+  }
+}
+
 function safetyCheck(url: string) {
   let host: string;
   try {
@@ -78,30 +140,31 @@ function decrypt(blob: Buffer, keyHex: string): Buffer {
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
 }
 
-function pgRestore(file: string, dbUrl: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const restoreArgs = [
-      '--clean',
-      '--if-exists',
-      '--no-owner',
-      '--no-privileges',
-      `--dbname=${dbUrl}`,
-      file,
-    ];
-    const child = spawn(PG_RESTORE, restoreArgs, { stdio: ['ignore', 'inherit', 'pipe'] });
-    let stderr = '';
-    child.stderr.on('data', (d) => (stderr += d.toString()));
-    child.on('error', reject);
-    child.on('close', (code) => {
-      if (code === 0) return resolve();
-      // pg_restore returns non-zero on benign warnings (e.g. DROP of an object
-      // that doesn't exist yet). Only treat genuine errors as fatal; the row
-      // counts afterwards are the real proof of a good restore.
-      if (/\berror\b/i.test(stderr)) return reject(new Error(stderr.trim()));
-      if (stderr.trim()) console.warn(stderr.trim());
-      resolve();
-    });
+async function pgRestore(file: string, dbUrl: string): Promise<RestoreFilter> {
+  const read = spawn(PG_RESTORE, ['--clean', '--if-exists', '--no-owner', '--no-privileges', '--file=-', file], {
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
+  const load = spawn(PSQL, ['--no-psqlrc', '--quiet', '--output=/dev/null', '--set=ON_ERROR_STOP=1', `--dbname=${dbUrl}`], {
+    stdio: ['pipe', 'ignore', 'pipe'],
+  });
+  const ended = (child: typeof read | typeof load, name: string) =>
+    new Promise<void>((resolve, reject) => {
+      let stderr = '';
+      child.stderr!.on('data', (d) => (stderr += d.toString()));
+      child.on('error', reject);
+      child.on('close', (code) =>
+        code === 0 ? resolve() : reject(new Error(`${name} exited ${code}: ${stderr.trim().slice(0, 2000)}`)),
+      );
+    });
+  const filter = new RestoreFilter();
+  const [loaded, readAll, piped] = await Promise.allSettled([
+    ended(load, 'psql'),
+    ended(read, 'pg_restore'),
+    pipeline(read.stdout!, filter, load.stdin!),
+  ]);
+  // psql's own words first: when it stops, the other two only say the pipe closed.
+  for (const r of [loaded, readAll, piped]) if (r.status === 'rejected') throw r.reason;
+  return filter;
 }
 
 async function bodyToBuffer(body: unknown): Promise<Buffer> {
@@ -152,30 +215,35 @@ async function main() {
 
   console.log(`• restoring into ${new URL(target).host} with ${PG_RESTORE}`);
   const t0 = Date.now();
-  await pgRestore(tmp, target);
-  const secs = ((Date.now() - t0) / 1000).toFixed(1);
-
-  // Sanity: count rows in core tables to prove data actually landed.
-  const sql = postgres(target, { max: 1 });
+  let restored: RestoreFilter;
   try {
-    const tables = ['organisations', 'shows', 'entries', 'orders', 'dogs', 'users'];
-    console.log(`✓ restored in ${secs}s. Row counts:`);
-    for (const t of tables) {
-      try {
-        const [{ c }] = await sql`SELECT count(*)::int AS c FROM ${sql(t)}`;
-        console.log(`    ${t.padEnd(16)} ${c}`);
-      } catch {
-        console.log(`    ${t.padEnd(16)} (absent)`);
-      }
+    restored = await pgRestore(tmp, target);
+  } finally {
+    // It holds everybody's details in the clear: never leave it behind.
+    unlinkSync(tmp);
+  }
+  const secs = ((Date.now() - t0) / 1000).toFixed(1);
+  if (restored.skipped) console.log(`• left out ${restored.skipped} line(s) only Render's Postgres understands`);
+
+  // The proof: every table in the backup is here, with every row.
+  const sql = postgres(target, { max: 1 });
+  const short: string[] = [];
+  let total = 0;
+  try {
+    for (const [table, expected] of restored.rows) {
+      const [row] = await sql.unsafe(`SELECT count(*)::int AS c FROM ${table}`).catch(() => [{ c: -1 }]);
+      if (row!.c !== expected) short.push(`${table}: ${row!.c < 0 ? 'missing' : row!.c} of ${expected}`);
+      total += expected;
     }
   } finally {
     await sql.end();
   }
+  if (!restored.rows.size) fail('the backup holds no tables');
+  if (short.length) fail(`${short.length} table(s) did not come back whole:\n    ${short.join('\n    ')}`);
 
-  try {
-    unlinkSync(tmp);
-  } catch {
-    /* best-effort */
+  console.log(`✓ restored in ${secs}s: all ${restored.rows.size} tables, all ${total} rows. Among them:`);
+  for (const t of ['organisations', 'shows', 'entries', 'orders', 'dogs', 'users']) {
+    console.log(`    ${t.padEnd(16)} ${restored.rows.get(`public.${t}`) ?? '(absent)'}`);
   }
 }
 
