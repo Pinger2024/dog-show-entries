@@ -13,7 +13,13 @@ export function UpdateNotification() {
     if (!('serviceWorker' in navigator)) return;
 
     // Reload when a new SW takes over (after SKIP_WAITING)
+    // but not when the first one arrives: nothing on the page is out of date.
+    let hadWorker = !!navigator.serviceWorker.controller;
     const onControllerChange = () => {
+      if (!hadWorker) {
+        hadWorker = true;
+        return;
+      }
       if (refreshingRef.current) return;
       refreshingRef.current = true;
       window.location.reload();

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { signOut } from 'next-auth/react';
+import { leaveRemi } from '@/lib/leave-remi';
 import {
   Eye,
   LogOut,
@@ -13,6 +13,7 @@ import {
 import { cn } from '@/lib/utils';
 import { isUuid } from '@/lib/slugify';
 import { Button } from '@/components/ui/button';
+import { StewardSignalStrip } from '@/components/steward/steward-outbox';
 import { Chip, Wordmark } from '@/components/show-experience/kit';
 
 interface StewardShellProps {
@@ -116,13 +117,15 @@ export function StewardShell({ user, children }: StewardShellProps) {
             variant="ghost"
             size="sm"
             className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground"
-            onClick={() => signOut({ callbackUrl: '/' })}
+            onClick={leaveRemi}
           >
             <LogOut className="size-4" />
             <span className="hidden sm:inline">Sign Out</span>
           </Button>
         </div>
       </header>
+
+      <StewardSignalStrip />
 
       {/* Main content — full width for phone-first */}
       <main className="min-w-0 flex-1 overflow-y-auto pb-24 md:pb-8">

@@ -73,6 +73,8 @@ describe('chunk-recovery auto-reload cap', () => {
 describe('isChunkError', () => {
   it('matches known chunk / dynamic-import load failures', () => {
     expect(isChunkError('ChunkLoadError: Loading chunk 42 failed')).toBe(true);
+    // The message this app's own build gives.
+    expect(isChunkError('Failed to load chunk /_next/static/chunks/a.js from module 1')).toBe(true);
     expect(isChunkError('Loading chunk app/page failed')).toBe(true);
     expect(isChunkError('Failed to fetch dynamically imported module: https://x/_next/y.js')).toBe(true);
     expect(isChunkError('Importing a module script failed.')).toBe(true);

@@ -26,8 +26,8 @@ import { formatSvMeasurement, svMeasurementBlock, svMeasurementProblem } from '@
 
 export type RecordSvMeasurementInput = {
   entryClassId: string;
-  heightCm: number | null;
-  depthCm: number | null;
+  heightCm?: number | null;
+  depthCm?: number | null;
 };
 
 export type SvMeasurementCaller = { userId: string; role: string | undefined };
@@ -55,6 +55,8 @@ export async function callerMayRecordSvMeasurement(
   });
   return !!membership;
 }
+
+const asStored = (cm: number | null) => (cm === null ? null : String(cm));
 
 export async function recordSvMeasurement(
   db: Database,
@@ -85,6 +87,9 @@ export async function recordSvMeasurement(
     entry: ec.entry,
   });
   if (block) throw new TRPCError({ code: 'BAD_REQUEST', message: block });
+  if (input.heightCm === undefined && input.depthCm === undefined) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter a height or a depth.' });
+  }
   for (const [kind, cm] of [['height', input.heightCm], ['depth', input.depthCm]] as const) {
     const problem = svMeasurementProblem(kind, cm);
     if (problem) throw new TRPCError({ code: 'BAD_REQUEST', message: problem });
@@ -93,8 +98,9 @@ export async function recordSvMeasurement(
   const [updated] = await db
     .update(entries)
     .set({
-      svHeightCm: input.heightCm == null ? null : String(input.heightCm),
-      svDepthCm: input.depthCm == null ? null : String(input.depthCm),
+      // The one that wasn't sent may have been measured on somebody else's phone.
+      ...(input.heightCm !== undefined ? { svHeightCm: asStored(input.heightCm) } : {}),
+      ...(input.depthCm !== undefined ? { svDepthCm: asStored(input.depthCm) } : {}),
     })
     .where(eq(entries.id, ec.entry.id))
     .returning({ id: entries.id, svHeightCm: entries.svHeightCm, svDepthCm: entries.svDepthCm });

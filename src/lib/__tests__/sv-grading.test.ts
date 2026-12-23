@@ -8,6 +8,7 @@ import {
   isSvDisqualified,
   takesRankedSvGrade,
   stewardStatusWrite,
+  gradeHasNoPlacing,
   settleResultWrite,
 } from '../sv-grading';
 
@@ -207,7 +208,7 @@ describe('stewardStatusWrite — what the Status menu records', () => {
 });
 
 describe('settleResultWrite — a placed dog is never Disqualified', () => {
-  const dq = { placementStatus: 'unplaced', svGrade: 'disqualified' };
+  const dq = { placement: null, placementStatus: 'unplaced', svGrade: 'disqualified' };
 
   it('Disqualified always wins: the dog loses its placing', () => {
     // What the ladder's grade box sent for "3rd, Disqualified".
@@ -230,6 +231,17 @@ describe('settleResultWrite — a placed dog is never Disqualified', () => {
     });
   });
 
+  it('a grade on its own never touches a dog that has no placing now', () => {
+    // An old copy on a phone shows it 2nd; another steward has since disqualified it.
+    expect(settleResultWrite({ svGrade: 'sg' }, dq)).toEqual({});
+    expect(settleResultWrite({ svGrade: null }, dq)).toEqual({});
+    expect(gradeHasNoPlacing({ svGrade: 'sg' }, dq)).toBe(true);
+    expect(gradeHasNoPlacing({ svGrade: 'sg' }, null)).toBe(true);
+    expect(gradeHasNoPlacing({ svGrade: 'sg' }, { placement: 2 })).toBe(false);
+    expect(gradeHasNoPlacing({ svGrade: 'disqualified' }, { placement: null })).toBe(false);
+    expect(settleResultWrite({ svGrade: 'sg' }, { placement: 2, placementStatus: null, svGrade: null })).toEqual({ svGrade: 'sg' });
+  });
+
   it('a partial save that keeps the dog unplaced (the award dialog) keeps the DQ', () => {
     expect(settleResultWrite({ placement: null, placementStatus: 'unplaced' }, dq)).toEqual({
       placement: null,
@@ -238,12 +250,12 @@ describe('settleResultWrite — a placed dog is never Disqualified', () => {
   });
 
   it('leaves an ordinary grade change alone', () => {
-    expect(settleResultWrite({ placement: 1, placementStatus: null, svGrade: 'g' }, { placementStatus: null, svGrade: 'sg' })).toEqual({
+    expect(settleResultWrite({ placement: 1, placementStatus: null, svGrade: 'g' }, { placement: 1, placementStatus: null, svGrade: 'sg' })).toEqual({
       placement: 1,
       placementStatus: null,
       svGrade: 'g',
     });
-    expect(settleResultWrite({ placement: 1 }, { placementStatus: null, svGrade: 'sg' })).toEqual({
+    expect(settleResultWrite({ placement: 1 }, { placement: 1, placementStatus: null, svGrade: 'sg' })).toEqual({
       placement: 1,
       placementStatus: null,
     });

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signOut } from 'next-auth/react';
+import { forgetStewardPhone } from '@/lib/steward-kept';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
@@ -44,6 +45,7 @@ export function CloseAccountForm() {
       await closeAccount.mutateAsync({ confirmation: 'CLOSE' });
       // Sign out clears the JWT cookie locally and redirects.
       await signOut({ redirect: false });
+      await forgetStewardPhone();
       router.push('/?account_closed=1');
     } catch (e) {
       setError(

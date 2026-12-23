@@ -31,13 +31,14 @@ import { buildClassLabelMap, svDisplayAge } from '@/lib/class-labels';
 import { publicOrgColumns } from '../public-org-columns';
 import { sendJudgeApprovalRequestEmail } from '@/server/services/email';
 import { isLiveEntry } from '@/lib/entry-counts';
+import { isClassJudged } from '@/lib/show-day';
 import { sortEntries } from '@/components/catalogue/catalogue-utils';
 import { classResultsPublishState } from '@/lib/class-results-publish-state';
 import { recordTopAward, removeTopAwardHolder } from '@/server/services/achievements';
 import { getShowAwards, setShowAward, setShowAwardsPublished } from '@/server/services/show-awards';
 import { recordSvMeasurement } from '@/server/services/sv-measurement';
 import { formatSvMeasurement, svMeasurementBlock } from '@/lib/sv-measurement';
-import { settleResultWrite, takesRankedSvGrade } from '@/lib/sv-grading';
+import { gradeHasNoPlacing, gradedByGradeAll, settleResultWrite } from '@/lib/sv-grading';
 import { judgeForClass } from '@/lib/judging/class-judge';
 import { classBreedHeading } from '@/lib/show-class-breed';
 
@@ -505,8 +506,9 @@ export const stewardRouter = createTRPCRouter({
     .input(
       z.object({
         entryClassId: z.string().uuid(),
-        heightCm: z.number().nullable(),
-        depthCm: z.number().nullable(),
+        // Leave one out and it stays as it is.
+        heightCm: z.number().nullable().optional(),
+        depthCm: z.number().nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) =>
@@ -521,7 +523,8 @@ export const stewardRouter = createTRPCRouter({
         // entry is either numerically placed OR has a non-numeric
         // status ('withheld' / 'unplaced'), never both. Max 50 to allow
         // GSD-style "place every dog in the class" judging.
-        placement: z.number().int().min(1).max(50).nullable(),
+        // Leave it out to change only the award, grade or critique.
+        placement: z.number().int().min(1).max(50).nullable().optional(),
         placementStatus: z.enum(['withheld', 'unplaced']).nullable().optional(),
         specialAward: z.string().nullable().optional(),
         critiqueText: z.string().nullable().optional(),
@@ -540,7 +543,7 @@ export const stewardRouter = createTRPCRouter({
         with: {
           showClass: true,
           entry: { columns: { status: true, deletedAt: true } },
-          result: { columns: { placementStatus: true, svGrade: true } },
+          result: { columns: { placement: true, placementStatus: true, svGrade: true } },
         },
       });
 
@@ -548,6 +551,12 @@ export const stewardRouter = createTRPCRouter({
         throw new TRPCError({
           code: 'NOT_FOUND',
           message: 'Entry class not found',
+        });
+      }
+      if (gradeHasNoPlacing(input, ec.result)) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'This dog has no placing now, so somebody else has changed its result. Check it before giving it a grade.',
         });
       }
 
@@ -797,7 +806,7 @@ export const stewardRouter = createTRPCRouter({
   // ── Bulk-set the SV grade for every placed dog in a class ──────
   // SV stewards often grade most of a class the same (e.g. all SG) then
   // tweak the odd one (Amanda 2026-05-28). Grades only the dogs that take a
-  // ranked grade (lib/sv-grading.ts takesRankedSvGrade: placed, not
+  // ranked grade (lib/sv-grading.ts gradedByGradeAll: placed, not
   // Disqualified) and are present — never a withheld, unplaced, absent or
   // Disqualified dog. It used to grade every recorded result, so the
   // Unplaced dog Mandy's steward had disqualified got a V too (16 Nov 2026).
@@ -824,7 +833,7 @@ export const stewardRouter = createTRPCRouter({
         with: { result: { columns: { placement: true, svGrade: true } } },
       });
       const ecIds = ecRows
-        .filter((ec) => !ec.absent && ec.result != null && takesRankedSvGrade(ec.result))
+        .filter(gradedByGradeAll)
         .map((ec) => ec.id);
       if (ecIds.length === 0) return { updated: 0 };
 
@@ -1433,15 +1442,8 @@ export const stewardRouter = createTRPCRouter({
         },
       });
 
-      // A class counts as "judged" if it has at least one result
       const totalClasses = classes.length;
-      const judgedClasses = classes.filter((sc) =>
-        sc.entryClasses.some(
-          (ec) =>
-            ec.result !== null &&
-            isLiveEntry(ec.entry)
-        )
-      ).length;
+      const judgedClasses = classes.filter(isClassJudged).length;
 
       return {
         totalClasses,

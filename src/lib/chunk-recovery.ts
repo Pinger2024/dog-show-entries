@@ -73,6 +73,7 @@ export function isChunkError(msg: string): boolean {
   return (
     msg.includes('ChunkLoadError') ||
     msg.includes('Loading chunk') ||
+    msg.includes('Failed to load chunk') ||
     msg.includes('Failed to fetch dynamically imported module') ||
     msg.includes('Importing a module script failed') ||
     msg.includes('error loading dynamically imported module')
@@ -82,15 +83,21 @@ export function isChunkError(msg: string): boolean {
 /** Clear all browser caches, unregister service workers, and hard-reload.
  *  Counts the reload against the lifetime cap and cache-busts the navigation so
  *  iOS Safari can't re-serve a poisoned HTTP/SW cache after the unregister. */
-export async function clearCachesAndReload() {
+/** `automatic`: nobody asked for this, so leave a steward's kept pages
+ *  (lib/steward-kept.ts) alone. A file that wouldn't load is most likely the
+ *  signal, and reloading asks Remi for the page first anyway. */
+export async function clearCachesAndReload(automatic = false) {
+  const keep = !navigator.onLine || (automatic && 'caches' in window && (await caches.has('remi-steward-pages').catch(() => false)));
   try {
-    if ('caches' in window) {
-      const names = await caches.keys();
-      await Promise.all(names.map((n) => caches.delete(n)));
-    }
-    if ('serviceWorker' in navigator) {
-      const registrations = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(registrations.map((reg) => reg.unregister()));
+    if (!keep) {
+      if ('caches' in window) {
+        const names = await caches.keys();
+        await Promise.all(names.map((n) => caches.delete(n)));
+      }
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(registrations.map((reg) => reg.unregister()));
+      }
     }
   } catch {
     // Best-effort — proceed to reload even if cleanup fails

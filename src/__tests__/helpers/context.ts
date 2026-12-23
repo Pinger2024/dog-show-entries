@@ -21,7 +21,7 @@ export interface TestSessionUser {
  */
 export function createTestCaller(
   user: TestSessionUser | null,
-  opts: { impersonating?: TestSessionUser | null } = {},
+  opts: { impersonating?: TestSessionUser | null; savedBy?: string } = {},
 ) {
   return createCaller({
     db: testDb,
@@ -35,6 +35,7 @@ export function createTestCaller(
           },
         }
       : null,
+    savedBy: opts.savedBy,
     impersonating: opts.impersonating
       ? {
           id: opts.impersonating.id,

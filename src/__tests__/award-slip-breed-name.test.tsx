@@ -20,6 +20,9 @@ it.each(['Dachshund (Miniature Smooth Haired)', 'Retriever (Nova Scotia Duck Tol
   );
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'slip-')), 'slip.pdf');
   writeFileSync(file, pdf);
-  const words = execFileSync('pdftotext', ['-raw', file, '-']).toString('utf8').replace(/\s+/g, ' ');
-  expect(words.split(breed.toUpperCase()).length - 1).toBe(3);
+  // Letters only: the name is letter-spaced, and GitHub's older pdftotext puts
+  // spaces inside its words (it failed there on 23 Dec, on a slip that was right).
+  const letters = (s: string) => s.replace(/\s+/g, '').toUpperCase();
+  const slip = letters(execFileSync('pdftotext', ['-raw', file, '-']).toString('utf8'));
+  expect(slip.split(letters(breed)).length - 1, slip).toBe(3);
 });

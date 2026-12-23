@@ -52,6 +52,8 @@ export const SV_GRADING_UNDER_TWELVE: SvGrade[] = [
 ];
 
 /** All SV grade codes that exist as `results.svGrade` enum values, lower-cased. */
+/** The grades a placed dog can carry: every one but Disqualified. */
+export type SvRankedGradeCode = Exclude<SvGradeCode, 'disqualified'>;
 export type SvGradeCode = 'vp' | 'p' | 'wv' | 'v' | 'sg' | 'g' | 'a' | 'm' | 'u' | 'disqualified';
 
 /**
@@ -291,6 +293,13 @@ export function takesRankedSvGrade(r: SvGradedPlacing): boolean {
   return r.placement != null && !isSvDisqualified(r);
 }
 
+/** THE rule for which dogs "Grade all as…" grades: present, and carrying a ranked
+ *  grade. The save (`steward.setClassGrades`) and the phone's own copy of the
+ *  class while it waits for signal (lib/steward-outbox.ts) both ask this. */
+export function gradedByGradeAll(ec: { absent: boolean; result: SvGradedPlacing | null | undefined }): boolean {
+  return !ec.absent && ec.result != null && takesRankedSvGrade(ec.result);
+}
+
 /** The non-placing outcomes the steward picks from a dog's Status menu. */
 export type StewardStatusOutcome = 'withheld' | 'unplaced' | 'disqualified';
 
@@ -319,6 +328,24 @@ export function stewardStatusWrite(outcome: StewardStatusOutcome): StewardStatus
 }
 
 /**
+ * A grade (or "no grade") picked on the ladder for a dog Remi no longer has
+ * placed: somebody has since disqualified, withheld or cleared it. Storing the
+ * grade would undo a disqualification, so it is refused and the steward told.
+ */
+export function gradeHasNoPlacing(
+  input: { placement?: number | null; placementStatus?: string | null; svGrade?: SvGradeCode | null },
+  existing: { placement: number | null } | null | undefined,
+): boolean {
+  return (
+    input.svGrade !== undefined &&
+    input.svGrade !== 'disqualified' &&
+    input.placement === undefined &&
+    input.placementStatus === undefined &&
+    existing?.placement == null
+  );
+}
+
+/**
  * How `steward.recordResult` settles placing, status and grade on a write,
  * given what is already stored — so a placed dog is never Disqualified, from
  * any screen or a direct API call. Fields absent from the result mean "leave
@@ -329,25 +356,31 @@ export function stewardStatusWrite(outcome: StewardStatusOutcome): StewardStatus
  *  - A numeric placing always clears withheld/unplaced (the two are mutually
  *    exclusive), and clears a stored Disqualified.
  *  - Withheld clears a stored Disqualified.
- *  - A save that keeps the dog unplaced and sends no grade (the special award
- *    dialog re-sending what is there) leaves a stored Disqualified alone.
+ *  - A save that keeps the dog unplaced and sends no grade leaves a stored
+ *    Disqualified alone.
+ *  - A save with neither placing nor status (only the award, or only the grade)
+ *    leaves both as stored: the phone's copy of them may be old. A grade sent
+ *    like that is only for a placed dog ({@link gradeHasNoPlacing}).
  */
 export function settleResultWrite(
   input: {
-    placement: number | null;
+    placement?: number | null;
     placementStatus?: 'withheld' | 'unplaced' | null;
     svGrade?: SvGradeCode | null;
   },
-  existing: { placementStatus: string | null; svGrade: string | null } | null | undefined,
+  existing: { placement: number | null; placementStatus: string | null; svGrade: string | null } | null | undefined,
 ): {
-  placement: number | null;
+  placement?: number | null;
   placementStatus?: 'withheld' | 'unplaced' | null;
   svGrade?: SvGradeCode | null;
 } {
   if (input.svGrade === 'disqualified') return stewardStatusWrite('disqualified');
+  if (input.placement === undefined && input.placementStatus === undefined) {
+    return input.svGrade !== undefined && !gradeHasNoPlacing(input, existing) ? { svGrade: input.svGrade } : {};
+  }
 
   const placementStatus = input.placement != null ? null : input.placementStatus;
-  const out: ReturnType<typeof settleResultWrite> = { placement: input.placement };
+  const out: ReturnType<typeof settleResultWrite> = { placement: input.placement ?? null };
   if (placementStatus !== undefined) out.placementStatus = placementStatus;
   if (input.svGrade !== undefined) out.svGrade = input.svGrade;
 

@@ -8,6 +8,7 @@ import type { Database } from '@/server/db';
 import { getImpersonatedUserId } from '@/lib/impersonation';
 import * as schema from '@/server/db/schema';
 import { clientIpFrom } from '@/server/services/rate-limit';
+import { SAVED_BY_HEADER } from '@/lib/steward-page-stores';
 
 export interface Session {
   user: {
@@ -32,6 +33,9 @@ export interface TRPCContext {
   /** The caller's address, for the public endpoints' rate limits. Absent in
    *  server-side and test callers. */
   clientIp?: string | null;
+  /** Whose save this is, when it was kept on a phone until now
+   *  (lib/steward-outbox.ts). Checked against who is signed in. */
+  savedBy?: string | null;
 }
 
 export async function createTRPCContext(opts: {
@@ -96,6 +100,7 @@ export async function createTRPCContext(opts: {
     impersonating,
     callerIsAdmin: session?.user.role === 'admin',
     clientIp: clientIpFrom(opts.headers),
+    savedBy: opts.headers.get(SAVED_BY_HEADER),
   };
 }
 

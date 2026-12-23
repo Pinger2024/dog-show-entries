@@ -52,7 +52,7 @@ const LABEL: Record<SvMeasurementKind, string> = { height: 'Height', depth: 'Dep
 
 /** Why a measurement can't be saved, or null if it's fine. null (blank) is
  *  always fine — it clears the value. */
-export function svMeasurementProblem(kind: SvMeasurementKind, cm: number | null): string | null {
+export function svMeasurementProblem(kind: SvMeasurementKind, cm: number | null | undefined): string | null {
   if (cm == null) return null;
   const { min, max } = SV_MEASUREMENT_BOUNDS[kind];
   if (!Number.isFinite(cm) || cm < min || cm > max) {
@@ -103,4 +103,10 @@ export function svMeasurementGapsNote(
     `${missing} of ${total} ${total === 1 ? 'dog has' : 'dogs have'} no height and depth yet. ` +
     `Add them under Results → Height and depth before you send this to the League.`
   );
+}
+
+/** What a box shows when new figures arrive while it is on screen: the new one,
+ *  unless somebody has typed in it since. */
+export function boxAfterNews(typed: string, was: string, now: string): string {
+  return typed === was ? now : typed;
 }
