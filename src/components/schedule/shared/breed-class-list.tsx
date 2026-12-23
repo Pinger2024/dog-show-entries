@@ -158,10 +158,10 @@ export function breedClassPages({
   const blocks = scheduleBlocks(classes, breedJudges);
   // One group, or one breed's varieties: a band over all of it says nothing.
   const bandTitle = (b: ScheduleBlock) => {
-    if (isVarietiesShow(show) && b.groupName) return null;
+    if (isVarietiesShow(show) && b.breedName) return null;
     return b.groupName ? `${b.groupName.toUpperCase()} GROUP` : b.band.toUpperCase();
   };
-  const showBands = new Set(blocks.map(bandTitle)).size > 1 || blocks.some((b) => !b.groupName);
+  const showBands = new Set(blocks.map(bandTitle)).size > 1 || blocks.some((b) => !b.groupName && !b.breedName);
   const anyMixed = blocks.some((b) => !b.special && b.band !== 'Junior Handling' && b.classes.some((c) => !c.sex));
 
   // A block too long to keep together is cut into parts, each under its heading.

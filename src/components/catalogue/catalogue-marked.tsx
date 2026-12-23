@@ -574,7 +574,8 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
 
   // Best in Show, each group, then each breed; a breed club's awards are two lists.
   const awardLists = isMultiBreedShow(show)
-    ? awardsByHeading(achievements, (a) => a).map(({ title, awards }) => ({ title, awards: awards.map((a) => ({ ...a, label: awardLabel(a, a.groupName) })) }))
+    ? awardsByHeading(achievements, (a) => a).map(({ title, awards }) => ({ title, // Under the breed's own heading its name would only be said again.
+        awards: awards.map((a) => ({ ...a, breedName: a.breedName === title ? null : a.breedName, label: awardLabel(a, a.groupName) })) }))
     : Object.entries(splitAwardsSummary(achievements)).map(([list, awards]) => ({
         title: list === 'showAwards' ? 'Show Awards' : 'Breed Awards',
         awards: awards.map((a) => ({ ...a, label: achievementLabel(a.type, isCcShow({ showType: show.showType, showScope: show.showScope ?? 'single_breed', showRuleset: show.showRuleset })) })),

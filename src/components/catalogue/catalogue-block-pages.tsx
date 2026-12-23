@@ -16,11 +16,12 @@ const s = StyleSheet.create({
     textAlign: 'center', textTransform: 'uppercase', letterSpacing: 2, paddingVertical: 3, marginBottom: 4,
   },
   heading: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline',
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8,
     borderBottomWidth: 0.75, borderBottomColor: C.primary, paddingBottom: 1.5, marginTop: 6, marginBottom: 3,
   },
-  breed: { fontFamily: 'LibreBaskerville', fontSize: 10.5, fontWeight: 'bold', color: C.primary },
-  judge: { fontFamily: 'Inter', fontSize: 8, fontStyle: 'italic', color: C.textMedium },
+  // Both can be long ("Dachshund (Miniature Long Haired)", two judges): each keeps to its own half.
+  breed: { fontFamily: 'LibreBaskerville', fontSize: 10.5, fontWeight: 'bold', color: C.primary, flex: 1 },
+  judge: { fontFamily: 'Inter', fontSize: 8, fontStyle: 'italic', color: C.textMedium, maxWidth: '48%', textAlign: 'right' },
   classRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 3, marginBottom: 1.5 },
   className: { fontFamily: 'Inter', fontSize: 8.5, fontWeight: 'bold', color: C.textDark },
   count: { fontFamily: 'Inter', fontSize: 7.5, color: C.textMedium },
