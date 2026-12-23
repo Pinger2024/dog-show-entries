@@ -72,9 +72,10 @@ export default function DashboardPage() {
     <div className="space-y-6 pb-20 md:pb-0">
       {/* Multi-role quick switch + onboarding + secretary CTA */}
       <StewardShowBanner />
+      {/* At a show today: your own dogs come before anything else. */}
+      <YourDogsToday />
       {/* A show running today → straight to its results (Mandy, 5 Oct 2026). */}
       <LiveResultsStrip />
-      <YourDogsToday />
       <RolePickerBanner />
       <OnboardingChecklist />
       <SecretaryCTA />
