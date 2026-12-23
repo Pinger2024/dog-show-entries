@@ -8,10 +8,10 @@
  */
 import { eq } from 'drizzle-orm';
 import type { Database } from '@/server/db';
-import { shows } from '@/server/db/schema';
+import { catalogueEntriesWhere, shows } from '@/server/db/schema';
 import { catalogueBlocks } from '@/components/catalogue/catalogue-blocks';
 import type { CatalogueEntry } from '@/components/catalogue/catalogue-types';
-import { displayEntryName, formatDobKC, formatOwnerKC, smartOwnerTitleCase, titleCase } from '@/components/catalogue/catalogue-utils';
+import { compareClassesAsPrinted, displayEntryName, formatDobKC, formatOwnerKC, smartOwnerTitleCase, titleCase } from '@/components/catalogue/catalogue-utils';
 import {
   buildClassLabelMap,
   CLASS_SECTION_SCREEN_TITLES,
@@ -23,10 +23,13 @@ import {
 } from '@/lib/class-labels';
 import { isLiveEntry } from '@/lib/entry-counts';
 import { judgeForClass } from '@/lib/judging/class-judge';
+import { isShowOver } from '@/lib/public-dog-history';
 import { buildCatalogueSnapshot, materializeCatalogueEntries } from './catalogue-snapshot';
 import { publishedOutcomes } from './show-day';
 
 export interface PhoneDog {
+  /** The dog's own id (a handler's is the entry's). Never the number: a late
+   *  entry can renumber the show while somebody has the catalogue open. */
   key: string;
   kind: 'dog' | 'handler';
   number: string | null;
@@ -66,9 +69,11 @@ export interface PhoneCatalogue {
   dogs: PhoneDog[];
 }
 
-/** One dog, under one number, however many entries it is on. A handler can share the dog's number. */
-const dogKey = (e: { entryType: string; catalogueNumber: string | null }, name: string | null | undefined) =>
-  `${e.entryType === 'junior_handler' ? 'handler' : 'dog'} ${e.catalogueNumber ?? name ?? ''}`;
+/** One dog, however many entries it is on. */
+const keyOf = (e: { id: string; dogId: string | null; entryType: string }) => (e.entryType === 'junior_handler' ? e.id : (e.dogId ?? e.id));
+
+/** How the snapshot's entries, which carry no ids, are matched to their dogs. */
+const numberOf = (e: { entryType: string; catalogueNumber: string | null }) => `${e.entryType === 'junior_handler' ? 'handler' : 'dog'} ${e.catalogueNumber ?? ''}`;
 
 /** Everybody at the show asks for the same thing, most of them at nine in the morning. */
 const held = new Map<string, { until: number; answer: Promise<unknown> }>();
@@ -98,22 +103,21 @@ function loadShow(db: Database, showId: string) {
 
 /** A one-breed show's classes as its printed catalogue runs them: dogs, then
  *  bitches; at a regional straight through by class number, handlers last. */
-function printedSections<C extends SectionableClass & ShowClassRunningOrder>(showClasses: readonly C[], isRegional: boolean) {
-  const inOrder = [...showClasses].sort(compareShowClassRunningOrder);
-  const sections = sectionClasses(inOrder, (c) => c).map((s) => ({ key: s.key as string, title: CLASS_SECTION_SCREEN_TITLES[s.key], classes: s.classes }));
+function printedSections<C extends SectionableClass & ShowClassRunningOrder & { id: string }>(showClasses: readonly C[], labels: ReadonlyMap<string, string>, isRegional: boolean) {
+  const asPrinted = (c: C) => ({ classNumber: c.classNumber, sortOrder: c.sortOrder, classLabel: labels.get(c.id) });
+  const byPrint = (a: C, b: C) => compareClassesAsPrinted(asPrinted(a), asPrinted(b)) || compareShowClassRunningOrder(a, b);
+  const sections = sectionClasses([...showClasses].sort(byPrint), (c) => c).map((s) => ({ key: s.key as string, title: CLASS_SECTION_SCREEN_TITLES[s.key], classes: s.classes }));
   if (!isRegional) return sections;
   const handlers = sections.filter((s) => s.key === 'jh');
   const rest = sections.filter((s) => s.key !== 'jh').flatMap((s) => s.classes);
-  const last = Number.MAX_SAFE_INTEGER;
-  rest.sort((a, b) => (a.classNumber ?? last) - (b.classNumber ?? last) || compareShowClassRunningOrder(a, b));
-  return [{ key: 'classes', title: 'Classes', classes: rest }, ...handlers];
+  return [{ key: 'classes', title: 'Classes', classes: rest.sort(byPrint) }, ...handlers];
 }
 
-function toPhoneDog(entry: CatalogueEntry): PhoneDog {
+function toPhoneDog(entry: CatalogueEntry, key: string): PhoneDog {
   const handler = entry.entryType === 'junior_handler';
   const owners = entry.owners.map((o) => ({ ...o, address: null }));
   return {
-    key: dogKey(entry, entry.dogName),
+    key,
     kind: handler ? 'handler' : 'dog',
     number: entry.catalogueNumber,
     name: handler ? smartOwnerTitleCase(displayEntryName(entry)) : displayEntryName(entry),
@@ -132,6 +136,13 @@ async function build(db: Database, showId: string) {
   const [snapshot, show] = await Promise.all([buildCatalogueSnapshot(db, showId), loadShow(db, showId)]);
   if (!show) throw new Error(`Show ${showId} not found`);
   const { showInfo, entries } = materializeCatalogueEntries(snapshot, 'standard');
+  // After the snapshot, which numbers any entry that had none.
+  const ids = await db.query.entries.findMany({
+    where: catalogueEntriesWhere(showId),
+    columns: { id: true, dogId: true, entryType: true, catalogueNumber: true },
+  });
+  const keys = new Map(ids.map((e) => [numberOf(e), keyOf(e)]));
+  const dogKey = (e: CatalogueEntry) => keys.get(numberOf(e)) ?? numberOf(e);
   const byBreed = !!showInfo.allShowClasses?.some((c) => c.block);
 
   const labels = buildClassLabelMap(show.showClasses, show.showRuleset);
@@ -144,7 +155,7 @@ async function build(db: Database, showId: string) {
       id,
       title: svClassHeading({ classLabel: labels.get(id) || null, className: c.classDefinition.name, sex: c.sex, svCoatType: c.svCoatType }),
       judge: judge ? `${judge.name}${judge.ring != null ? `, Ring ${judge.ring}` : ''}` : null,
-      dogs: [...new Set(inClass.map((e) => dogKey(e, e.dogName)))],
+      dogs: [...new Set(inClass.map(dogKey))],
     };
   };
   const toSection = (key: string, band: string | null, title: string, classes: PhoneClass[]): PhoneSection => {
@@ -160,7 +171,7 @@ async function build(db: Database, showId: string) {
         .map((b) =>
           toSection(b.key, b.heading ? b.band : null, b.heading ?? b.band, b.classes.flatMap((c) => (c.showClassId && byId.has(c.showClassId) ? [toClass(c.showClassId, c.entries)] : []))),
         )
-    : printedSections(show.showClasses, show.showRuleset === 'wusv').map((s) =>
+    : printedSections(show.showClasses, labels, show.showRuleset === 'wusv').map((s) =>
         toSection(
           s.key,
           null,
@@ -171,13 +182,13 @@ async function build(db: Database, showId: string) {
   const nfc = entries.filter((e) => e.isNfc).sort(byNumber);
   if (nfc.length) {
     const title = 'Not for competition';
-    sections.push({ key: 'nfc', band: null, title, judge: null, classes: [{ id: 'nfc', title, judge: null, dogs: [...new Set(nfc.map((e) => dogKey(e, e.dogName)))] }] });
+    sections.push({ key: 'nfc', band: null, title, judge: null, classes: [{ id: 'nfc', title, judge: null, dogs: [...new Set(nfc.map(dogKey))] }] });
   }
 
   const dogs = new Map<string, PhoneDog>();
   const enteredBy = new Map<string, Set<string>>();
   for (const e of [...entries].sort(byNumber)) {
-    const dog = toPhoneDog(e);
+    const dog = toPhoneDog(e, dogKey(e));
     if (!dogs.has(dog.key)) dogs.set(dog.key, dog);
     if (e.exhibitorId) enteredBy.set(e.exhibitorId, (enteredBy.get(e.exhibitorId) ?? new Set()).add(dog.key));
   }
@@ -192,12 +203,12 @@ export async function getPhoneCatalogue(db: Database, showId: string, userId: st
 
 export type PhoneResult = { result: string; placement: number | null; specialAward: string | null };
 
-/** The published results: class id, then dog. A class with none published isn't there. */
+/** The published results: class id, then dog. A class with none out isn't there. */
 export function getPhoneCatalogueResults(db: Database, showId: string): Promise<Record<string, Record<string, PhoneResult>>> {
   return oncePer(20_000, `results ${showId}`, async () => {
     const show = await db.query.shows.findFirst({
       where: eq(shows.id, showId),
-      columns: { status: true, startDate: true, endDate: true, showRuleset: true },
+      columns: { status: true, startDate: true, endDate: true, showRuleset: true, resultsPublishedAt: true },
       with: {
         showClasses: {
           columns: { id: true },
@@ -206,7 +217,7 @@ export function getPhoneCatalogueResults(db: Database, showId: string): Promise<
               columns: { id: true, absent: true },
               with: {
                 result: true,
-                entry: { columns: { status: true, deletedAt: true, entryType: true, catalogueNumber: true }, with: { dog: { columns: { registeredName: true } } } },
+                entry: { columns: { id: true, dogId: true, status: true, deletedAt: true, entryType: true } },
               },
             },
           },
@@ -217,13 +228,15 @@ export function getPhoneCatalogueResults(db: Database, showId: string): Promise<
     for (const cls of show?.showClasses ?? []) {
       const live = cls.entryClasses.filter((ec) => isLiveEntry(ec.entry));
       const outcomes = publishedOutcomes(show!, live);
-      // Nothing is said of a class, not even who was away, until its results are out.
-      if (![...outcomes.values()].some((o) => o.published)) continue;
+      // Nothing is said of a class, not even who was away, until its results are
+      // out. One where nobody came has none: that is known once the show's are.
+      const nobodyCame = live.length > 0 && live.every((ec) => ec.absent) && (show!.resultsPublishedAt != null || isShowOver(show!));
+      if (!nobodyCame && ![...outcomes.values()].some((o) => o.published)) continue;
       out[cls.id] = Object.fromEntries(
         live.flatMap((ec) => {
           const o = outcomes.get(ec.id)!;
           return o.result && (o.published || o.outcome === 'absent')
-            ? [[dogKey(ec.entry, ec.entry.dog?.registeredName), { result: o.result, placement: o.placement, specialAward: o.specialAward }]]
+            ? [[keyOf(ec.entry), { result: o.result, placement: o.placement, specialAward: o.specialAward }]]
             : [];
         }),
       );

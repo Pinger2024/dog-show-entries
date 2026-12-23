@@ -119,8 +119,9 @@ export function filesInPage(html: string): string[] {
 
 /** Keep these pages, and the files they need, for when there is no signal.
  *  Throws if the signal goes part way: a page is only ever kept whole, and the
- *  copy already on the phone stays until there is a better one. */
-export async function keepPages(paths: readonly string[], origin: string, signal?: AbortSignal): Promise<void> {
+ *  copy already on the phone stays until there is a better one. `madeFor` is
+ *  whose page it has to be, where someone signed out gets a page too. */
+export async function keepPages(paths: readonly string[], origin: string, signal?: AbortSignal, madeFor?: string): Promise<void> {
   if (!('caches' in globalThis)) return;
   const [pages, files] = await Promise.all([caches.open(PAGE_STORE), caches.open(FILE_STORE)]);
   const have = new Set((await files.keys()).map((r) => new URL(r.url).pathname));
@@ -129,6 +130,7 @@ export async function keepPages(paths: readonly string[], origin: string, signal
     // Signed out, or the class has gone: the page that came back isn't this one.
     if (!res.ok || res.redirected) continue;
     const html = await res.clone().text();
+    if (madeFor && !html.includes(madeFor)) continue;
     const missing = filesInPage(html).filter((f) => !have.has(f));
     const got = await Promise.all(missing.map(async (f) => [f, await fetch(f, { signal })] as const));
     if (got.some(([, r]) => !r.ok)) throw new Error('A file this page needs could not be kept');
@@ -155,6 +157,12 @@ export async function claimPhone(store: KeptStore, userId: string): Promise<void
   if (store.getItem(OWNER) === userId) return;
   await forgetPages();
   store.setItem(OWNER, userId);
+}
+
+/** Someone has signed in, on any page: what this phone kept for anybody else goes. */
+export async function passPhoneTo(store: KeptStore, userId: string): Promise<void> {
+  const owner = store.getItem(OWNER);
+  if (owner && owner !== userId) await claimPhone(store, userId);
 }
 
 /** Is this one of the answers the phone keeps? */

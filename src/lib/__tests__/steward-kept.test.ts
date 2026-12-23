@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
-import { KEEP_COMING_UP, KEEP_FOR_MS, classesToKeep, filesInPage, forgetKept, isShowOn, keepAnswers, restoreKept } from '../steward-kept';
+import { KEEP_COMING_UP, KEEP_FOR_MS, classesToKeep, filesInPage, forgetKept, isShowOn, keepAnswers, keepPages, passPhoneTo, restoreKept } from '../steward-kept';
 
 function phone() {
   const m = new Map<string, string>();
@@ -72,6 +72,35 @@ describe("what a steward's phone keeps", () => {
     first.setQueryData(CLASS, 'y');
     forgetKept(store, 'someone-else');
     expect(store.length).toBe(0);
+  });
+  it('goes when somebody else signs in on any page, and only then', async () => {
+    const store = phone();
+    const client = new QueryClient();
+    await passPhoneTo(store, 'me');
+    expect(store.length).toBe(0);
+    store.setItem('remi-steward-kept-by', 'me');
+    keepAnswers(client, store, 'me');
+    client.setQueryData(CLASS, 'x');
+    await passPhoneTo(store, 'me');
+    expect(store.length).toBe(2);
+    await passPhoneTo(store, 'my husband');
+    const later = new QueryClient();
+    restoreKept(later, store, 'me');
+    expect(later.getQueryData(CLASS)).toBeUndefined();
+    expect(store.getItem('remi-steward-kept-by')).toBe('my husband');
+  });
+  describe('a page', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    it('made for somebody signed out never replaces the good one', async () => {
+      const put = vi.fn();
+      vi.stubGlobal('caches', { open: async () => ({ keys: async () => [], put }) });
+      vi.stubGlobal('fetch', async () => new Response('<p>Please sign in</p>'));
+      await keepPages(['/shows/a/catalogue'], 'https://x', undefined, 'user-1');
+      expect(put).not.toHaveBeenCalled();
+      vi.stubGlobal('fetch', async () => new Response('<script>{"userId":"user-1"}</script>'));
+      await keepPages(['/shows/a/catalogue'], 'https://x', undefined, 'user-1');
+      expect(put).toHaveBeenCalledTimes(1);
+    });
   });
   it('keeps a whole breed show, and the classes coming up at a big one', () => {
     const cs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(i) }));

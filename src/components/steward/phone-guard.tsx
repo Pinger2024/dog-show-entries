@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { ASK_BEFORE_LEAVING, leaveNow } from '@/lib/leave-remi';
+import { passPhoneTo } from '@/lib/steward-kept';
 import { waitingOnPhone } from '@/lib/steward-outbox';
 import type { LeftoverSaves as LeftoverSavesType } from '@/components/steward/steward-outbox';
 import {
@@ -22,6 +24,7 @@ type LeftoverSaves = typeof LeftoverSavesType;
  * On every page: looks for a steward's results this phone still holds. The
  * steward's own pages send them, but the last class is often recorded with no
  * signal and Remi next opened somewhere else. Loads nothing when there are none.
+ * And clears what the phone kept for one person once another signs in.
  */
 export function PhoneGuard() {
   const pathname = usePathname() ?? '';
@@ -29,6 +32,16 @@ export function PhoneGuard() {
   const [asking, setAsking] = useState<number | null>(null);
   const [Leftover, setLeftover] = useState<LeftoverSaves | null>(null);
   const onStewardPage = pathname === '/steward' || pathname.startsWith('/steward/');
+
+  const me = useSession().data?.user?.id;
+  useEffect(() => {
+    if (!me) return;
+    try {
+      void passPhoneTo(window.localStorage, me).catch(() => {});
+    } catch {
+      // Private browsing: nothing is kept.
+    }
+  }, [me]);
 
   useEffect(() => {
     if (onStewardPage) {

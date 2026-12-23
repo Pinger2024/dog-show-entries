@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, CloudOff, Loader2, Search } from 'lucide-react';
 import { SE_H } from '@/components/show-experience/tokens';
 import { Input } from '@/components/ui/input';
@@ -14,6 +14,7 @@ import type { PhoneClass, PhoneDog, PhoneResult, PhoneSection } from '@/server/s
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** More than this and it is quicker to type another letter. */
 const MOST_FOUND = 40;
+const NO_RESULTS: Record<string, Record<string, PhoneResult>> = {};
 
 function ResultPill({ result }: { result: PhoneResult | undefined }) {
   if (!result) return null;
@@ -84,8 +85,9 @@ function Fold({ title, line, tag, children }: { title: string; line: string; tag
  * (services/phone-catalogue.ts), with the results as they are published.
  */
 export function PhoneCatalogue({ showId, live }: { showId: string; live: boolean }) {
-  const { data, error, refetch } = trpc.shows.getPhoneCatalogue.useQuery({ showId }, { staleTime: 10 * 60_000 });
-  const { data: results = {} } = trpc.shows.getPhoneCatalogueResults.useQuery({ showId }, { refetchInterval: live ? 60_000 : false });
+  // Entries and numbers can still change on the day.
+  const { data, error, refetch } = trpc.shows.getPhoneCatalogue.useQuery({ showId }, { staleTime: 4 * 60_000, refetchInterval: live ? 5 * 60_000 : false });
+  const { data: results = NO_RESULTS, isError: resultsStuck } = trpc.shows.getPhoneCatalogueResults.useQuery({ showId }, { refetchInterval: live ? 60_000 : false });
   const [find, setFind] = useState('');
   const [onlyMine, setOnlyMine] = useState(false);
   const signal = usePhoneOnline();
@@ -99,6 +101,15 @@ export function PhoneCatalogue({ showId, live }: { showId: string; live: boolean
     const words = new Map((data?.dogs ?? []).map((d) => [d.key, plain([d.name, d.handling, d.owner, d.breeder].filter(Boolean).join(' '))]));
     return { dogs, classes, words, mine: new Set(data?.mine ?? []) };
   }, [data]);
+
+  // A result for a dog that isn't in that class here: it was entered late, or moved.
+  const isBehind = useMemo(
+    () => !!data && Object.entries(results).some(([id, dogs]) => Object.keys(dogs).some((key) => !about.classes.get(key)?.some((c) => c.cls.id === id))),
+    [data, results, about],
+  );
+  useEffect(() => {
+    if (isBehind) void refetch();
+  }, [isBehind, results, refetch]);
 
   if (!data) {
     return error || !signal ? (
@@ -162,10 +173,12 @@ export function PhoneCatalogue({ showId, live }: { showId: string; live: boolean
 
   return (
     <div className="space-y-4">
-      {!signal && (
+      {(!signal || resultsStuck) && (
         <p role="status" className="flex items-start gap-2 rounded-xl border border-se-honey-line bg-se-honey-soft px-3 py-2.5 text-sm text-se-honey-ink">
           <CloudOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          No signal. You can still read the catalogue. New results will show when it comes back.
+          {signal
+            ? 'The latest results aren’t coming through. You can still read the catalogue.'
+            : 'No signal. You can still read the catalogue. New results will show when it comes back.'}
         </p>
       )}
       <div className="relative">

@@ -31,7 +31,7 @@ export function useKeptCatalogue(userId: string | null, now: boolean) {
       // Let the page finish first.
       timer = setTimeout(() => {
         const { origin, pathname } = window.location;
-        claimed.then(() => keepPages([pathname], origin, stop.signal)).catch(() => {
+        claimed.then(() => keepPages([pathname], origin, stop.signal, userId)).catch(() => {
           // Lost the signal part way: kept next time the page opens with some.
         });
       }, 1500);

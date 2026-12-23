@@ -87,22 +87,30 @@ describe('who can read the catalogue on their phone', () => {
 
 describe('what is in it', () => {
   it('every dog in the show\'s own order, with its judge, and never a home address', async () => {
-    const { me, show, ask, mine } = await breedShow();
+    const { me, show, ask, mine, theirs } = await breedShow();
     await buys(show.id, me.id, 'printed_catalogue');
     const got = await ask(me).all();
     expect(got.byBreed).toBe(false);
     expect(got.sections).toMatchObject([
-      { title: 'Dog Classes', judge: 'Jane Judge', classes: [{ title: 'Class 1  ·  Puppy Dog', dogs: ['dog 12'] }, { title: 'Class 2  ·  Open Dog', dogs: [] }] },
-      { title: 'Bitch Classes', judge: 'Bill Bitches', classes: [{ title: 'Class 3  ·  Open Bitch', dogs: ['dog 7'] }] },
+      { title: 'Dog Classes', judge: 'Jane Judge', classes: [{ title: 'Class 1  ·  Puppy Dog', dogs: [mine.dog.id] }, { title: 'Class 2  ·  Open Dog', dogs: [] }] },
+      { title: 'Bitch Classes', judge: 'Bill Bitches', classes: [{ title: 'Class 3  ·  Open Bitch', dogs: [theirs.dog.id] }] },
     ]);
     expect(got.dogs.map((d) => d.number)).toEqual(['7', '12']);
     expect(got.dogs[1]).toMatchObject({ kind: 'dog', name: 'MY BRAMBLE', sex: 'dog', sire: 'Big Sire', dam: 'Good Dam', breeder: 'Betty Breeder', owner: expect.stringMatching(/mine/i) });
-    expect(got.mine).toEqual(['dog 12']);
+    expect(got.mine).toEqual([mine.dog.id]);
     expect(JSON.stringify(got)).not.toMatch(/Secret|Leeds|LS1|Hidden|York|example\.com/);
     // Nor when the owner asked for it to be left out of print.
     await testDb.update(entries).set({ withholdFromPublication: true }).where(eq(entries.id, mine.entry.id));
     forgetHeldCatalogues();
     expect(JSON.stringify(await ask(me).all())).not.toMatch(/Secret|Leeds|address/i);
+  });
+
+  it('a class added late, with no number yet, last in its section as in print', async () => {
+    const { me, show, ask } = await breedShow();
+    await buys(show.id, me.id, 'printed_catalogue');
+    const late = await makeClassDef({ name: 'Late' });
+    await makeShowClass({ showId: show.id, breedId: show.breedId!, classDefinitionId: late.id, sex: 'dog', classNumber: null, sortOrder: 0 });
+    expect((await ask(me).all()).sections[0]!.classes.map((c) => c.title.split(' ').at(-2))).toEqual(['Puppy', 'Open', 'Late']);
   });
 
   it('a regional straight through by class number, as it is printed', async () => {
@@ -117,11 +125,11 @@ describe('what is in it', () => {
   });
 
   it('two people asking at once each see which entries are theirs', async () => {
-    const { me, them, show, ask } = await breedShow();
+    const { me, them, show, ask, mine, theirs } = await breedShow();
     await buys(show.id, me.id, 'printed_catalogue');
     await buys(show.id, them.id, 'online_catalogue');
     const [a, b] = await Promise.all([ask(me).all(), ask(them).all()]);
-    expect([a.mine, b.mine]).toEqual([['dog 12'], ['dog 7']]);
+    expect([a.mine, b.mine]).toEqual([[mine.dog.id], [theirs.dog.id]]);
   });
 
   it('a dog in two classes once in the list, and one not for competition in its own', async () => {
@@ -133,9 +141,9 @@ describe('what is in it', () => {
     const got = await ask(me).all();
     expect(got.dogs).toHaveLength(2);
     expect(got.sections.map((s) => [s.title, s.classes.flatMap((c) => c.dogs)])).toEqual([
-      ['Dog Classes', ['dog 12']],
-      ['Bitch Classes', ['dog 12']],
-      ['Not for competition', ['dog 7']],
+      ['Dog Classes', [mine.dog.id]],
+      ['Bitch Classes', [mine.dog.id]],
+      ['Not for competition', [theirs.dog.id]],
     ]);
   });
 
@@ -146,9 +154,11 @@ describe('what is in it', () => {
     const [beagle, border] = await Promise.all([makeBreed({ name: 'Beagle', groupId: hound.id }), makeBreed({ name: 'Border Terrier', groupId: terrier.id })]);
     const s = await makeShow({ organisationId: org.id, showScope: 'general', status: 'in_progress', startDate: day, endDate: day });
     await makeJudgeAssignment({ showId: s.id, judgeId: judge.id, breedId: beagle.id });
+    const dogOf = new Map<string, string>();
     for (const [breed, number] of [[border, 1], [beagle, 2]] as const) {
       const cls = await makeShowClass({ showId: s.id, breedId: breed.id, classDefinitionId: open.id, classNumber: number, sortOrder: number });
       const dog = await makeDog({ ownerId: me.id, breedId: breed.id, registeredName: `A ${breed.name}` });
+      dogOf.set(breed.id, dog.id);
       const e = await makeEntry({ showId: s.id, dogId: dog.id, exhibitorId: me.id, status: 'confirmed' });
       await testDb.update(entries).set({ catalogueNumber: String(number) }).where(eq(entries.id, e.id));
       await makeEntryClass({ entryId: e.id, showClassId: cls.id });
@@ -157,7 +167,7 @@ describe('what is in it', () => {
     const got = await createTestCaller(me).shows.getPhoneCatalogue({ showId: s.id });
     expect(got.byBreed).toBe(true);
     expect(got.sections.map((x) => x.title.toLowerCase())).toEqual(expect.arrayContaining([expect.stringContaining('beagle'), expect.stringContaining('border terrier')]));
-    expect(got.sections.find((x) => /beagle/i.test(x.title))).toMatchObject({ band: expect.stringMatching(/hound/i), judge: 'Harry Hound', classes: [{ dogs: ['dog 2'] }] });
+    expect(got.sections.find((x) => /beagle/i.test(x.title))).toMatchObject({ band: expect.stringMatching(/hound/i), judge: 'Harry Hound', classes: [{ dogs: [dogOf.get(beagle.id)] }] });
   });
 });
 
@@ -174,7 +184,7 @@ describe('its results', () => {
     await testDb.update(entryClasses).set({ absent: true }).where(and(eq(entryClasses.id, second.id)));
     forgetHeldCatalogues();
     const out = await ask(me).results();
-    expect(out).toEqual({ [puppyDog.id]: { 'dog 12': { result: '1st', placement: 1, specialAward: 'Best Puppy' }, 'dog 7': { result: 'Absent', placement: null, specialAward: null } } });
+    expect(out).toEqual({ [puppyDog.id]: { [mine.dog.id]: { result: '1st', placement: 1, specialAward: 'Best Puppy' }, [theirs.dog.id]: { result: 'Absent', placement: null, specialAward: null } } });
     expect(out[openBitch.id]).toBeUndefined();
   });
 
@@ -183,7 +193,30 @@ describe('its results', () => {
     await buys(show.id, me.id, 'printed_catalogue');
     await makeResult({ entryClassId: mine.entryClass.id, placement: 1, svGrade: 'v' });
     await testDb.update(results).set({ publishedAt: new Date() }).where(eq(results.entryClassId, mine.entryClass.id));
-    expect((await ask(me).results())[puppyDog.id]).toMatchObject({ 'dog 12': { result: 'V1' } });
+    expect((await ask(me).results())[puppyDog.id]).toMatchObject({ [mine.dog.id]: { result: 'V1' } });
+  });
+
+  it('stay with the dog when a late entry renumbers the show', async () => {
+    const { me, show, ask, mine, theirs, puppyDog } = await breedShow();
+    await buys(show.id, me.id, 'printed_catalogue');
+    const open = await ask(me).all();
+    await makeResult({ entryClassId: mine.entryClass.id, placement: 1 });
+    await testDb.update(results).set({ publishedAt: new Date() }).where(eq(results.entryClassId, mine.entryClass.id));
+    await testDb.update(entries).set({ catalogueNumber: '13' }).where(eq(entries.id, mine.entry.id));
+    await testDb.update(entries).set({ catalogueNumber: '12' }).where(eq(entries.id, theirs.entry.id));
+    const out = await ask(me).results();
+    const [winner] = Object.keys(out[puppyDog.id]!);
+    expect(open.dogs.find((d) => d.key === winner)?.name).toBe('MY BRAMBLE');
+  });
+
+  it('say a class nobody came to was empty, once the show\'s results are out', async () => {
+    const { me, show, ask, theirs, openBitch } = await breedShow();
+    await buys(show.id, me.id, 'printed_catalogue');
+    await testDb.update(entryClasses).set({ absent: true }).where(eq(entryClasses.id, theirs.entryClass.id));
+    expect(await ask(me).results()).toEqual({});
+    await testDb.update(shows).set({ resultsPublishedAt: new Date() }).where(eq(shows.id, show.id));
+    forgetHeldCatalogues();
+    expect(await ask(me).results()).toEqual({ [openBitch.id]: { [theirs.dog.id]: { result: 'Absent', placement: null, specialAward: null } } });
   });
 });
 
