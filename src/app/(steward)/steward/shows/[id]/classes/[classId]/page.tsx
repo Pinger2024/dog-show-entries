@@ -26,12 +26,16 @@ import { SPECIAL_AWARDS, comparePlacing } from '@/lib/placements';
 import {
   allowedSvGradesForClass,
   bulkSvGradesForClass,
+  gradedByGradeAll,
   isPlacedWithoutSvGrade,
   isSvDisqualified,
   stewardStatusWrite,
   type StewardStatusOutcome,
 } from '@/lib/sv-grading';
 import { groupStewardClassEntries } from '@/lib/steward-class-groups';
+import type { StewardSave } from '@/lib/steward-outbox';
+import { saveTrouble } from '@/lib/save-problem';
+import { useClassSaves, useHasSignal, useKeepClasses } from '@/components/steward/steward-outbox';
 import { SvMeasurementsCard } from '@/components/sv/sv-measurements-card';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -95,9 +99,14 @@ export default function StewardClassResultsPage({
 
   const utils = trpc.useUtils();
 
-  const { data, isLoading } = trpc.steward.getClassEntries.useQuery({
+  const { data: fromRemi, isLoading } = trpc.steward.getClassEntries.useQuery({
     showClassId: classId,
   });
+
+  // Every save goes through the phone's own list, so it shows at once and isn't
+  // lost when the signal drops (lib/steward-outbox.ts).
+  const { shown: data, save, waitingHere } = useClassSaves(fromRemi, { showId, classId });
+  const signal = useHasSignal();
 
   const { data: allClasses } = trpc.steward.getShowClasses.useQuery({
     showId,
@@ -107,75 +116,31 @@ export default function StewardClassResultsPage({
     showId,
   });
 
-  const recordResult = trpc.steward.recordResult.useMutation({
-    onSuccess: () => {
-      utils.steward.getClassEntries.invalidate({ showClassId: classId });
-      utils.steward.getShowClasses.invalidate({ showId });
-      utils.steward.getResultsSummary.invalidate({ showId });
-    },
-    onError: (error) => {
-      toast.error(error.message);
-    },
+  useKeepClasses(showId, allClasses, {
+    startDate: fromRemi?.showStartDate,
+    currentId: classId,
   });
 
-  // SV height / chest depth (Mandy, 30 Sept 2026) — steward on the day or
-  // secretary afterwards, so it stays usable once results are locked.
-  const recordSvMeasurement = trpc.steward.recordSvMeasurement.useMutation({
-    onSuccess: () => {
-      utils.steward.getClassEntries.invalidate({ showClassId: classId });
-    },
-    onError: (error) => {
-      toast.error(error.message);
-    },
-  });
-
-  const removeResult = trpc.steward.removeResult.useMutation({
-    onSuccess: () => {
-      utils.steward.getClassEntries.invalidate({ showClassId: classId });
-      utils.steward.getShowClasses.invalidate({ showId });
-      utils.steward.getResultsSummary.invalidate({ showId });
-    },
-    onError: (error) => {
-      toast.error(error.message);
-    },
-  });
-
-  const markAbsent = trpc.steward.markAbsent.useMutation({
-    onSuccess: () => {
-      utils.steward.getClassEntries.invalidate({ showClassId: classId });
-      // absentCount on the class list is per-class too, so it needs the
-      // same refresh recordResult/removeResult already do.
-      utils.steward.getShowClasses.invalidate({ showId });
-    },
-    onError: (error) => {
-      toast.error(error.message);
-    },
-  });
-
+  // Publishing waits for signal: it is for other people to see, so it only
+  // happens once Remi has every save on this class.
   const publishClass = trpc.steward.publishClassResults.useMutation({
+    networkMode: 'always',
     onSuccess: () => {
       utils.steward.getClassEntries.invalidate({ showClassId: classId });
       utils.steward.getShowClasses.invalidate({ showId });
       toast.success('Class results are now live for the public');
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(saveTrouble(error).message),
   });
 
   const unpublishClass = trpc.steward.unpublishClassResults.useMutation({
+    networkMode: 'always',
     onSuccess: () => {
       utils.steward.getClassEntries.invalidate({ showClassId: classId });
       utils.steward.getShowClasses.invalidate({ showId });
       toast.success('Class results hidden from the public');
     },
-    onError: (error) => toast.error(error.message),
-  });
-
-  const setClassGrades = trpc.steward.setClassGrades.useMutation({
-    onSuccess: (res) => {
-      utils.steward.getClassEntries.invalidate({ showClassId: classId });
-      toast.success(`Graded ${res.updated} dog${res.updated === 1 ? '' : 's'}`);
-    },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(saveTrouble(error).message),
   });
 
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
@@ -190,7 +155,11 @@ export default function StewardClassResultsPage({
 
   if (!data) {
     return (
-      <div className="text-center text-muted-foreground">Class not found.</div>
+      <div className="text-center text-muted-foreground">
+        {signal
+          ? 'Class not found.'
+          : "This class isn't on your phone yet. It will open when the signal comes back."}
+      </div>
     );
   }
 
@@ -286,21 +255,52 @@ export default function StewardClassResultsPage({
       ? sortedClasses[currentIndex + 1]
       : undefined;
 
+  type Entry = (typeof entries)[number];
+  // Said if Remi refuses a save: the steward may be on another class by then.
+  const className = [showClass.breed?.name, showClass.classDefinition.name, showClass.sex === 'dog' ? 'Dog' : showClass.sex === 'bitch' ? 'Bitch' : null]
+    .filter(Boolean)
+    .join(' ');
+  const nameOf = (e: Entry) => `#${e.catalogueNumber ?? '—'} ${e.dogName} (${className})`;
+  const saveFor = (entryClassId: string, item: (e: Entry) => StewardSave) => {
+    const entry = entries.find((e) => e.entryClassId === entryClassId);
+    if (entry) save(item(entry), nameOf(entry));
+  };
+  const setAbsent = (entryClassId: string, absent: boolean) =>
+    saveFor(entryClassId, () => ({ kind: 'absent', entryClassId, absent }));
+  /** Keeps the dog's placing and status, changing only the award. */
+  const setSpecialAward = (entry: Entry, specialAward: string | null) =>
+    save(
+      {
+        kind: 'result',
+        entryClassId: entry.entryClassId,
+        placement: entry.result?.placement ?? null,
+        placementStatus: (entry.result?.placementStatus as 'withheld' | 'unplaced' | null | undefined) ?? null,
+        specialAward,
+      },
+      nameOf(entry),
+    );
+  function gradeAll(svGrade: Exclude<SvGradeValue, 'disqualified'>) {
+    const n = entries.filter(gradedByGradeAll).length;
+    save({ kind: 'grade-all', svGrade }, `Grade all (${className})`);
+    toast.success(`Graded ${n} dog${n === 1 ? '' : 's'}`);
+  }
+
   function placeNext(entryClassId: string, specialAward: string | null) {
     if (nextOpenSlot == null) {
       toast.error('No empty placement slot — clear one first or add another');
       return;
     }
-    recordResult.mutate({
+    saveFor(entryClassId, () => ({
+      kind: 'result',
       entryClassId,
       placement: nextOpenSlot,
       placementStatus: null,
       specialAward,
-    });
+    }));
   }
 
   function clearPlacement(entryClassId: string) {
-    removeResult.mutate({ entryClassId });
+    saveFor(entryClassId, () => ({ kind: 'clear', entryClassId }));
   }
 
   // Withheld / Unplaced / Disqualified from a dog's Status menu. What each one
@@ -312,11 +312,12 @@ export default function StewardClassResultsPage({
     status: StewardStatusOutcome,
     currentSpecialAward: string | null
   ) {
-    recordResult.mutate({
+    saveFor(entryClassId, () => ({
+      kind: 'result',
       entryClassId,
       ...stewardStatusWrite(status),
       specialAward: currentSpecialAward,
-    });
+    }));
   }
 
   // Set the SV grade on a single (already-recorded) dog, preserving its
@@ -330,14 +331,18 @@ export default function StewardClassResultsPage({
       setStatus(entry.entryClassId, 'disqualified', entry.result?.specialAward ?? null);
       return;
     }
-    recordResult.mutate({
-      entryClassId: entry.entryClassId,
-      placement: entry.result?.placement ?? null,
-      placementStatus:
-        (entry.result?.placementStatus as 'withheld' | 'unplaced' | null | undefined) ?? null,
-      specialAward: entry.result?.specialAward ?? null,
-      svGrade: grade,
-    });
+    save(
+      {
+        kind: 'result',
+        entryClassId: entry.entryClassId,
+        placement: entry.result?.placement ?? null,
+        placementStatus:
+          (entry.result?.placementStatus as 'withheld' | 'unplaced' | null | undefined) ?? null,
+        specialAward: entry.result?.specialAward ?? null,
+        svGrade: grade,
+      },
+      nameOf(entry),
+    );
   }
 
   return (
@@ -449,8 +454,7 @@ export default function StewardClassResultsPage({
                   <button
                     key={g.value}
                     type="button"
-                    onClick={() => setClassGrades.mutate({ showClassId: classId, svGrade: g.value })}
-                    disabled={setClassGrades.isPending}
+                    onClick={() => gradeAll(g.value as Exclude<SvGradeValue, 'disqualified'>)}
                     className="inline-flex h-8 items-center rounded-full border border-green-300 bg-green-50 px-3 text-xs font-semibold text-green-800 hover:bg-green-100 disabled:opacity-50"
                   >
                     {g.value.toUpperCase()}
@@ -585,13 +589,9 @@ export default function StewardClassResultsPage({
                   <DogCard
                     key={entry.entryClassId}
                     entry={entry}
-                    canPlace={nextOpenSlot != null && !recordResult.isPending}
-                    isPlacing={
-                      recordResult.isPending &&
-                      recordResult.variables?.entryClassId === entry.entryClassId
-                    }
+                    canPlace={nextOpenSlot != null}
                     onPlace={() => placeNext(entry.entryClassId, entry.result?.specialAward ?? null)}
-                    onMarkAbsent={() => markAbsent.mutate({ entryClassId: entry.entryClassId, absent: true })}
+                    onMarkAbsent={() => setAbsent(entry.entryClassId, true)}
                     onWithhold={() => setStatus(entry.entryClassId, 'withheld', entry.result?.specialAward ?? null)}
                     onUnplaced={() => setStatus(entry.entryClassId, 'unplaced', entry.result?.specialAward ?? null)}
                     onDisqualify={isWusv ? () => setStatus(entry.entryClassId, 'disqualified', entry.result?.specialAward ?? null) : undefined}
@@ -610,7 +610,7 @@ export default function StewardClassResultsPage({
                   title="Withheld"
                   tone="amber"
                   entries={withheld}
-                  onClear={(id) => removeResult.mutate({ entryClassId: id })}
+                  onClear={(id) => clearPlacement(id)}
                 />
               )}
               {explicitlyUnplaced.length > 0 && (
@@ -618,7 +618,7 @@ export default function StewardClassResultsPage({
                   title="Unplaced"
                   tone="slate"
                   entries={explicitlyUnplaced}
-                  onClear={(id) => removeResult.mutate({ entryClassId: id })}
+                  onClear={(id) => clearPlacement(id)}
                 />
               )}
               {disqualified.length > 0 && (
@@ -626,7 +626,7 @@ export default function StewardClassResultsPage({
                   title="Disqualified"
                   tone="red"
                   entries={disqualified}
-                  onClear={(id) => removeResult.mutate({ entryClassId: id })}
+                  onClear={(id) => clearPlacement(id)}
                 />
               )}
               {absent.length > 0 && (
@@ -634,7 +634,7 @@ export default function StewardClassResultsPage({
                   title="Absent"
                   tone="muted"
                   entries={absent}
-                  onClear={(id) => markAbsent.mutate({ entryClassId: id, absent: false })}
+                  onClear={(id) => setAbsent(id, false)}
                   clearLabel="Mark present"
                 />
               )}
@@ -680,6 +680,13 @@ export default function StewardClassResultsPage({
                           : 'Anyone viewing the show results page can see these placements.'
                         : 'Once published, results show up on the public results page.'}
                     </p>
+                    {!signal && (
+                      <p className="mt-1 text-xs font-medium text-se-honey-deep">
+                        {showClass.isPublished
+                          ? 'You can change this when the signal comes back.'
+                          : 'You can publish when the signal comes back.'}
+                      </p>
+                    )}
                     {needGrade.length > 0 && (
                       <p className="mt-1 text-xs font-medium text-se-honey-deep">
                         Still needs a grade: {needGrade.map((e) => `#${e.catalogueNumber ?? '—'} ${e.dogName}`).join(', ')}
@@ -695,7 +702,7 @@ export default function StewardClassResultsPage({
                         size="sm"
                         className="h-10"
                         onClick={() => unpublishClass.mutate({ showId, showClassId: classId })}
-                        disabled={unpublishClass.isPending || publishClass.isPending}
+                        disabled={!signal || unpublishClass.isPending || publishClass.isPending}
                       >
                         Unpublish
                       </Button>
@@ -704,7 +711,7 @@ export default function StewardClassResultsPage({
                           size="sm"
                           className="h-10 bg-green-700 hover:bg-green-800"
                           onClick={() => setPublishDialogOpen(true)}
-                          disabled={publishClass.isPending || unpublishClass.isPending}
+                          disabled={!signal || publishClass.isPending || unpublishClass.isPending}
                         >
                           <Globe className="size-4" />
                           Publish updates
@@ -716,7 +723,7 @@ export default function StewardClassResultsPage({
                       size="sm"
                       className="h-10 bg-green-700 hover:bg-green-800"
                       onClick={() => setPublishDialogOpen(true)}
-                      disabled={publishClass.isPending}
+                      disabled={!signal || publishClass.isPending}
                     >
                       <Globe className="size-4" />
                       Publish to public
@@ -769,7 +776,7 @@ export default function StewardClassResultsPage({
                     publishClass.mutate({ showId, showClassId: classId });
                     setPublishDialogOpen(false);
                   }}
-                  disabled={publishClass.isPending}
+                  disabled={!signal || waitingHere > 0 || publishClass.isPending}
                 >
                   <Globe className="size-4" />
                   Yes, publish now
@@ -798,13 +805,7 @@ export default function StewardClassResultsPage({
                         variant={entry.result?.specialAward === award ? 'default' : 'outline'}
                         className="justify-start h-11"
                         onClick={() => {
-                          recordResult.mutate({
-                            entryClassId: entry.entryClassId,
-                            placement: entry.result?.placement ?? null,
-                            placementStatus: (entry.result?.placementStatus as "withheld" | "unplaced" | null | undefined) ?? null,
-                            specialAward:
-                              entry.result?.specialAward === award ? null : award,
-                          });
+                          setSpecialAward(entry, entry.result?.specialAward === award ? null : award);
                           setSpecialAwardEntryId(null);
                         }}
                       >
@@ -816,12 +817,7 @@ export default function StewardClassResultsPage({
                         variant="ghost"
                         className="text-destructive h-11"
                         onClick={() => {
-                          recordResult.mutate({
-                            entryClassId: entry.entryClassId,
-                            placement: entry.result?.placement ?? null,
-                            placementStatus: (entry.result?.placementStatus as "withheld" | "unplaced" | null | undefined) ?? null,
-                            specialAward: null,
-                          });
+                          setSpecialAward(entry, null);
                           setSpecialAwardEntryId(null);
                         }}
                       >
@@ -846,7 +842,7 @@ export default function StewardClassResultsPage({
         intro="Every dog from Junior upwards is measured. Fill these in on the day or afterwards — each one saves as soon as you move to the next box."
         entries={entries.filter((e) => e.svMeasurable)}
         onSave={(entryClassId, heightCm, depthCm) =>
-          recordSvMeasurement.mutateAsync({ entryClassId, heightCm, depthCm })
+          Promise.resolve(saveFor(entryClassId, () => ({ kind: 'measure', entryClassId, heightCm, depthCm })))
         }
       />
 
@@ -895,7 +891,6 @@ interface DogCardEntry {
 function DogCard({
   entry,
   canPlace,
-  isPlacing = false,
   onPlace,
   onMarkAbsent,
   onWithhold,
@@ -905,7 +900,6 @@ function DogCard({
 }: {
   entry: DogCardEntry;
   canPlace: boolean;
-  isPlacing?: boolean;
   onPlace: () => void;
   onMarkAbsent: () => void;
   onWithhold: () => void;
@@ -929,7 +923,7 @@ function DogCard({
       }}
     >
       <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-green-800 text-base font-bold text-white">
-        {isPlacing ? <Loader2 className="size-5 animate-spin" /> : (entry.catalogueNumber ?? '—')}
+        {entry.catalogueNumber ?? '—'}
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">{entry.dogName}</p>

@@ -291,6 +291,13 @@ export function takesRankedSvGrade(r: SvGradedPlacing): boolean {
   return r.placement != null && !isSvDisqualified(r);
 }
 
+/** THE rule for which dogs "Grade all as…" grades: present, and carrying a ranked
+ *  grade. The save (`steward.setClassGrades`) and the phone's own copy of the
+ *  class while it waits for signal (lib/steward-outbox.ts) both ask this. */
+export function gradedByGradeAll(ec: { absent: boolean; result: SvGradedPlacing | null | undefined }): boolean {
+  return !ec.absent && ec.result != null && takesRankedSvGrade(ec.result);
+}
+
 /** The non-placing outcomes the steward picks from a dog's Status menu. */
 export type StewardStatusOutcome = 'withheld' | 'unplaced' | 'disqualified';
 

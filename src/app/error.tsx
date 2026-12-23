@@ -39,6 +39,12 @@ function isChunkError(msg: string): boolean {
 }
 
 async function clearCachesAndReload() {
+  // No signal: clearing would throw away the steward's kept pages
+  // (lib/steward-kept.ts) with no way to fetch them again.
+  if (!navigator.onLine) {
+    window.location.reload();
+    return;
+  }
   try {
     if ('caches' in window) {
       const names = await caches.keys();

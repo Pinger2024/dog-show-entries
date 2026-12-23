@@ -21,6 +21,8 @@ import {
 import { toast } from 'sonner';
 import { isMultiBreedShow } from '@/lib/class-order';
 import { trpc } from '@/lib/trpc';
+import { saveTrouble } from '@/lib/save-problem';
+import { WaitingToSend, useHasSignal, useKeepClasses } from '@/components/steward/steward-outbox';
 import type { AchievementType } from '@/lib/placements';
 import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, isMostPromisingClass } from '@/lib/top-awards';
 import { ShowAwardsPanel } from '@/components/awards/show-awards-panel';
@@ -70,10 +72,21 @@ export default function StewardShowPage({
   const { data: judgeApprovals } =
     trpc.steward.getJudgeApprovalStatus.useQuery({ showId });
 
+  const signal = useHasSignal();
+  useKeepClasses(showId, classes, { startDate: showData?.startDate });
+
   if (isLoading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
         <Loader2 className="size-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!classes && !signal) {
+    return (
+      <div className="text-center text-muted-foreground">
+        This show isn&apos;t on your phone yet. It will open when the signal comes back.
       </div>
     );
   }
@@ -252,6 +265,7 @@ export default function StewardShowPage({
                           Not published
                         </Badge>
                       )}
+                      <WaitingToSend classId={sc.id} />
                       {sc.hasUnpublishedChanges && (
                         <Badge variant="outline" className="border-se-honey-line bg-se-honey-soft text-se-honey-deep text-[10px]">
                           Updates pending
@@ -320,7 +334,8 @@ function StewardShowAwards({ showId }: { showId: string }) {
   const { data: areas } = trpc.steward.getShowAwards.useQuery({ showId }, { refetchInterval: 10_000 });
   const done = {
     onSettled: () => utils.steward.getShowAwards.invalidate({ showId }),
-    onError: (err: { message: string }) => { toast.error(err.message); },
+    onError: (err: unknown) => { toast.error(saveTrouble(err).message); },
+    networkMode: 'always' as const,
   };
   const setAward = trpc.steward.setShowAward.useMutation(done);
   const setPublished = trpc.steward.setShowAwardsPublished.useMutation(done);
@@ -388,7 +403,8 @@ function TopAwardsSection({
       utils.steward.getShowAchievements.invalidate({ showId });
       toast.success('Achievement recorded');
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => toast.error(saveTrouble(err).message),
+    networkMode: 'always',
   });
 
   const removeAchievement = trpc.steward.removeAchievement.useMutation({
@@ -396,7 +412,8 @@ function TopAwardsSection({
       utils.steward.getShowAchievements.invalidate({ showId });
       toast.success('Achievement removed');
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => toast.error(saveTrouble(err).message),
+    networkMode: 'always',
   });
 
   const publishAchievement = trpc.steward.publishAchievement.useMutation({
@@ -404,7 +421,8 @@ function TopAwardsSection({
       utils.steward.getShowAchievements.invalidate({ showId });
       toast.success('Award published — now live to the public');
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => toast.error(saveTrouble(err).message),
+    networkMode: 'always',
   });
 
   const unpublishAchievement = trpc.steward.unpublishAchievement.useMutation({
@@ -412,7 +430,8 @@ function TopAwardsSection({
       utils.steward.getShowAchievements.invalidate({ showId });
       toast.success('Award hidden from the public');
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => toast.error(saveTrouble(err).message),
+    networkMode: 'always',
   });
 
   type CandidateDog = { dogId: string; dogName: string; dogSex: string | null; dogDateOfBirth: string | null; exhibitorName: string; catalogueNumber: string | null };
@@ -615,7 +634,8 @@ function JudgeApprovalSection({
       toast.success('Approval request sent to judge');
       setConfirmJudge(null);
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => toast.error(saveTrouble(err).message),
+    networkMode: 'always',
   });
 
   return (

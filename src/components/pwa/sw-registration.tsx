@@ -9,8 +9,12 @@ import {
   RELOAD_GUARD_KEYS,
   RELOAD_GUARD_CLEAR_DELAY_MS,
 } from '@/lib/chunk-recovery';
+import { removeOldWorker } from '@/components/pwa/steward-worker';
 
 async function handleChunkRecovery() {
+  // No signal: the file isn't stale, it just can't be fetched. Clearing would
+  // throw away the steward's kept pages (lib/steward-kept.ts).
+  if (!navigator.onLine) return;
   // Hard lifetime cap: once we've auto-reloaded a couple of times without a
   // clean mount, stop — another reload would only feed iOS Safari's "A problem
   // repeatedly occurred" watchdog. The user falls through to the manual
@@ -25,7 +29,7 @@ async function handleChunkRecovery() {
 export function ServiceWorkerRegistration() {
   useEffect(() => {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/serwist/sw.js');
+      removeOldWorker().catch(() => {});
     }
 
     // We mounted cleanly, so any prior recovery reload worked — clear the

@@ -37,7 +37,7 @@ import { recordTopAward, removeTopAwardHolder } from '@/server/services/achievem
 import { getShowAwards, setShowAward, setShowAwardsPublished } from '@/server/services/show-awards';
 import { recordSvMeasurement } from '@/server/services/sv-measurement';
 import { formatSvMeasurement, svMeasurementBlock } from '@/lib/sv-measurement';
-import { settleResultWrite, takesRankedSvGrade } from '@/lib/sv-grading';
+import { gradedByGradeAll, settleResultWrite } from '@/lib/sv-grading';
 import { judgeForClass } from '@/lib/judging/class-judge';
 import { classBreedHeading } from '@/lib/show-class-breed';
 
@@ -797,7 +797,7 @@ export const stewardRouter = createTRPCRouter({
   // ── Bulk-set the SV grade for every placed dog in a class ──────
   // SV stewards often grade most of a class the same (e.g. all SG) then
   // tweak the odd one (Amanda 2026-05-28). Grades only the dogs that take a
-  // ranked grade (lib/sv-grading.ts takesRankedSvGrade: placed, not
+  // ranked grade (lib/sv-grading.ts gradedByGradeAll: placed, not
   // Disqualified) and are present — never a withheld, unplaced, absent or
   // Disqualified dog. It used to grade every recorded result, so the
   // Unplaced dog Mandy's steward had disqualified got a V too (16 Nov 2026).
@@ -824,7 +824,7 @@ export const stewardRouter = createTRPCRouter({
         with: { result: { columns: { placement: true, svGrade: true } } },
       });
       const ecIds = ecRows
-        .filter((ec) => !ec.absent && ec.result != null && takesRankedSvGrade(ec.result))
+        .filter(gradedByGradeAll)
         .map((ec) => ec.id);
       if (ecIds.length === 0) return { updated: 0 };
 

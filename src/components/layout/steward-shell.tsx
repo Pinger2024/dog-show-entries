@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
@@ -13,6 +14,17 @@ import {
 import { cn } from '@/lib/utils';
 import { isUuid } from '@/lib/slugify';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { StewardSignalStrip, forgetStewardPhone, useStewardOutbox } from '@/components/steward/steward-outbox';
 import { Chip, Wordmark } from '@/components/show-experience/kit';
 
 interface StewardShellProps {
@@ -64,6 +76,12 @@ export function StewardShell({ user, children }: StewardShellProps) {
   const pathname = usePathname() ?? '/steward';
   const parentPath = getParentPath(pathname);
   const mobileTitle = getMobileTitle(pathname);
+  const { waiting } = useStewardOutbox();
+  const [askSignOut, setAskSignOut] = useState(false);
+  const leave = async () => {
+    await forgetStewardPhone();
+    await signOut({ callbackUrl: '/' });
+  };
   const canAccessSecretary =
     user.role === 'secretary' || user.role === 'admin';
 
@@ -116,13 +134,33 @@ export function StewardShell({ user, children }: StewardShellProps) {
             variant="ghost"
             size="sm"
             className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground"
-            onClick={() => signOut({ callbackUrl: '/' })}
+            onClick={() => (waiting.length > 0 ? setAskSignOut(true) : leave())}
           >
             <LogOut className="size-4" />
             <span className="hidden sm:inline">Sign Out</span>
           </Button>
         </div>
       </header>
+
+      <StewardSignalStrip />
+
+      <AlertDialog open={askSignOut} onOpenChange={setAskSignOut}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Some results haven&apos;t been sent yet</AlertDialogTitle>
+            <AlertDialogDescription>
+              {waiting.length === 1 ? '1 change is' : `${waiting.length} changes are`} still waiting for a signal. If you sign
+              out now, {waiting.length === 1 ? 'it' : 'they'} will only be sent when you sign in again on this phone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction variant="outline" className="min-h-11" onClick={leave}>
+              Sign out anyway
+            </AlertDialogAction>
+            <AlertDialogCancel variant="default" className="min-h-11">Stay signed in</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Main content — full width for phone-first */}
       <main className="min-w-0 flex-1 overflow-y-auto pb-24 md:pb-8">
