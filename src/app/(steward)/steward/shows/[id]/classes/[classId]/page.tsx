@@ -829,8 +829,8 @@ export default function StewardClassResultsPage({
         intro="Every dog from Junior upwards is measured. Fill these in on the day or afterwards — each one saves as soon as you move to the next box."
         entries={entries.filter((e) => e.svMeasurable)}
         waitingForSignal={!signal}
-        onSave={(entryClassId, heightCm, depthCm) =>
-          saveFor(entryClassId, () => ({ kind: 'measure', entryClassId, heightCm, depthCm })).then((sent) => {
+        onSave={(entryClassId, changed) =>
+          saveFor(entryClassId, () => ({ kind: 'measure', entryClassId, ...changed })).then((sent) => {
             // The strip gives the reason.
             if (!sent) throw new Error('Not saved');
           })

@@ -45,37 +45,47 @@ function phoneStore(): Storage | null {
 
 /** Only one tab sends at a time, so a save can't be overtaken by an older one. */
 function oneTabAtATime(userId: string) {
-  return async (run: () => Promise<void>): Promise<boolean> => {
+  return async (run: () => Promise<void>, takeOver: boolean): Promise<boolean> => {
     if (!navigator.locks) {
       await run();
       return true;
     }
-    return navigator.locks.request(`remi-steward-send:${userId}`, { ifAvailable: true }, async (lock) => {
-      if (!lock) return false;
-      await run();
-      return true;
-    });
+    try {
+      return await navigator.locks.request(
+        `remi-steward-send:${userId}`,
+        takeOver ? { steal: true } : { ifAvailable: true },
+        async (lock) => {
+          if (!lock) return false;
+          await run();
+          return true;
+        },
+      );
+    } catch (e) {
+      // Another tab took over while this one was asleep.
+      if ((e as Error).name === 'AbortError') return false;
+      throw e;
+    }
   };
 }
 
-function makeOutbox(userId: string, utils: Utils): StewardOutbox {
+/** `live.utils` is the page as it is now: after an error screen the whole page is
+ *  built again, and updating the old one would put a sent dog back. */
+function makeOutbox(userId: string, live: { utils: Utils }): StewardOutbox {
   const store = phoneStore();
-  const call = utils.client.steward;
   return new StewardOutbox({
     userId,
     store,
     makeRoom: () => store && forgetKept(store),
     oneAtATime: oneTabAtATime(userId),
     answering: () =>
-      call.getMyShows.query().then(
+      givingUp((signal) => live.utils.client.steward.getMyShows.query(undefined, { signal })).then(
         () => true,
         (e) => saveTrouble(e).kind === 'refused',
       ),
-    send: async ({ save, showClassId }) => {
-      const stop = new AbortController();
-      const timer = setTimeout(() => stop.abort(), GIVE_UP_AFTER_MS);
-      const opts = { signal: stop.signal, context: { [SAVED_BY_HEADER]: userId } };
-      try {
+    send: ({ save, showClassId }) =>
+      givingUp<unknown>(async (signal) => {
+        const call = live.utils.client.steward;
+        const opts = { signal, context: { [SAVED_BY_HEADER]: userId } };
         switch (save.kind) {
           case 'result': {
             const { kind: _kind, ...input } = save;
@@ -87,23 +97,21 @@ function makeOutbox(userId: string, utils: Utils): StewardOutbox {
             return await call.markAbsent.mutate({ entryClassId: save.entryClassId, absent: save.absent }, opts);
           case 'grade-all':
             return await call.setClassGrades.mutate({ showClassId, svGrade: save.svGrade }, opts);
-          case 'measure':
-            return await call.recordSvMeasurement.mutate(
-              { entryClassId: save.entryClassId, heightCm: save.heightCm, depthCm: save.depthCm },
-              opts,
-            );
+          case 'measure': {
+            const { kind: _kind, ...input } = save;
+            return await call.recordSvMeasurement.mutate(input, opts);
+          }
         }
-      } finally {
-        clearTimeout(timer);
-      }
-    },
+      }),
     onSent: async ({ showClassId, save }) => {
+      const { utils } = live;
       // A copy asked for before this save would put the dog back.
       await utils.steward.getClassEntries.cancel({ showClassId });
       utils.steward.getClassEntries.setData({ showClassId }, (d) => (d ? applyStewardSave(d, save) : d));
       await new Promise((r) => setTimeout(r, 0));
     },
     onSettled: (done) => {
+      const { utils } = live;
       for (const showClassId of new Set(done.map((d) => d.showClassId))) {
         void utils.steward.getClassEntries.invalidate({ showClassId });
       }
@@ -117,7 +125,17 @@ function makeOutbox(userId: string, utils: Utils): StewardOutbox {
 
 /** One list per steward for as long as the page is open, however many times its
  *  screens come and go: two would each send their own old copy. */
-const outboxes = new Map<string, StewardOutbox>();
+const outboxes = new Map<string, { box: StewardOutbox; live: { utils: Utils } }>();
+
+async function givingUp<T>(ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), GIVE_UP_AFTER_MS);
+  try {
+    return await ask(stop.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Sends what is waiting for this steward while the page using it is open. */
 export function useOutboxFor(userId: string | null): StewardOutbox | null {
@@ -129,8 +147,14 @@ export function useOutboxFor(userId: string | null): StewardOutbox | null {
       setBox(null);
       return;
     }
-    const mine = outboxes.get(userId) ?? makeOutbox(userId, utils);
-    outboxes.set(userId, mine);
+    let held = outboxes.get(userId);
+    if (!held) {
+      const live = { utils };
+      held = { box: makeOutbox(userId, live), live };
+      outboxes.set(userId, held);
+    }
+    held.live.utils = utils;
+    const mine = held.box;
     setBox(mine);
 
     // React Query takes it that a page opens with signal. One opened from the
@@ -149,14 +173,23 @@ export function useOutboxFor(userId: string | null): StewardOutbox | null {
     // The page may have been opened from the phone's copy: whatever its age, ask again.
     const signalBack = () => {
       send();
-      void refreshKept(queryClient);
+      void refreshKept(queryClient, { startAgain: true });
     };
+    // The same when saves start going again without the phone ever noticing it
+    // had lost its signal: another class may have failed to load meanwhile.
+    let wasStuck = mine.getState().stuck !== null;
+    const stopWatching = mine.subscribe(() => {
+      const isStuck = mine.getState().stuck !== null;
+      if (wasStuck && !isStuck) void refreshKept(queryClient);
+      wasStuck = isStuck;
+    });
     window.addEventListener('online', signalBack);
     window.addEventListener('storage', onStorage);
     document.addEventListener('visibilitychange', onVisible);
     send();
     return () => {
       clearInterval(timer);
+      stopWatching();
       window.removeEventListener('online', signalBack);
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisible);
@@ -165,8 +198,15 @@ export function useOutboxFor(userId: string | null): StewardOutbox | null {
   return box;
 }
 
-const refreshKept = (client: QueryClient) =>
-  client.refetchQueries({ type: 'active', predicate: (q) => isKeptAnswer(q.queryKey) });
+let lastAsked = 0;
+
+/** Asks Remi again for what is on screen. One already on its way is left to
+ *  arrive, unless it has had as long as any request gets. */
+function refreshKept(client: QueryClient, { startAgain = false } = {}) {
+  const cancelRefetch = startAgain || Date.now() - lastAsked > GIVE_UP_AFTER_MS;
+  if (cancelRefetch) lastAsked = Date.now();
+  return client.refetchQueries({ type: 'active', predicate: (q) => isKeptAnswer(q.queryKey) }, { cancelRefetch });
+}
 
 /** Holds the steward's waiting saves for every steward page, and what the phone keeps. */
 export function StewardOutboxProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
@@ -368,10 +408,13 @@ export function useKeepClasses(
 ) {
   const utils = trpc.useUtils();
   const today = !!startDate && isShowOn(startDate);
+  // The list is a new one after every save. Starting again each time, a steward
+  // tapping steadily would never get the next class onto the phone.
+  const order = classes && [...classes].sort((a, b) => a.sortOrder - b.sortOrder).map((c) => c.id).join();
   useEffect(() => {
-    if (!today || !classes?.length || !navigator.onLine) return;
+    if (!today || !order || !navigator.onLine) return;
     const stop = new AbortController();
-    const inOrder = [...classes].sort((a, b) => a.sortOrder - b.sortOrder);
+    const inOrder = order.split(',').map((id) => ({ id }));
     const todo = classesToKeep(inOrder, currentId).filter((c) => !keptThisVisit.has(c.id));
     const { origin } = window.location;
     // Let the page the steward is looking at finish first.
@@ -395,5 +438,5 @@ export function useKeepClasses(
       stop.abort();
       clearTimeout(timer);
     };
-  }, [today, classes, currentId, showId, utils]);
+  }, [today, order, currentId, showId, utils]);
 }

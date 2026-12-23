@@ -37,7 +37,7 @@ import { recordTopAward, removeTopAwardHolder } from '@/server/services/achievem
 import { getShowAwards, setShowAward, setShowAwardsPublished } from '@/server/services/show-awards';
 import { recordSvMeasurement } from '@/server/services/sv-measurement';
 import { formatSvMeasurement, svMeasurementBlock } from '@/lib/sv-measurement';
-import { gradedByGradeAll, settleResultWrite } from '@/lib/sv-grading';
+import { gradeHasNoPlacing, gradedByGradeAll, settleResultWrite } from '@/lib/sv-grading';
 import { judgeForClass } from '@/lib/judging/class-judge';
 import { classBreedHeading } from '@/lib/show-class-breed';
 
@@ -505,8 +505,9 @@ export const stewardRouter = createTRPCRouter({
     .input(
       z.object({
         entryClassId: z.string().uuid(),
-        heightCm: z.number().nullable(),
-        depthCm: z.number().nullable(),
+        // Leave one out and it stays as it is.
+        heightCm: z.number().nullable().optional(),
+        depthCm: z.number().nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) =>
@@ -541,7 +542,7 @@ export const stewardRouter = createTRPCRouter({
         with: {
           showClass: true,
           entry: { columns: { status: true, deletedAt: true } },
-          result: { columns: { placementStatus: true, svGrade: true } },
+          result: { columns: { placement: true, placementStatus: true, svGrade: true } },
         },
       });
 
@@ -549,6 +550,12 @@ export const stewardRouter = createTRPCRouter({
         throw new TRPCError({
           code: 'NOT_FOUND',
           message: 'Entry class not found',
+        });
+      }
+      if (gradeHasNoPlacing(input, ec.result)) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'This dog has no placing now, so somebody else has changed its result. Check it before giving it a grade.',
         });
       }
 

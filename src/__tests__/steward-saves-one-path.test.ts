@@ -28,6 +28,18 @@ describe("a steward's saves have one way out of the phone", () => {
     expect(uses.sort()).toEqual(['src/app/(dashboard)/settings/close-account-form.tsx', 'src/lib/leave-remi.ts']);
   });
 
+  it('two stewards\' saves never share a request, so neither goes under the other\'s name', () => {
+    const provider = read('lib/trpc/provider.tsx');
+    expect(provider).toMatch(/splitLink\(\{[\s\S]*condition: \(op\) => typeof op\.context\[SAVED_BY_HEADER\] === 'string',\s*true: httpLink\(/);
+    expect(provider).not.toMatch(/opList/);
+  });
+
+  it('the guard on every page fetches its extra code without being able to take the page down', () => {
+    const guard = read('components/steward/phone-guard.tsx');
+    expect(guard).not.toContain('next/dynamic');
+    expect(guard).toMatch(/import\('@\/components\/steward\/steward-outbox'\)\.then\(\s*\(m\) =>[^\n]*\n\s*\(\) => \{\},/);
+  });
+
   it('the worker never answers for Remi, and is only for stewards', () => {
     const worker = read('app/sw.ts').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
     expect(worker).not.toMatch(/defaultCache|__SW_MANIFEST|CacheFirst|StaleWhile/);

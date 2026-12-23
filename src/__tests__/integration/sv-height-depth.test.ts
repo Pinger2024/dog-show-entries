@@ -124,6 +124,17 @@ describe('SV height and depth — Junior upwards, steward or secretary, any time
     expect([Number(saved!.svHeightCm), Number(saved!.svDepthCm)]).toEqual([63, 29]);
   });
 
+  it('one sent on its own leaves the other as it is', async () => {
+    // The depth may have been put in on somebody else's phone.
+    const { steward, jun } = await regional();
+    const caller = createTestCaller(steward);
+    await caller.steward.recordSvMeasurement({ entryClassId: jun.ec.id, depthCm: 25.5 });
+    await caller.steward.recordSvMeasurement({ entryClassId: jun.ec.id, heightCm: 61.5 });
+    const saved = await entryRow(jun.entry.id);
+    expect([Number(saved!.svHeightCm), Number(saved!.svDepthCm)]).toEqual([61.5, 25.5]);
+    await expect(caller.steward.recordSvMeasurement({ entryClassId: jun.ec.id })).rejects.toThrow('Enter a height or a depth.');
+  });
+
   it('a value can be cleared again', async () => {
     const { steward, jun } = await regional();
     const caller = createTestCaller(steward);
@@ -214,7 +225,8 @@ describe('SV height and depth — Junior upwards, steward or secretary, any time
     const card = read('src', 'components', 'sv', 'sv-measurements-card.tsx');
     for (const page of [steward, secretary]) {
       expect(page).toMatch(/from '@\/components\/sv\/sv-measurements-card'/);
-      expect(page).toMatch(/recordSvMeasurement/);
+      // The steward's page saves through the phone's own list, which sends it on.
+      expect(page).toMatch(/recordSvMeasurement|kind: 'measure'/);
       // Which dogs get boxes is the server's svMeasurable — never re-decided here.
       expect(page).not.toMatch(/isSvMeasuredClass\(/);
       expect(page).not.toMatch(/Height in cm/);

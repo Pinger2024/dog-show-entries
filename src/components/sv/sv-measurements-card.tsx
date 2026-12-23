@@ -15,10 +15,11 @@ export type SvMeasurementCardEntry = {
   svDepthCm: string;
 };
 
+/** Only the box that changed is sent: the other may have been filled in on
+ *  somebody else's phone since this page was opened. */
 export type SvMeasurementSave = (
   entryClassId: string,
-  heightCm: number | null,
-  depthCm: number | null,
+  changed: { heightCm?: number | null; depthCm?: number | null },
 ) => Promise<unknown>;
 
 /**
@@ -92,9 +93,13 @@ function MeasurementRow({
     setProblem(issue);
     if (issue) return;
     // Nothing changed since the last save — don't write.
-    if (formatSvMeasurement(h) === entry.svHeightCm && formatSvMeasurement(d) === entry.svDepthCm) return;
+    const changed = {
+      ...(formatSvMeasurement(h) !== entry.svHeightCm ? { heightCm: h } : {}),
+      ...(formatSvMeasurement(d) !== entry.svDepthCm ? { depthCm: d } : {}),
+    };
+    if (Object.keys(changed).length === 0) return;
     setStatus('saving');
-    onSave(entry.entryClassId, h, d).then(
+    onSave(entry.entryClassId, changed).then(
       () => setStatus('saved'),
       // The page shows the reason; the boxes keep what was typed.
       () => setStatus('idle'),

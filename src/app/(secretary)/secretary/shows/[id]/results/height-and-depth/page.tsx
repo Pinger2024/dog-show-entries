@@ -68,7 +68,7 @@ export default function HeightAndDepthPage() {
             key={c.showClassId}
             title={c.label}
             entries={c.entries}
-            onSave={(entryClassId, heightCm, depthCm) => save.mutateAsync({ entryClassId, heightCm, depthCm })}
+            onSave={(entryClassId, changed) => save.mutateAsync({ entryClassId, ...changed })}
           />
         ))
       )}

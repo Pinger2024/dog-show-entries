@@ -36,7 +36,7 @@ export type StewardSave =
   | { kind: 'clear'; entryClassId: string }
   | { kind: 'absent'; entryClassId: string; absent: boolean }
   | { kind: 'grade-all'; svGrade: SvRankedGradeCode | null }
-  | { kind: 'measure'; entryClassId: string; heightCm: number | null; depthCm: number | null };
+  | { kind: 'measure'; entryClassId: string; heightCm?: number | null; depthCm?: number | null };
 
 export type WaitingSave = {
   id: string;
@@ -75,7 +75,10 @@ export function describeSave(save: StewardSave): string {
     case 'grade-all':
       return save.svGrade ? `${save.svGrade.toUpperCase()} for every placed dog` : 'Clearing the grades';
     case 'measure':
-      return `Height ${formatSvMeasurement(save.heightCm) || 'blank'}, depth ${formatSvMeasurement(save.depthCm) || 'blank'}`;
+      return [
+        ...(save.heightCm !== undefined ? [`Height ${formatSvMeasurement(save.heightCm) || 'blank'}`] : []),
+        ...(save.depthCm !== undefined ? [`Depth ${formatSvMeasurement(save.depthCm) || 'blank'}`] : []),
+      ].join(', ');
     case 'result': {
       const parts: string[] = [];
       if (isSvDisqualified(save)) parts.push('Disqualified');
@@ -141,8 +144,8 @@ export function applyStewardSave<D extends { entries: readonly ClassEntry[] }>(d
       return change(save.entryClassId, () => ({ absent: save.absent }));
     case 'measure':
       return change(save.entryClassId, () => ({
-        svHeightCm: formatSvMeasurement(save.heightCm),
-        svDepthCm: formatSvMeasurement(save.depthCm),
+        ...(save.heightCm !== undefined ? { svHeightCm: formatSvMeasurement(save.heightCm) } : {}),
+        ...(save.depthCm !== undefined ? { svDepthCm: formatSvMeasurement(save.depthCm) } : {}),
       }));
     case 'grade-all':
       return {
@@ -158,8 +161,13 @@ export function applyStewardSave<D extends { entries: readonly ClassEntry[] }>(d
  *  handed back to the steward, so one bad save can't hold up all behind it. */
 export const MAX_TRIES = 5;
 const SLOW_AFTER_MS = 3_000;
+/** A tab that has the sending but has got nowhere for this long has been put to
+ *  sleep by the phone. Longer than any one request is given. */
+export const TAKE_OVER_AFTER_MS = 20_000;
 
 export type OutboxStore = Pick<Storage, 'getItem' | 'setItem'>;
+
+const beenAsleep = (began: number) => Date.now() - began >= TAKE_OVER_AFTER_MS;
 
 type Options = {
   /** Whose saves these are: another person signing in on the phone never sends them. */
@@ -169,8 +177,9 @@ type Options = {
   send: (item: WaitingSave) => Promise<unknown>;
   /** Is Remi answering at all? Tells one bad save from Remi being down. */
   answering?: () => Promise<boolean>;
-  /** Runs one sender at a time across every open tab. False: another has it. */
-  oneAtATime?: (run: () => Promise<void>) => Promise<boolean>;
+  /** Runs one sender at a time across every open tab. False: another has it.
+   *  `takeOver`: have it anyway, the other tab is asleep. */
+  oneAtATime?: (run: () => Promise<void>, takeOver: boolean) => Promise<boolean>;
   /** The phone is full: throw away what can be spared. */
   makeRoom?: () => void;
   /** Remi has this one. Finish updating the page before resolving: it leaves the list next. */
@@ -203,6 +212,8 @@ export class StewardOutbox {
   private listeners = new Set<() => void>();
   private outcomes = new Map<string, (sent: boolean) => void>();
   private sending = false;
+  /** Since when another tab has had the sending without the list moving. */
+  private heldUpSince: number | null = null;
 
   constructor(private readonly o: Options) {
     this.state = { ...EMPTY_OUTBOX, ...this.read() };
@@ -283,6 +294,7 @@ export class StewardOutbox {
 
   /** Another tab changed the list. */
   async reload(): Promise<void> {
+    if (this.heldUpSince !== null) this.heldUpSince = Date.now();
     const before = this.state.waiting;
     const next = this.read();
     const waiting = new Set(next.waiting.map((w) => w.id));
@@ -290,7 +302,7 @@ export class StewardOutbox {
     const gone = before.filter((w) => !waiting.has(w.id));
     for (const item of gone) if (!refused.has(item.id)) await this.o.onSent?.(item);
     const now = this.read();
-    this.show({ ...now, ...(now.waiting.length === 0 ? { stuck: null } : {}) });
+    this.show({ ...now, ...(now.waiting.length === 0 ? { stuck: null, slow: false } : {}) });
     for (const item of gone) this.settle(item.id, !refused.has(item.id));
     if (gone.length > 0) this.o.onSettled?.(gone);
   }
@@ -321,11 +333,16 @@ export class StewardOutbox {
     this.sending = true;
     let ran = true;
     try {
-      if (this.o.oneAtATime) ran = await this.o.oneAtATime(() => this.sendAll());
+      const takeOver = this.heldUpSince !== null && Date.now() - this.heldUpSince >= TAKE_OVER_AFTER_MS;
+      if (this.o.oneAtATime) ran = await this.o.oneAtATime(() => this.sendAll(), takeOver);
       else await this.sendAll();
     } finally {
       this.sending = false;
     }
+    if (ran) this.heldUpSince = null;
+    else if (this.heldUpSince === null) this.heldUpSince = Date.now();
+    // Asked twice and another tab still has it: say it is on its way.
+    else if (!this.state.slow) this.show({ slow: true });
     // One added in the moment between the last look and here.
     if (ran && !this.state.stuck && this.read().waiting.length > 0) void this.flush();
   }
@@ -335,6 +352,7 @@ export class StewardOutbox {
     const slow = setTimeout(() => this.show({ slow: true }), SLOW_AFTER_MS);
     try {
       for (let item = this.read().waiting[0]; item; item = this.read().waiting[0]) {
+        const began = Date.now();
         try {
           await this.o.send(item);
         } catch (error) {
@@ -346,6 +364,7 @@ export class StewardOutbox {
             this.drop(item, message);
             this.show({ stuck: null });
             done.push(item);
+            if (beenAsleep(began)) return;
             continue;
           }
           if (tries > item.tries) {
@@ -360,6 +379,9 @@ export class StewardOutbox {
         done.push(item);
         this.drop(item);
         if (this.state.stuck) this.show({ stuck: null });
+        // This tab has been asleep, and another may have the sending by now. A
+        // second sender could put an older save on top of a newer one.
+        if (beenAsleep(began)) return;
       }
     } finally {
       clearTimeout(slow);

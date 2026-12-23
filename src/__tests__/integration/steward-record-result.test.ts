@@ -73,6 +73,16 @@ describe('steward.recordResult', () => {
     expect(after).toMatchObject({ placement: 3, svGrade: 'sg', specialAward: 'Best Puppy' });
   });
 
+  it('a late grade from an old copy cannot undo a disqualification, and the steward is told', async () => {
+    const { steward, ec } = await showWithStewardAndEntry();
+    const caller = createTestCaller(steward);
+    await caller.steward.recordResult({ entryClassId: ec.id, placement: null, placementStatus: 'unplaced', svGrade: 'disqualified' });
+    for (const svGrade of ['sg', null] as const) {
+      await expect(caller.steward.recordResult({ entryClassId: ec.id, svGrade })).rejects.toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('no placing now') });
+    }
+    expect(await testDb.query.results.findFirst({ where: eq(results.entryClassId, ec.id) })).toMatchObject({ placement: null, placementStatus: 'unplaced', svGrade: 'disqualified' });
+  });
+
   it("won't record one steward's kept results under somebody else's name", async () => {
     const { steward, ec } = await showWithStewardAndEntry();
     const kept = { entryClassId: ec.id, placement: 1 };

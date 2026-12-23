@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MAX_TRIES, StewardOutbox, applyStewardSave, describeSave, outboxKey, waitingOnPhone, type WaitingSave } from '../steward-outbox';
+import { MAX_TRIES, StewardOutbox, TAKE_OVER_AFTER_MS, applyStewardSave, describeSave, outboxKey, waitingOnPhone, type WaitingSave } from '../steward-outbox';
 import { saveTrouble } from '../save-problem';
 
 const dog = (id: string, over: Record<string, unknown> = {}) => ({
@@ -130,6 +130,46 @@ describe("a steward's saves while there is no signal", () => {
     await expect(added).resolves.toBe(true);
   });
 
+  it('takes over from a tab the phone has put to sleep part way through a save', async () => {
+    vi.useFakeTimers();
+    try {
+      const store = phone();
+      // One lock between two tabs, as the browser gives it: it can be taken from a sleeping tab.
+      let holder: object | null = null;
+      const lock = () => async (run: () => Promise<void>, takeOver: boolean) => {
+        if (holder && !takeOver) return false;
+        const me = (holder = {});
+        try { await run(); } finally { if (holder === me) holder = null; }
+        return true;
+      };
+      let wake = () => {};
+      const slept: string[] = [], sent: string[] = [];
+      const one = new StewardOutbox({ userId: 'u', store, oneAtATime: lock(), send: async (i) => { slept.push(i.about); await new Promise<void>((r) => { wake = r; }); } });
+      void one.add(item('a', 1));
+      await vi.advanceTimersByTimeAsync(0);
+      const two = new StewardOutbox({ userId: 'u', store, oneAtATime: lock(), send: async (i) => { sent.push(i.about); if (i.about === '#c') await new Promise(() => {}); } });
+      void two.add(item('b', 2));
+      await vi.advanceTimersByTimeAsync(8_000);
+      await two.flush();
+      expect(sent).toEqual([]);
+      // It says so rather than sitting there.
+      expect(two.getState().slow).toBe(true);
+      await vi.advanceTimersByTimeAsync(TAKE_OVER_AFTER_MS);
+      await two.flush();
+      expect(sent).toEqual(['#a', '#b']);
+      expect(two.getState()).toMatchObject({ waiting: [], slow: false });
+      // The first wakes with more on the list: it finishes the one it had and leaves the rest.
+      void two.add(item('c', 3));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual(['#a', '#b', '#c']);
+      wake();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(slept).toEqual(['#a']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says whether each one was taken', async () => {
     const box = new StewardOutbox({ userId: 'u', store: phone(), send: async (i) => { if (i.about === '#b') throw refused('no'); } });
     await expect(box.add(item('a', 1))).resolves.toBe(true);
@@ -203,6 +243,10 @@ describe('the class as the steward sees it before Remi has the saves', () => {
   it('leaves what the save does not mention alone', () => {
     expect(at(applyStewardSave(data, { ...place('b', 1), svGrade: 'sg' }), 'b').result).toMatchObject({ svGrade: 'sg', critiqueText: 'lovely mover' });
   });
+  it('a height on its own leaves the depth as it is', () => {
+    const both = applyStewardSave(data, { kind: 'measure', entryClassId: 'b', heightCm: 60, depthCm: 27 });
+    expect(at(applyStewardSave(both, { kind: 'measure', entryClassId: 'b', heightCm: 61.5 }), 'b')).toMatchObject({ svHeightCm: '61.5', svDepthCm: '27' });
+  });
   it('a grade or an award on its own leaves the placing as it is', () => {
     expect(at(applyStewardSave(data, { kind: 'result', entryClassId: 'b', svGrade: 'sg' }), 'b').result).toMatchObject({ placement: 1, svGrade: 'sg' });
     expect(at(applyStewardSave(data, { kind: 'result', entryClassId: 'b', specialAward: 'Best Puppy' }), 'b').result).toMatchObject({ placement: 1, specialAward: 'Best Puppy' });
@@ -232,7 +276,8 @@ describe('what a save recorded, for putting it in again', () => {
     [{ kind: 'result', entryClassId: 'a', specialAward: 'Best Puppy' }, 'Best Puppy'],
     [{ kind: 'result', entryClassId: 'a', specialAward: null }, 'Removing the award'],
     [{ kind: 'absent', entryClassId: 'a', absent: true }, 'Absent'],
-    [{ kind: 'measure', entryClassId: 'a', heightCm: 62.5, depthCm: null }, 'Height 62.5, depth blank'],
+    [{ kind: 'measure', entryClassId: 'a', heightCm: 62.5, depthCm: null }, 'Height 62.5, Depth blank'],
+    [{ kind: 'measure', entryClassId: 'a', depthCm: 27 }, 'Depth 27'],
   ] as const)('%j is %s', (save, words) => expect(describeSave(save)).toBe(words));
 });
 

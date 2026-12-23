@@ -52,7 +52,7 @@ const LABEL: Record<SvMeasurementKind, string> = { height: 'Height', depth: 'Dep
 
 /** Why a measurement can't be saved, or null if it's fine. null (blank) is
  *  always fine — it clears the value. */
-export function svMeasurementProblem(kind: SvMeasurementKind, cm: number | null): string | null {
+export function svMeasurementProblem(kind: SvMeasurementKind, cm: number | null | undefined): string | null {
   if (cm == null) return null;
   const { min, max } = SV_MEASUREMENT_BOUNDS[kind];
   if (!Number.isFinite(cm) || cm < min || cm > max) {

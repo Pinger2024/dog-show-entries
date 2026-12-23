@@ -328,6 +328,24 @@ export function stewardStatusWrite(outcome: StewardStatusOutcome): StewardStatus
 }
 
 /**
+ * A grade (or "no grade") picked on the ladder for a dog Remi no longer has
+ * placed: somebody has since disqualified, withheld or cleared it. Storing the
+ * grade would undo a disqualification, so it is refused and the steward told.
+ */
+export function gradeHasNoPlacing(
+  input: { placement?: number | null; placementStatus?: string | null; svGrade?: SvGradeCode | null },
+  existing: { placement: number | null } | null | undefined,
+): boolean {
+  return (
+    input.svGrade !== undefined &&
+    input.svGrade !== 'disqualified' &&
+    input.placement === undefined &&
+    input.placementStatus === undefined &&
+    existing?.placement == null
+  );
+}
+
+/**
  * How `steward.recordResult` settles placing, status and grade on a write,
  * given what is already stored — so a placed dog is never Disqualified, from
  * any screen or a direct API call. Fields absent from the result mean "leave
@@ -341,7 +359,8 @@ export function stewardStatusWrite(outcome: StewardStatusOutcome): StewardStatus
  *  - A save that keeps the dog unplaced and sends no grade leaves a stored
  *    Disqualified alone.
  *  - A save with neither placing nor status (only the award, or only the grade)
- *    leaves both as stored: the phone's copy of them may be old.
+ *    leaves both as stored: the phone's copy of them may be old. A grade sent
+ *    like that is only for a placed dog ({@link gradeHasNoPlacing}).
  */
 export function settleResultWrite(
   input: {
@@ -349,7 +368,7 @@ export function settleResultWrite(
     placementStatus?: 'withheld' | 'unplaced' | null;
     svGrade?: SvGradeCode | null;
   },
-  existing: { placementStatus: string | null; svGrade: string | null } | null | undefined,
+  existing: { placement: number | null; placementStatus: string | null; svGrade: string | null } | null | undefined,
 ): {
   placement?: number | null;
   placementStatus?: 'withheld' | 'unplaced' | null;
@@ -357,7 +376,7 @@ export function settleResultWrite(
 } {
   if (input.svGrade === 'disqualified') return stewardStatusWrite('disqualified');
   if (input.placement === undefined && input.placementStatus === undefined) {
-    return input.svGrade !== undefined ? { svGrade: input.svGrade } : {};
+    return input.svGrade !== undefined && !gradeHasNoPlacing(input, existing) ? { svGrade: input.svGrade } : {};
   }
 
   const placementStatus = input.placement != null ? null : input.placementStatus;

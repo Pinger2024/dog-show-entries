@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { ASK_BEFORE_LEAVING, leaveNow } from '@/lib/leave-remi';
 import { waitingOnPhone } from '@/lib/steward-outbox';
+import type { LeftoverSaves as LeftoverSavesType } from '@/components/steward/steward-outbox';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,7 +16,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 
-const LeftoverSaves = dynamic(() => import('./steward-outbox').then((m) => m.LeftoverSaves), { ssr: false });
+type LeftoverSaves = typeof LeftoverSavesType;
 
 /**
  * On every page: looks for a steward's results this phone still holds. The
@@ -27,6 +27,7 @@ export function PhoneGuard() {
   const pathname = usePathname() ?? '';
   const [people, setPeople] = useState<string[]>([]);
   const [asking, setAsking] = useState<number | null>(null);
+  const [Leftover, setLeftover] = useState<LeftoverSaves | null>(null);
   const onStewardPage = pathname === '/steward' || pathname.startsWith('/steward/');
 
   useEffect(() => {
@@ -41,6 +42,26 @@ export function PhoneGuard() {
     }
   }, [onStewardPage, pathname]);
 
+  // Fetched only when there is something to send. On a weak signal that can fail:
+  // the results are safe on the phone, so say nothing and try again later. This
+  // sits above every error screen, so letting it throw would take the page down.
+  const needed = people.length > 0 && !Leftover;
+  useEffect(() => {
+    if (!needed) return;
+    let gone = false;
+    const get = () =>
+      import('@/components/steward/steward-outbox').then(
+        (m) => !gone && setLeftover(() => m.LeftoverSaves),
+        () => {},
+      );
+    void get();
+    window.addEventListener('online', get);
+    return () => {
+      gone = true;
+      window.removeEventListener('online', get);
+    };
+  }, [needed, pathname]);
+
   useEffect(() => {
     const ask = (e: Event) => setAsking((e as CustomEvent<number>).detail);
     window.addEventListener(ASK_BEFORE_LEAVING, ask);
@@ -50,9 +71,7 @@ export function PhoneGuard() {
   const one = asking === 1;
   return (
     <>
-      {people.map((id) => (
-        <LeftoverSaves key={id} userId={id} />
-      ))}
+      {Leftover && people.map((id) => <Leftover key={id} userId={id} />)}
       <AlertDialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

@@ -32,6 +32,7 @@ function isChunkError(msg: string): boolean {
   return (
     msg.includes('ChunkLoadError') ||
     msg.includes('Loading chunk') ||
+    msg.includes('Failed to load chunk') ||
     msg.includes('Failed to fetch dynamically imported module') ||
     msg.includes('Importing a module script failed') ||
     msg.includes('error loading dynamically imported module')
