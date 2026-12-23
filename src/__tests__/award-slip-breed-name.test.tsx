@@ -12,7 +12,7 @@ import { expect, it } from 'vitest';
 import { AwardsPage } from '@/components/judges-book/judges-book';
 import type { JudgesBookShowInfo } from '@/app/api/judges-book/[showId]/route';
 
-const show: JudgesBookShowInfo = { name: 'Test Show', showType: 'championship', date: '2027-05-16', organisation: 'Test Club' };
+const show: JudgesBookShowInfo = { name: 'Test Show', showType: 'championship', date: '2027-05-16', organisation: 'Test Club', bestAwards: [] };
 
 it.each(['Dachshund (Miniature Smooth Haired)', 'Retriever (Nova Scotia Duck Tolling)', 'Pomeranian'])('all three copies name %s in full', async (breed) => {
   const pdf = await renderToBuffer(

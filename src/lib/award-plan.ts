@@ -117,6 +117,11 @@ function varietyClasses(sheet: AwardSheet, kind: 'nsc' | 'imported', groupName: 
   return sheet.classes.filter((c) => !c.breedName && varietyKind(c.className) === kind && c.groupName === groupName);
 }
 
+/** What a breed with Challenge Certificates gives before its Best of Breed. The award screens and the catalogue's fill-in lines both read it. */
+export const CC_AWARDS: readonly [AchievementType, string][] = [
+  ['dog_cc', 'Dog CC'], ['reserve_dog_cc', 'Reserve Dog CC'], ['bitch_cc', 'Bitch CC'], ['reserve_bitch_cc', 'Reserve Bitch CC'],
+];
+
 /** Every award the show gives: breed by breed, then group by group, then the show's own. */
 export function awardAreas(sheet: AwardSheet): AwardArea[] {
   if (!isMultiBreedShow(sheet.show)) return [];
@@ -138,7 +143,7 @@ export function awardAreas(sheet: AwardSheet): AwardArea[] {
     const cc = sheet.show.showType === 'championship' && sheet.ccBreeds.has(breed);
     areas.push(area('breed', breed, classes[0]!.groupName, [
       ...(cc
-        ? ([['dog_cc', 'Dog CC'], ['reserve_dog_cc', 'Reserve Dog CC'], ['bitch_cc', 'Bitch CC'], ['reserve_bitch_cc', 'Reserve Bitch CC']] as [AchievementType, string][])
+        ? CC_AWARDS
         : hasSex('dog') && hasSex('bitch')
           ? ([['best_dog', 'Best Dog'], ['best_bitch', 'Best Bitch']] as [AchievementType, string][])
           : []),

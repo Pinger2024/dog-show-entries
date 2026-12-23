@@ -132,7 +132,10 @@ export interface ShowClassInfo {
    *  (./catalogue-blocks.ts). `block` is showClassBlocks' (lib/class-order.ts),
    *  `judge` is judgeForClass's (lib/judging/class-judge.ts). */
   showClassId?: string;
-  block?: Pick<ClassBlock, 'key' | 'kind' | 'groupName' | 'breedName'>;
+  block?: Pick<ClassBlock, 'key' | 'kind' | 'groupName' | 'breedName'> & {
+    /** The breed has Challenge Certificates at this show. */
+    cc?: true;
+  };
   judge?: string | null;
 }
 

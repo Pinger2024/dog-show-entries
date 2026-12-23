@@ -20,7 +20,7 @@ type ScheduleClassRow = typeof showClassesTable.$inferSelect & {
 
 export async function buildScheduleClasses(
   db: ClassOrderDb,
-  show: JudgingShow & { id: string; showRuleset?: 'rkc' | 'wusv' | null },
+  show: JudgingShow & { id: string; showType: string | null; showRuleset?: 'rkc' | 'wusv' | null },
   rows: readonly ScheduleClassRow[],
   judgeRows: readonly (JudgeForClassRow & RosterRow)[],
   showBreeds: readonly { breedId: string; ccOffered: boolean }[],

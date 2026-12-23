@@ -5,9 +5,14 @@
  * RKC's "breed club show confined to a sub-group", F(1) 27.d(2). The kinds of
  * show: src/lib/show-scope.ts.
  */
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
-import { entries, showClasses, shows, venues } from '@/server/db/schema';
+import { and, eq } from 'drizzle-orm';
+import { entries, showBreeds, showClasses, shows, venues } from '@/server/db/schema';
+import { generateCataloguePdf } from '@/server/services/pdf-generation';
 import { migrateBabyPuppyOrder } from '@/server/db/startup-migrations';
 import { getRelevantTemplates } from '@/lib/class-templates';
 import { firstEntryBandBoxes, lateEntrySurchargeOffered } from '@/lib/fee-calc';
@@ -150,6 +155,27 @@ describe('the awards', () => {
     expect(await names('show|best_in_show')).toEqual(['Mini', 'Smooth']);
     await give('show|best_in_show', smooth);
     expect(await names('show|reserve_best_in_show')).toEqual(['Mini', 'Smooth Bitch']);
+  });
+});
+
+describe("the stewards' catalogue", () => {
+  it('has lines for the Challenge Certificates under each variety that has them, and no other', async () => {
+    const { show, breeds, cls } = await dachshundShow('championship');
+    await testDb.update(showBreeds).set({ ccOffered: true }).where(and(eq(showBreeds.showId, show.id), eq(showBreeds.breedId, breeds[SMOOTH]!)));
+    const owner = await makeUser();
+    for (const breed of [SMOOTH, MINI]) {
+      const dog = await makeDog({ ownerId: owner!.id, breedId: breeds[breed]!, sex: 'dog', registeredName: `A ${breed}`, dateOfBirth: '2024-01-01' });
+      const entry = await makeEntry({ showId: show.id, dogId: dog!.id, exhibitorId: owner!.id, status: 'confirmed' });
+      await makeEntryClass({ entryId: entry!.id, showClassId: cls(breed, 'Open', 'dog').id });
+    }
+    const made = await generateCataloguePdf(show.id, 'judging');
+    const file = join(mkdtempSync(join(tmpdir(), 'dachs-')), 'c.pdf');
+    writeFileSync(file, Buffer.isBuffer(made) ? made : (made as { buffer: Buffer }).buffer);
+    const text = execFileSync('pdftotext', ['-layout', file, '-']).toString('utf8');
+    expect(text.match(/Best of Breed/g)).toHaveLength(2);
+    expect(text.match(/Dog CC +Res Dog CC +Bitch CC +Res Bitch CC/g)).toHaveLength(1);
+    const at = (s: string) => text.lastIndexOf(s);
+    expect(at('Res Bitch CC')).toBeGreaterThan(at(SMOOTH));
   });
 });
 
