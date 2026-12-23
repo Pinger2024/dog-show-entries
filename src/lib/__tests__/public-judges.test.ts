@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { judgeForClass } from '../judging/class-judge';
 import { judgesForPublicPage, judgesOfClasses } from '../judging/public-judges';
 
-const tate = { id: 't', name: 'Miss R Tate', kennelClubAffix: 'Ashbrook' };
-const hartley = { id: 'h', name: 'Mr G Hartley', kennelClubAffix: null };
-const harding = { id: 'p', name: 'Mrs P Harding', kennelClubAffix: null };
+type Judge = { id: string; name: string; kennelClubAffix: string | null };
+const tate: Judge = { id: 't', name: 'Miss R Tate', kennelClubAffix: 'Ashbrook' };
+const hartley: Judge = { id: 'h', name: 'Mr G Hartley', kennelClubAffix: null };
+const harding: Judge = { id: 'p', name: 'Mrs P Harding', kennelClubAffix: null };
 const BREEDS = ['Beagle', 'Borzoi', 'Deerhound', 'Harrier', 'Saluki', 'Whippet'];
 const classesOf = (breeds: string[]) =>
   breeds.flatMap((name) => (['dog', 'bitch'] as const).map((sex) => ({ id: `${name} ${sex}`, breedId: name, sex, classDefinition: { type: 'age', name: 'Open' } })));
-const row = (judge: typeof tate, kind: string, breed: string | null, sex: 'dog' | 'bitch' | null, more = {}) => ({
+const row = (judge: Judge, kind: string, breed: string | null, sex: 'dog' | 'bitch' | null, more = {}) => ({
   kind, judge, judgeId: judge.id, breedId: breed, breed: breed ? { id: breed, name: breed } : null, sex, ...more,
 });
 const allBreed = { showScope: 'general' };
