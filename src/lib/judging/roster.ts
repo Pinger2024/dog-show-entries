@@ -309,10 +309,16 @@ export function breedJudgeNames(
   return out;
 }
 
-/** The schedule's list of judges when there is more than one breed: each person
- *  once, by name, with the breeds they judge. It used to say only "Dogs" for
- *  somebody judging the dogs of one breed in a hundred. */
-export function judgesWithTheirBreeds(roster: ShowRoster, breedsInShow: number): ScheduleJudge[] {
+/** The list of judges when there is more than one breed: each person once, by
+ *  name, with the breeds they judge. It used to say only "Dogs" for somebody
+ *  judging the dogs of one breed in a hundred. The schedule has a page of its
+ *  own for the group and Best in Show judges; the show's web page has not, so it
+ *  asks for `panel`, and for a long run of breeds to be counted (`mostBreeds`). */
+export function judgesWithTheirBreeds(
+  roster: ShowRoster,
+  breedsInShow: number,
+  { panel = false, mostBreeds = Infinity }: { panel?: boolean; mostBreeds?: number } = {},
+): ScheduleJudge[] {
   const SEX = { dog: 'Dogs', bitch: 'Bitches' } as const;
   return roster.judges
     .flatMap((judge): ScheduleJudge[] => {
@@ -320,7 +326,11 @@ export function judgesWithTheirBreeds(roster: ShowRoster, breedsInShow: number):
       const others = new Set<string>();
       const classes = new Set<string>();
       for (const line of judge.lines) {
-        if (levelOf(line.kind) !== 'breed') continue; // the panel: toPanelJudges
+        if (levelOf(line.kind) !== 'breed') {
+          // The panel's own list: toPanelJudges.
+          if (panel) others.add([line.groupName, line.customRole?.name ?? KIND_META[line.kind].label].filter(Boolean).join(' '));
+          continue;
+        }
         if (line.kind === 'breed') {
           const name = line.breedName ?? '';
           breeds.set(name, (breeds.get(name) ?? new Set()).add(line.sex ?? 'both'));
@@ -336,7 +346,9 @@ export function judgesWithTheirBreeds(roster: ShowRoster, breedsInShow: number):
       const everyBreed = breeds.has('') || (breedsInShow > 1 && breeds.size === breedsInShow);
       const judged = everyBreed && sexes.size === 1
         ? [[...sexes][0] ? `${[...sexes][0]} of every breed` : 'Every breed']
-        : [...breeds].filter(([name]) => name).map(([name, of]) => (sexOf(of) ? `${name} (${sexOf(of)})` : name));
+        : breeds.size > mostBreeds
+          ? [`${breeds.size} breeds`]
+          : [...breeds].filter(([name]) => name).map(([name, of]) => (sexOf(of) ? `${name} (${sexOf(of)})` : name));
       return [{
         name: judge.name,
         affix: judge.affix,

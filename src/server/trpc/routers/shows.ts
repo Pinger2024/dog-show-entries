@@ -297,6 +297,8 @@ export const showsRouter = createTRPCRouter({
             with: {
               judge: true,
               breed: true,
+              breedGroup: { columns: { name: true, sortOrder: true } },
+              judgeRole: { columns: { name: true, shortLabel: true, sortOrder: true } },
               ring: true,
             },
           },
