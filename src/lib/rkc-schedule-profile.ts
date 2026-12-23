@@ -94,18 +94,16 @@ export function getRkcScheduleProfile({
   const ordinaryTypeLabel = showType === 'premier_open'
     ? 'PREMIER OPEN'
     : showType.toUpperCase().replaceAll('_', ' ');
-  // The RKC's own words for a breed club's show of several varieties: its
-  // specimen Sub Group Open, Limited and Championship schedules (October 2026).
-  const typeLabel = isVarietiesShow({ showScope })
-    ? `SUB GROUP ${ordinaryTypeLabel}`
-    : showType === 'championship'
-    ? singleBreed
+  // The RKC's specimens call a show of several varieties a "Sub Group" show.
+  // Exhibitors don't know the term, so it is called a breed show here (Mandy, 23 Dec 2026).
+  const typeLabel = showType === 'championship'
+    ? breedClub
       ? 'BREED CHAMPIONSHIP'
       : isGroupShow
         ? 'GROUP CHAMPIONSHIP'
         : 'GENERAL CHAMPIONSHIP'
-    : singleBreed
-      ? `${ordinaryTypeLabel} SINGLE BREED`
+    : breedClub
+      ? `${ordinaryTypeLabel} ${singleBreed ? 'SINGLE BREED' : 'BREED'}`
       : ordinaryTypeLabel;
 
   const systemLabel = !breedClub && showType !== 'championship'

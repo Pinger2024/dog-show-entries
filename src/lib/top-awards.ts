@@ -25,9 +25,6 @@ const NAME_TO_TYPE: Record<string, AchievementType> = {
   'reserve best in show': 'reserve_best_in_show',
   'res best in show': 'reserve_best_in_show',
   'best of breed': 'best_of_breed',
-  'reserve best of breed': 'reserve_best_of_breed',
-  'res best of breed': 'reserve_best_of_breed',
-  rbob: 'reserve_best_of_breed',
   // Best Opposite Sex (Mandy, 2 Dec 2026) and the short forms clubs write.
   'best opposite sex': 'best_opposite_sex',
   'best of opposite sex': 'best_opposite_sex',

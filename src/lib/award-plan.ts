@@ -42,6 +42,7 @@
  */
 import { isMultiBreedShow } from './class-order';
 import { achievementLabels, type AchievementType } from './placements';
+import { getRkcRegulationYear } from './rkc-schedule-profile';
 import { isVarietiesShow } from './show-scope';
 import { awardFilter, buildPlacementIndex, eligibleCandidates, type TopAward } from './top-awards';
 import { parseVarietyClassName, varietyKind } from './variety-class';
@@ -256,16 +257,45 @@ export function slotHolders(sheet: AwardSheet, area: AwardArea, slot: Pick<Award
   return sheet.awards.filter((a) => a.type === slot.type && a.place === slot.place && inArea(sheet, area, a));
 }
 
-/** The stored awards that recording this dog in this slot replaces: the slot's own, and the dog's other place in the same group. */
+/** A breed's awards that come with a reserve. */
+const WITH_RESERVE: readonly (readonly AchievementType[])[] = [
+  ['best_of_breed', 'reserve_best_of_breed'], ['dog_cc', 'reserve_dog_cc'], ['bitch_cc', 'reserve_bitch_cc'],
+  ['best_dog', 'reserve_best_dog'], ['best_bitch', 'reserve_best_bitch'],
+];
+
+/** The stored awards that recording this dog in this slot replaces: the slot's own, and one the dog can't hold as well (its other place in the group, or the reserve to what it is now best of). */
 export function replacedBy(sheet: AwardSheet, area: AwardArea, slot: AwardSlot, dogId: string): SheetAward[] {
   const competition = competitionOf(slot.type);
   const ladder: readonly string[] = !competition
-    ? []
+    ? (WITH_RESERVE.find((pair) => pair.includes(slot.type)) ?? [])
     : awardShape(sheet) === 'one_group'
       ? [competition.best, competition.reserve, competition.place]
-      : slot.type === competition.place ? [competition.place] : [];
+      : slot.type === competition.place ? [competition.place] : [competition.best, competition.reserve];
   const moved = sheet.awards.filter((a) => ladder.includes(a.type) && a.dogId === dogId && inArea(sheet, area, a));
   return [...new Set([...slotHolders(sheet, area, slot), ...moved])];
+}
+
+/** The award in each breed that a competition's dogs come from. */
+const breedAward = ({ place }: Competition): AchievementType =>
+  place === 'group_placement' ? 'best_of_breed'
+    : place === 'puppy_group_placement' ? 'best_puppy_in_breed'
+      : place === 'veteran_group_placement' ? 'best_veteran_in_breed' : 'best_special_beginner_in_breed';
+
+/**
+ * Is this award worth a line on the screen? An optional one is left out when
+ * there is nobody for it, but not when its dogs are only waiting for an award
+ * before it: then the line says what to record first.
+ */
+export function isAwardShown(sheet: AwardSheet, areas: readonly AwardArea[], area: AwardArea, slot: AwardSlot): boolean {
+  if (!slot.optional || slotHolders(sheet, area, slot).length || awardChoice(sheet, area, slot).dogIds.length) return true;
+  const competition = competitionOf(slot.type);
+  if (!competition) return false;
+  const breeds = areas.filter((a) => a.kind === 'breed' && (area.kind === 'show' || a.groupName === area.name)
+    && a.slots.some((s) => s.type === breedAward(competition) && awardChoice(sheet, a, s).dogIds.length));
+  // On the group system one dog goes forward from each group, otherwise one from each breed.
+  const byGroup = area.kind === 'show' && awardShape(sheet) === 'group_system' && hasPlaces(sheet, competition);
+  const dogs = byGroup ? new Set(breeds.map((b) => b.groupName)).size : breeds.length;
+  return dogs >= (slot.type === competition.reserve ? 2 : (slot.place ?? 1));
 }
 
 /** Who can be given this award now. */
@@ -342,15 +372,20 @@ export function awardChoice(sheet: AwardSheet, area: AwardArea, slot: AwardSlot)
     if (awardShape(sheet) === 'group_system' && hasPlaces(sheet, competition)) {
       return choice(left(winners([competition.place], 1)), `Record each ${competition.group} winner first.`);
     }
-    if (competition.best === 'best_veteran_in_show' && sheet.show.showType !== 'championship' && !isVarietiesShow(sheet.show)) {
+    // Before 2027 it came from the Best Veterans in Breed everywhere (F(1)27).
+    if (competition.best === 'best_veteran_in_show' && sheet.show.showType !== 'championship' && !isVarietiesShow(sheet.show)
+      && (getRkcRegulationYear(sheet.show.startDate) >= 2027 || sheet.show.ownVeteranRule)) {
       return choice(left(unbeaten(veteranClasses(), slot.type)), NOT_JUDGED);
     }
     const pool = fromBreeds(competition);
     if (slot.type === 'reserve_best_in_show' && isVarietiesShow(sheet.show)) {
       const best = sheet.dogs.get(slotHoldersOf(['best_in_show'])[0] ?? '');
-      const sameBreed = (types: readonly AchievementType[]) => winners(types).filter((id) => best && sheet.dogs.get(id)?.breedName === best.breedName);
+      const sameBreed = (types: readonly AchievementType[]) => winners(types).filter((id) => best && id !== best.dogId && sheet.dogs.get(id)?.breedName === best.breedName);
       const reserve = sameBreed(['reserve_best_of_breed']);
       pool.push(...(reserve.length ? reserve : sameBreed(BESTS_OF_SEX)));
+      return choice(left(pool), best
+        ? `Record another Best of Breed, or the Reserve Best of Breed in ${best.breedName}, first.`
+        : 'Record Best in Show first.');
     }
     return choice(left(pool), `Record each ${competition.breed} first.`);
   }

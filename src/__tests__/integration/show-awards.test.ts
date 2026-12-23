@@ -102,6 +102,10 @@ describe('an all-breed show judged on the group system', () => {
     await give('show|best_in_show', border);
     expect((await slot('show|reserve_best_in_show')).names).toEqual(['Lab']);
     expect((await slot('show|best_puppy_in_show')).names).toEqual(['Lab Puppy']);
+    // The two were the wrong way round: the dog can't be both.
+    await give('show|reserve_best_in_show', lab);
+    await give('show|best_in_show', lab);
+    expect((await slot('show|reserve_best_in_show')).holder).toBeNull();
   });
 
   it('refuses a dog the rules do not allow, and an award the show does not give', async () => {
@@ -148,6 +152,11 @@ describe('an all-breed show judged on the group system', () => {
     await give('breed:Labrador Retriever|reserve_best_of_breed', labPup);
     // It goes no further: only the Best of Breed is in the group.
     expect((await slot('group:Gundog|group_placement|1')).names).toEqual(['Lab']);
+    // Put in wrong: the Reserve was really second to a dog in another class, and is Best of Breed.
+    const postGrad = await run('Lab Winner', breedId('Labrador Retriever'), 'dog', [[show.breedClass('Labrador Retriever', 'Post Graduate'), 1]]);
+    await give('breed:Labrador Retriever|reserve_best_of_breed', postGrad);
+    await give('breed:Labrador Retriever|best_of_breed', postGrad);
+    expect((await slot('breed:Labrador Retriever|reserve_best_of_breed')).holder).toBeNull();
     // One dog in the breed: nobody to be reserve, so it isn't asked for.
     await give('breed:Border Terrier|best_of_breed', border);
     expect(await labels('breed', 'Border Terrier')).toEqual(['Best of Breed']);
@@ -169,6 +178,15 @@ describe('an all-breed show judged on the group system', () => {
     expect((await slot('show|best_veteran_in_show')).names).toEqual(['Old Cocker', 'Old Lab']);
   });
 
+  it('before 2027, Best Veteran in Show comes from the Best Veterans in Breed', async () => {
+    await testDb.update(shows).set({ startDate: '2026-12-30', endDate: '2026-12-30' }).where(eq(shows.id, show.show.id));
+    const old = await run('Old Cocker', breedId('Cocker Spaniel'), 'dog', [[show.breedClass('Cocker Spaniel', 'Post Graduate'), 1]], 110);
+    await run('Old Lab', breedId('Labrador Retriever'), 'dog', [[await addClass('AV Veteran Stakes'), 1]], 110);
+    expect((await slot('show|best_veteran_in_show')).waitingFor).toBe('Record each Best Veteran in Breed first.');
+    await give('breed:Cocker Spaniel|best_veteran_in_breed', old);
+    expect((await slot('show|best_veteran_in_show')).names).toEqual(['Old Cocker']);
+  });
+
   it('puts the breeds’ Special Beginners through their own groups', async () => {
     expect((await labels('show')).join()).not.toMatch(/Special Beginner/);
     const [labs, borders] = [await addClass('Special Beginners', { breed: 'Labrador Retriever' }), await addClass('Special Beginners', { breed: 'Border Terrier' })];
@@ -179,6 +197,7 @@ describe('an all-breed show judged on the group system', () => {
     await give('breed:Labrador Retriever|best_special_beginner_in_breed', labSb);
     await give('breed:Border Terrier|best_special_beginner_in_breed', borderSb);
     expect((await slot('group:Gundog|special_beginner_group_placement|1')).names).toEqual(['Lab SB']);
+    expect((await slot('show|best_special_beginner_in_show')).waitingFor).toBe('Record each Special Beginner Group winner first.');
     await give('group:Gundog|special_beginner_group_placement|1', labSb);
     await give('group:Terrier|special_beginner_group_placement|1', borderSb);
     expect((await slot('show|best_special_beginner_in_show')).names).toEqual(['Border SB', 'Lab SB']);
@@ -195,6 +214,10 @@ describe('an all-breed show judged on the group system', () => {
     ];
     const judge = await makeJudge();
     await makeJudgeAssignment({ showId: show.show.id, judgeId: judge!.id, kind: 'veteran_group', breedGroupId: show.groups.Gundog!.id });
+    // A veteran has been placed, so every award after it says what it is waiting for.
+    expect((await slot('group:Gundog|veteran_group_placement|1')).waitingFor).toBe('Record each Best Veteran in Breed first.');
+    expect((await slot('show|best_veteran_in_show')).waitingFor).toBe('Record each Veteran Group winner first.');
+    expect((await labels('group', 'Toy')).join()).not.toMatch(/Veteran/);
     await give('breed:Labrador Retriever|best_veteran_in_breed', oldLab);
     await give('breed:Border Terrier|best_veteran_in_breed', oldBorder);
     await give('group:Gundog|veteran_group_placement|1', oldLab);
@@ -348,8 +371,27 @@ describe('a one-group championship show', () => {
     const old = await run('Old Pug', breedId('Pug'), 'dog', [[c('Pug', 'Open', 'dog'), 2]], 100);
     await run('Older Pug', breedId('Pug'), 'dog', [[c('Pug', 'Open', 'dog'), 3]], 120);
     expect((await slot('breed:Pug|best_veteran_in_breed')).names).toEqual(['Old Pug']);
-    expect(await labels('show')).not.toContain('Best Veteran in Show');
+    // One breed has a veteran, so there is a Best Veteran to wait for and nobody to be the reserve.
+    expect((await slot('show|best_veteran_in_show')).waitingFor).toBe('Record each Best Veteran in Breed first.');
+    expect(await labels('show')).not.toContain('Reserve Best Veteran in Show');
     await give('breed:Pug|best_veteran_in_breed', old);
     expect((await slot('show|best_veteran_in_show')).names).toEqual(['Old Pug']);
+  });
+
+  it('counts as a group show towards a title, whatever the show was set up as', async () => {
+    await testDb.update(shows).set({ showScope: 'general', showType: 'open' }).where(eq(shows.id, show.show.id));
+    const c = show.breedClass;
+    const [pug, russian] = [
+      await run('Pug', breedId('Pug'), 'dog', [[c('Pug', 'Open', 'dog'), 1]]),
+      await run('Russian', breedId('Russian Toy'), 'dog', [[c('Russian Toy', 'Open', 'dog'), 1]]),
+    ];
+    await give('breed:Pug|best_of_breed', pug);
+    await give('breed:Russian Toy|best_of_breed', russian);
+    await give('show|best_in_show', pug);
+    await give('show|reserve_best_in_show', russian);
+    const points = async (id: string) => shcexProgress((await loadTitleAwards(testDb, id, true)).shcexAwards, aged(30));
+    // Best of Breed 1, then 5 for Best in Show and 4 for the Reserve, none of them from a group competition.
+    expect(await points(pug)).toMatchObject({ points: 6, groupPoints: 0, needInfo: 0 });
+    expect(await points(russian)).toMatchObject({ points: 5, groupPoints: 0, needInfo: 0 });
   });
 });

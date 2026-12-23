@@ -8,7 +8,7 @@ import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Database } from '@/server/db';
 import { achievements, judgeAssignments, showBreeds, showClasses, shows } from '@/server/db/schema';
-import { awardAreas, awardChoice, awardFullName, awardShape, replacedBy, slotHolders, type AwardArea, type AwardSheet, type AwardSlot, type SheetDog } from '@/lib/award-plan';
+import { awardAreas, awardChoice, awardFullName, awardShape, isAwardShown, replacedBy, slotHolders, type AwardArea, type AwardSheet, type AwardSlot, type SheetDog } from '@/lib/award-plan';
 import { isJuniorHandler, isSpecialAwardClass } from '@/lib/class-labels';
 import { showClassBlocks } from '@/lib/class-order';
 import { isLiveEntry } from '@/lib/entry-counts';
@@ -21,6 +21,8 @@ import { loadClassOrderContext, loadOrderableClasses } from './class-order';
 interface AwardDetails {
   groupPlace?: number;
   groupSystem?: boolean;
+  /** An all-breed show with one group's classes counts as a group show towards titles. */
+  oneGroup?: boolean;
 }
 
 type Tx = Pick<Database, 'query'>;
@@ -105,7 +107,8 @@ export async function getShowAwards(db: Database, showId: string) {
     return { dogId, name: dog?.registeredName ?? 'Unknown dog', catalogueNumber: dog?.catalogueNumber ?? null, breedName: dog?.breedName ?? null };
   };
   const judged = new Set(sheet.classes.filter((c) => c.breedName && c.results.some((r) => r.placement != null)).map((c) => c.breedName));
-  return awardAreas(sheet).map((area) => ({
+  const areas = awardAreas(sheet);
+  return areas.map((area) => ({
     key: area.key,
     kind: area.kind,
     name: area.name,
@@ -113,9 +116,9 @@ export async function getShowAwards(db: Database, showId: string) {
     /** Has anything been placed yet? Only asked of a breed. */
     judged: area.kind !== 'breed' || judged.has(area.name),
     slots: area.slots.flatMap((slot) => {
+      if (!isAwardShown(sheet, areas, area, slot)) return [];
       const { dogIds, waitingFor } = awardChoice(sheet, area, slot);
       const [held] = slotHolders(sheet, area, slot);
-      if (slot.optional && !held && dogIds.length === 0) return [];
       return [{
         key: slot.key,
         type: slot.type,
@@ -203,9 +206,10 @@ export async function setShowAward(db: Database, input: { showId: string; slotKe
       return;
     }
 
+    const shape = awardShape(sheet);
     const details: AwardDetails = {
       ...(slot.place ? { groupPlace: slot.place } : {}),
-      ...(area.kind === 'show' ? { groupSystem: awardShape(sheet) !== 'direct' } : {}),
+      ...(area.kind === 'show' ? { groupSystem: shape === 'group_system', ...(shape === 'one_group' ? { oneGroup: true } : {}) } : {}),
     };
     const judges = judgesFor(await loadAwardJudges(tx, input.showId), area, slot);
     await writeAward(tx, from, {

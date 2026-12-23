@@ -159,6 +159,21 @@ describe('the awards', () => {
     const second = await run('Smooth Two', SMOOTH, 'dog', 2);
     await give(`breed:${SMOOTH}|reserve_best_of_breed`, second);
     expect(await names('show|reserve_best_in_show')).toEqual(['Mini', 'Smooth Two']);
+    // The judge's slip was read wrong: the Reserve was Best of Breed, and Best in Show.
+    await give(`breed:${SMOOTH}|reserve_best_of_breed`, smoothBitch);
+    await give(`breed:${SMOOTH}|best_of_breed`, smoothBitch);
+    await give('show|best_in_show', smoothBitch);
+    expect(await names('show|reserve_best_in_show')).toEqual(['Mini', 'Smooth']);
+  });
+
+  it('says what the Reserve is waiting for when only one variety has dogs', async () => {
+    const smooth = await run('Smooth', SMOOTH, 'dog');
+    await run('Smooth Two', SMOOTH, 'dog', 2);
+    const reserve = async () => (await areas()).flatMap((a) => a.slots).find((s) => s.key === 'show|reserve_best_in_show')?.waitingFor;
+    expect(await reserve()).toBe('Record Best in Show first.');
+    await give(`breed:${SMOOTH}|best_of_breed`, smooth);
+    await give('show|best_in_show', smooth);
+    expect(await reserve()).toBe(`Record another Best of Breed, or the Reserve Best of Breed in ${SMOOTH}, first.`);
   });
 
   it('Best Veteran in Show comes from the Best Veterans in Breed', async () => {
@@ -168,8 +183,8 @@ describe('the awards', () => {
       return id;
     };
     const [smooth, mini] = [await vet('Old Smooth', SMOOTH), await vet('Old Mini', MINI)];
-    const slots = async () => (await areas()).flatMap((a) => a.slots.map((s) => s.key));
-    expect(await slots()).not.toContain('show|best_veteran_in_show');
+    const waiting = async (key: string) => (await areas()).flatMap((a) => a.slots).find((s) => s.key === key)?.waitingFor;
+    expect(await waiting('show|best_veteran_in_show')).toBe('Record each Best Veteran in Breed first.');
     await give(`breed:${SMOOTH}|best_veteran_in_breed`, smooth);
     expect(await names('show|best_veteran_in_show')).toEqual(['Old Smooth']);
     await give(`breed:${MINI}|best_veteran_in_breed`, mini);
@@ -205,11 +220,11 @@ describe("the stewards' catalogue", () => {
 });
 
 describe('what the RKC asks of it', () => {
-  it("is called what the RKC's own specimen schedules call it, with more than one breed's minimum of classes", () => {
+  it("is a breed club's show on paper, with more than one breed's minimum of classes", () => {
     const profile = (showType: string) => getRkcScheduleProfile({ showType, showScope: 'sub_group', judgedOnGroupSystem: true });
-    expect(profile('championship').designation).toBe('UNBENCHED SUB GROUP CHAMPIONSHIP SHOW');
-    expect(profile('open').designation).toBe('UNBENCHED SUB GROUP OPEN SHOW');
-    expect(profile('limited').designation).toBe('UNBENCHED SUB GROUP LIMITED SHOW');
+    expect(profile('championship').designation).toBe('UNBENCHED BREED CHAMPIONSHIP SHOW');
+    expect(profile('open').designation).toBe('UNBENCHED OPEN BREED SHOW');
+    expect(profile('limited').designation).toBe('UNBENCHED LIMITED BREED SHOW');
     expect(profile('open')).toMatchObject({ minimumClasses: 16, minimumPuppyAgeMonths: 4, allowsBabyPuppy: true, isGroupSystem: false });
   });
 

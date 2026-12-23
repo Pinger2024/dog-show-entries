@@ -1411,7 +1411,7 @@ function AwardsSection({
                 id="bvisEligibility"
                 value={bestVeteranInShowEligibility}
                 onChange={(e) => setBestVeteranInShowEligibility(e.target.value)}
-                placeholder="Leave blank to use the standard wording (Best Veteran of Sex from each breed). Override only if your club has different rules."
+                placeholder="Leave blank to print the RKC's standard wording. Only write something here if your club has its own rule."
                 rows={3}
               />
             </div>
