@@ -1,14 +1,15 @@
 /**
- * What a steward's phone keeps so the class pages still open with no signal:
+ * What a phone keeps so a steward's class pages, and the catalogue an exhibitor
+ * paid for (components/shows/phone-catalogue.tsx), still open with no signal:
  * the answers behind them (in localStorage) and the pages themselves (in the
  * browser's page store, which src/app/sw.ts reads when the network fails).
  *
- * Only from show day: until then stewards can't see who is entered. All of it
+ * Only from show day: until then neither can see who is entered. All of it
  * goes at sign-out, when someone else signs in, or after {@link KEEP_FOR_MS}.
  */
 import superjson from 'superjson';
 import { todayInLondon } from '@/lib/date-utils';
-import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import type { OutboxStore } from '@/lib/steward-outbox';
 import { FILE_STORE, PAGE_STORE } from '@/lib/steward-page-stores';
 
@@ -22,7 +23,7 @@ export function isShowOn(startDate: string, today = todayInLondon()): boolean {
   return days < 4;
 }
 
-/** The answers the class list and class page are drawn from. */
+/** The answers the class list, class page and catalogue are drawn from. */
 const KEPT_ANSWERS = new Set([
   'steward.getMyShows',
   'steward.getShowClasses',
@@ -30,6 +31,9 @@ const KEPT_ANSWERS = new Set([
   'steward.getResultsLockStatus',
   'steward.getClassEntries',
   'shows.getById',
+  'shows.getCatalogueAccess',
+  'shows.getPhoneCatalogue',
+  'shows.getPhoneCatalogueResults',
 ]);
 
 const PREFIX = 'remi-steward-kept:';
@@ -70,16 +74,15 @@ export function restoreKept(client: QueryClient, store: KeptStore, userId: strin
   }
 }
 
-/** Keep each answer as it arrives or changes. Returns the way to stop. */
+/** Keep each answer the page has, and each as it arrives or changes. Returns the way to stop. */
 export function keepAnswers(client: QueryClient, store: KeptStore, userId: string): () => void {
   for (const name of KEPT_ANSWERS) {
     // Held for the day in the open page too, not dropped after five minutes.
     client.setQueryDefaults([name.split('.')], { gcTime: KEEP_FOR_MS });
   }
-  return client.getQueryCache().subscribe((event) => {
-    if (event.type !== 'updated' || event.action.type !== 'success') return;
-    const { queryKey, queryHash, state } = event.query;
-    if (!isKeptAnswer(queryKey) || state.data === undefined) return;
+  const keep = ({ queryKey, queryHash, state }: Query) => {
+    // One put back from the phone has no date of its own: it is there already.
+    if (!isKeptAnswer(queryKey) || state.data === undefined || !state.dataUpdatedAt) return;
     const text = superjson.stringify({ key: queryKey, data: state.data, at: state.dataUpdatedAt });
     try {
       store.setItem(`${PREFIX}${userId}:${queryHash}`, text);
@@ -88,6 +91,10 @@ export function keepAnswers(client: QueryClient, store: KeptStore, userId: strin
       // copies, so make room and carry on without them.
       forgetKept(store);
     }
+  };
+  client.getQueryCache().getAll().forEach(keep);
+  return client.getQueryCache().subscribe((event) => {
+    if (event.type === 'updated' && event.action.type === 'success') keep(event.query);
   });
 }
 

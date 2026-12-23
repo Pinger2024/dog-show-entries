@@ -25,6 +25,20 @@ describe("what a steward's phone keeps", () => {
     restoreKept(later, store, 'u');
     expect(later.getQueryData(CLASS)).toEqual({ entries: [1], made: new Date('2026-12-23T09:00:00Z') });
   });
+  it('keeps what the page already had, but never a copy of its own copy', () => {
+    const store = phone();
+    const first = new QueryClient();
+    first.setQueryData(CLASS, 'here before');
+    keepAnswers(first, store, 'u');
+    expect(store.length).toBe(1);
+    const later = new QueryClient();
+    restoreKept(later, store, 'u');
+    keepAnswers(later, store, 'u');
+    // Written again it would carry no date, and be thrown away as old.
+    const last = new QueryClient();
+    restoreKept(last, store, 'u');
+    expect(last.getQueryData(CLASS)).toBe('here before');
+  });
   it('still asks Remi: a copy from the phone never passes for a new answer', () => {
     const store = phone();
     const first = new QueryClient();

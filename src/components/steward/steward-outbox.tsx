@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { CloudOff, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
+import { usePhoneOnline } from '@/lib/use-signal';
 import { cn } from '@/lib/utils';
 import { saveTrouble } from '@/lib/save-problem';
 import {
@@ -263,17 +264,8 @@ export function useClassSaves<D extends Parameters<typeof applyStewardSave>[0]>(
   return { shown, save, waitingHere: mine.length };
 }
 
-function subscribeToSignal(cb: () => void) {
-  window.addEventListener('online', cb);
-  window.addEventListener('offline', cb);
-  return () => {
-    window.removeEventListener('online', cb);
-    window.removeEventListener('offline', cb);
-  };
-}
-
 function useSignal({ stuck }: OutboxState): boolean {
-  const online = useSyncExternalStore(subscribeToSignal, () => navigator.onLine, () => true);
+  const online = usePhoneOnline();
   return online && stuck !== 'unreachable';
 }
 
