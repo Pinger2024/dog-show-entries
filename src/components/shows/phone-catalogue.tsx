@@ -14,6 +14,7 @@ import type { PhoneClass, PhoneDog, PhoneResult, PhoneSection } from '@/server/s
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** More than this and it is quicker to type another letter. */
 const MOST_FOUND = 40;
+const NFC = 'Not for competition';
 const NO_RESULTS: Record<string, Record<string, PhoneResult>> = {};
 
 function ResultPill({ result }: { result: PhoneResult | undefined }) {
@@ -94,17 +95,24 @@ export function PhoneCatalogue({ showId, live }: { showId: string; live: boolean
 
   const about = useMemo(() => {
     const dogs = new Map((data?.dogs ?? []).map((d) => [d.key, d]));
-    const classes = new Map<string, { cls: PhoneClass; section: PhoneSection }[]>();
-    for (const section of data?.sections ?? []) {
-      for (const cls of section.classes) for (const key of cls.dogs) classes.set(key, [...(classes.get(key) ?? []), { cls, section }]);
+    // What each dog is in, as its own row says it when it has been searched for.
+    const classes = new Map<string, { id: string; title: string; line: string }[]>();
+    const isIn = (key: string, row: { id: string; title: string; line: string }) => classes.set(key, [...(classes.get(key) ?? []), row]);
+    for (const { title, judge, classes: inSection } of data?.sections ?? []) {
+      for (const cls of inSection) {
+        const by = cls.judge ?? judge;
+        const line = [data?.byBreed && title !== cls.title && title, by && `Judge: ${by}`].filter(Boolean).join(' · ');
+        for (const key of cls.dogs) isIn(key, { id: cls.id, title: cls.title, line });
+      }
     }
+    for (const key of data?.notForCompetition ?? []) isIn(key, { id: NFC, title: NFC, line: '' });
     const words = new Map((data?.dogs ?? []).map((d) => [d.key, plain([d.name, d.handling, d.owner, d.breeder].filter(Boolean).join(' '))]));
     return { dogs, classes, words, mine: new Set(data?.mine ?? []) };
   }, [data]);
 
   // A result for a dog that isn't in that class here: it was entered late, or moved.
   const isBehind = useMemo(
-    () => !!data && Object.entries(results).some(([id, dogs]) => Object.keys(dogs).some((key) => !about.classes.get(key)?.some((c) => c.cls.id === id))),
+    () => !!data && Object.entries(results).some(([id, dogs]) => Object.keys(dogs).some((key) => !about.classes.get(key)?.some((c) => c.id === id))),
     [data, results, about],
   );
   useEffect(() => {
@@ -139,16 +147,16 @@ export function PhoneCatalogue({ showId, live }: { showId: string; live: boolean
     const what = all.every((k) => dogs.get(k)!.kind === 'handler') ? 'handler' : 'dog';
     return `${all.length} ${what}${all.length === 1 ? '' : 's'}`;
   };
-  const rows = (cls: PhoneClass) => (
+  const rows = (cls: Pick<PhoneClass, 'id' | 'dogs'>) => (
     <ul className="divide-y">
       {cls.dogs.map((key) => (
         <DogRow key={key} dog={dogs.get(key)!} mine={mine.has(key)} result={results[cls.id]?.[key]} />
       ))}
     </ul>
   );
-  const hasMine = (list: readonly PhoneClass[]) => list.some((c) => c.dogs.some((k) => mine.has(k)));
+  const hasMine = (list: readonly Pick<PhoneClass, 'dogs'>[]) => list.some((c) => c.dogs.some((k) => mine.has(k)));
   const isOut = (list: readonly PhoneClass[]) => {
-    const entered = list.filter((c) => c.dogs.length > 0 && c.id !== 'nfc');
+    const entered = list.filter((c) => c.dogs.length > 0);
     return entered.length > 0 && entered.every((c) => results[c.id]);
   };
   const tag = (list: readonly PhoneClass[]) => (isOut(list) ? (hasMine(list) ? 'Your result is out' : 'Results out') : hasMine(list) ? 'You’re in this' : null);
@@ -210,15 +218,13 @@ export function PhoneCatalogue({ showId, live }: { showId: string; live: boolean
             <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
               {found.slice(0, MOST_FOUND).map((dog) => (
                 <DogRow key={dog.key} dog={dog} mine={mine.has(dog.key)}>
-                  {(about.classes.get(dog.key) ?? []).map(({ cls, section }) => (
-                    <div key={cls.id} className="mt-3 flex items-start justify-between gap-3 border-l-2 border-primary/20 pl-3">
+                  {(about.classes.get(dog.key) ?? []).map(({ id, title, line }) => (
+                    <div key={id} className="mt-3 flex items-start justify-between gap-3 border-l-2 border-primary/20 pl-3">
                       <div className="min-w-0">
-                        <p className="text-[0.95rem] font-medium leading-snug">{cls.title}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {[byBreed && section.title !== cls.title && section.title, (cls.judge ?? section.judge) && `Judge: ${cls.judge ?? section.judge}`].filter(Boolean).join(' · ')}
-                        </p>
+                        <p className="text-[0.95rem] font-medium leading-snug">{title}</p>
+                        {line && <p className="text-sm text-muted-foreground">{line}</p>}
                       </div>
-                      <ResultPill result={results[cls.id]?.[dog.key]} />
+                      <ResultPill result={results[id]?.[dog.key]} />
                     </div>
                   ))}
                 </DogRow>
@@ -244,12 +250,10 @@ export function PhoneCatalogue({ showId, live }: { showId: string; live: boolean
       ) : (
         sections.map((s) => (
           <section key={s.key} className="space-y-3">
-            {s.key !== 'nfc' && (
-              <div className="pt-2">
-                <h3 className={cn(SE_H, 'text-lg')}>{s.title}</h3>
-                {s.judge && <p className="text-sm text-muted-foreground">Judge: {s.judge}</p>}
-              </div>
-            )}
+            <div className="pt-2">
+              <h3 className={cn(SE_H, 'text-lg')}>{s.title}</h3>
+              {s.judge && <p className="text-sm text-muted-foreground">Judge: {s.judge}</p>}
+            </div>
             {s.classes.map((cls) => (
               <Fold key={cls.id} title={cls.title} line={[cls.dogs.length ? count(cls.dogs) : 'No entries', cls.judge && `Judge: ${cls.judge}`].filter(Boolean).join(' · ')} tag={tag([cls])}>
                 {() => (cls.dogs.length ? rows(cls) : <p className="px-4 py-3 text-sm text-muted-foreground">Nobody entered this class.</p>)}
@@ -257,6 +261,11 @@ export function PhoneCatalogue({ showId, live }: { showId: string; live: boolean
             ))}
           </section>
         ))
+      )}
+      {!found && data.notForCompetition.length > 0 && (
+        <Fold title={NFC} line={count(data.notForCompetition)} tag={hasMine([{ dogs: data.notForCompetition }]) ? 'You’re in this' : null}>
+          {() => rows({ id: NFC, dogs: data.notForCompetition })}
+        </Fold>
       )}
     </div>
   );

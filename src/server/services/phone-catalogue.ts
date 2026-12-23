@@ -66,6 +66,8 @@ export interface PhoneCatalogue {
   /** Breed by breed, or one breed class by class. */
   byBreed: boolean;
   sections: PhoneSection[];
+  /** Keys into `dogs`: at the show but in no class, listed after them all. */
+  notForCompetition: string[];
   dogs: PhoneDog[];
 }
 
@@ -179,11 +181,7 @@ async function build(db: Database, showId: string) {
           s.classes.map((c) => toClass(c.id, entries.filter((e) => e.classes.some((ec) => ec.showClassId === c.id)).sort(byNumber))),
         ),
       );
-  const nfc = entries.filter((e) => e.isNfc).sort(byNumber);
-  if (nfc.length) {
-    const title = 'Not for competition';
-    sections.push({ key: 'nfc', band: null, title, judge: null, classes: [{ id: 'nfc', title, judge: null, dogs: [...new Set(nfc.map(dogKey))] }] });
-  }
+  const notForCompetition = [...new Set(entries.filter((e) => e.isNfc).sort(byNumber).map(dogKey))];
 
   const dogs = new Map<string, PhoneDog>();
   const enteredBy = new Map<string, Set<string>>();
@@ -192,7 +190,7 @@ async function build(db: Database, showId: string) {
     if (!dogs.has(dog.key)) dogs.set(dog.key, dog);
     if (e.exhibitorId) enteredBy.set(e.exhibitorId, (enteredBy.get(e.exhibitorId) ?? new Set()).add(dog.key));
   }
-  return { catalogue: { byBreed, sections, dogs: [...dogs.values()] } satisfies PhoneCatalogue, enteredBy };
+  return { catalogue: { byBreed, sections, notForCompetition, dogs: [...dogs.values()] } satisfies PhoneCatalogue, enteredBy };
 }
 
 /** The whole catalogue, and which of its dogs are this person's. */

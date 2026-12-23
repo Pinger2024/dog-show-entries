@@ -143,8 +143,8 @@ describe('what is in it', () => {
     expect(got.sections.map((s) => [s.title, s.classes.flatMap((c) => c.dogs)])).toEqual([
       ['Dog Classes', [mine.dog.id]],
       ['Bitch Classes', [mine.dog.id]],
-      ['Not for competition', [theirs.dog.id]],
     ]);
+    expect(got.notForCompetition).toEqual([theirs.dog.id]);
   });
 
   it('a show of many breeds, breed by breed under its group', async () => {
