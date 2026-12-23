@@ -8,6 +8,7 @@ import {
 import { relations } from 'drizzle-orm';
 import { orders } from './orders';
 import { sundryItems } from './sundry-items';
+import { orderGroupBookings } from './order-group-bookings';
 
 export const orderSundryItems = pgTable(
   'order_sundry_items',
@@ -33,7 +34,7 @@ export const orderSundryItems = pgTable(
 
 export const orderSundryItemsRelations = relations(
   orderSundryItems,
-  ({ one }) => ({
+  ({ one, many }) => ({
     order: one(orders, {
       fields: [orderSundryItems.orderId],
       references: [orders.id],
@@ -42,5 +43,6 @@ export const orderSundryItemsRelations = relations(
       fields: [orderSundryItems.sundryItemId],
       references: [sundryItems.id],
     }),
+    groupBookings: many(orderGroupBookings),
   })
 );

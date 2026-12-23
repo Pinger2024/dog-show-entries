@@ -1,5 +1,7 @@
 import { pgEnum } from 'drizzle-orm/pg-core';
 import { ACHIEVEMENT_TYPES } from '@/lib/placements';
+import { JUDGE_ASSIGNMENT_KINDS } from '@/lib/judging/kinds';
+import { SHOW_SCOPES } from '@/lib/show-scope';
 
 export const showTypeEnum = pgEnum('show_type', [
   'companion',
@@ -10,11 +12,8 @@ export const showTypeEnum = pgEnum('show_type', [
   'championship',
 ]);
 
-export const showScopeEnum = pgEnum('show_scope', [
-  'single_breed',
-  'group',
-  'general',
-]);
+// What each means: lib/show-scope.ts. In the order the database holds them.
+export const showScopeEnum = pgEnum('show_scope', SHOW_SCOPES);
 
 export const showStatusEnum = pgEnum('show_status', [
   'draft',
@@ -67,6 +66,7 @@ export const classTypeEnum = pgEnum('class_type', [
   'achievement',
   'special',
   'junior_handler',
+  'sv_age',
 ]);
 
 // ── New enums for Amanda's requirements ──────────────────
@@ -88,6 +88,7 @@ export const orderStatusEnum = pgEnum('order_status', [
   'paid',
   'failed',
   'cancelled',
+  'refunded',
 ]);
 
 export const entryAuditActionEnum = pgEnum('entry_audit_action', [
@@ -97,6 +98,9 @@ export const entryAuditActionEnum = pgEnum('entry_audit_action', [
   'handler_changed',
   'withdrawn',
   'reinstated',
+  // 2026-09-21: extras (sundries) bought on an already-paid entry.
+  // Added on prod/demo by startup-migrations (ALTER TYPE ... ADD VALUE).
+  'extras_added',
 ]);
 
 export const entryTypeEnum = pgEnum('entry_type', [
@@ -148,6 +152,25 @@ export const subscriptionStatusEnum = pgEnum('subscription_status', [
   'past_due',
   'cancelled',
   'none',
+]);
+
+/**
+ * Lifecycle of a club's Stripe Connect (Standard) account.
+ * - not_started: no account created yet
+ * - pending: account created but KYC / details not yet submitted by the club
+ * - restricted: Stripe requires more info before charges can resume
+ * - active: charges_enabled=true, ready to accept entry payments
+ * - rejected: Stripe has declined the account (rare; blocks all charges)
+ *
+ * The authoritative source is Stripe itself; we mirror it to gate show
+ * publishing without a round-trip to Stripe on every render.
+ */
+export const stripeAccountStatusEnum = pgEnum('stripe_account_status', [
+  'not_started',
+  'pending',
+  'restricted',
+  'active',
+  'rejected',
 ]);
 
 export const invitationStatusEnum = pgEnum('invitation_status', [
@@ -230,6 +253,20 @@ export const adSizeEnum = pgEnum('ad_size', [
   'quarter_page',
 ]);
 
+/** Which document the advert renders in. */
+export const advertDocumentEnum = pgEnum('advert_document', [
+  'schedule',
+  'catalogue',
+  'both',
+]);
+
+/** Where in the document the advert slots in. */
+export const advertPositionEnum = pgEnum('advert_position', [
+  'inside_front',
+  'inside_back',
+  'last_page',
+]);
+
 // ── Print Shop enums ──────────────────────────────────
 
 export const printOrderStatusEnum = pgEnum('print_order_status', [
@@ -249,3 +286,131 @@ export const printServiceLevelEnum = pgEnum('print_service_level', [
   'standard',
   'express',
 ]);
+
+// ── WUSV / SV regional show enums ──────────────────────────
+
+export const showRulesetEnum = pgEnum('show_ruleset', ['rkc', 'wusv']);
+
+export const coatTypeEnum = pgEnum('coat_type', ['stock', 'long_stock']);
+
+export const registrationBodyEnum = pgEnum('registration_body', [
+  'kc',
+  'sv',
+  'ikc',
+  'other',
+]);
+
+export const hipGradeEnum = pgEnum('hip_grade', [
+  'not_required',
+  'normal',
+  'fast_normal',
+  'noch_zugelassen',
+  'bva',
+  'ankc',
+  'other',
+]);
+
+export const elbowGradeEnum = pgEnum('elbow_grade', [
+  'not_required',
+  'normal',
+  'fast_normal',
+  'noch_zugelassen',
+  'bva',
+  'ankc',
+  'other',
+]);
+
+export const haemophiliaClearEnum = pgEnum('haemophilia_clear', [
+  'not_required',
+  'yes',
+  'no',
+  'not_tested',
+]);
+
+export const dmTestEnum = pgEnum('dm_test', [
+  'not_required',
+  'clear',
+  'carrier',
+  'affected',
+  'not_tested',
+]);
+
+/** DNA status for SV dogs. "Recorded" means the dog's DNA profile is on
+ *  file with the SV / national kennel club; "Proven" means parentage has
+ *  been verified via DNA comparison (a stronger claim). Amanda 2026-05-20. */
+export const dnaRecordingEnum = pgEnum('dna_recording', ['recorded', 'proven']);
+
+export const koerungEnum = pgEnum('koerung', [
+  'none',
+  'current_year',
+  'lebenzeit',
+]);
+
+export const wusvClubEnum = pgEnum('wusv_club', [
+  'gsdl',
+  'gsdl_brg',
+  'bagsd',
+  'sv',
+  'other',
+]);
+
+// Order matches the live DB (original values + appended 2026-05-28 via
+// ALTER TYPE ADD VALUE) so drizzle-kit push sees no diff. Grade meaning:
+// V Excellent (Working only), SG Very Good, G Good, A Adequate, M Faulty,
+// U Insufficient; under-12 puppies use VP/P/WV. Per-class availability is
+// enforced in src/lib/sv-grading.ts (allowedSvGradesForClass).
+export const svGradeEnum = pgEnum('sv_grade', [
+  'v',
+  'sg',
+  'g',
+  'a',
+  'u',
+  'disqualified',
+  'm',
+  'vp',
+  'p',
+  'wv',
+]);
+
+// ── Clubs to contact (admin prospect list). Values are mirrored by the startup
+// migration `migrateProspectClubs`; keep both in step. ──
+export const prospectClubTypeEnum = pgEnum('prospect_club_type', [
+  'breed_club',
+  'regional_group',
+  'breed_council',
+  'general_society',
+  'other',
+]);
+
+export const prospectEntrySystemEnum = pgEnum('prospect_entry_system', [
+  'unknown',
+  'fossedata',
+  'higham_press',
+  'mbj_zooza',
+  'online_show_entry',
+  'dog_biz',
+  'arena',
+  'postal_only',
+  'remi',
+  'other',
+]);
+
+export const prospectContactDirectionEnum = pgEnum('prospect_contact_direction', ['out', 'in']);
+
+export const prospectContactChannelEnum = pgEnum('prospect_contact_channel', [
+  'phone',
+  'letter',
+  'email',
+  'facebook',
+  'in_person',
+  'other',
+]);
+
+export const prospectContactOutcomeEnum = pgEnum('prospect_contact_outcome', [
+  'interested',
+  'not_now',
+  'not_interested',
+]);
+// What a judge-assignment row is (judge-assignment redesign, 27 Nov 2026).
+// JUDGE_ASSIGNMENT_KINDS is the canonical list — see src/lib/judging/kinds.ts.
+export const judgeAssignmentKindEnum = pgEnum('judge_assignment_kind', JUDGE_ASSIGNMENT_KINDS);

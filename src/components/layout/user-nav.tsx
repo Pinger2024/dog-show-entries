@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { signOut } from 'next-auth/react';
+import { leaveRemi } from '@/lib/leave-remi';
 import {
   LayoutDashboard,
   Dog,
@@ -114,7 +114,7 @@ export function UserNav({ user, isSecretary }: UserNavProps) {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem
-          onClick={() => signOut({ callbackUrl: '/' })}
+          onClick={leaveRemi}
           className="text-[0.9375rem]"
         >
           <LogOut />

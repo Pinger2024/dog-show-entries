@@ -1,0 +1,165 @@
+{
+  "offers": [
+    {
+      "judge": "Papyx Tgzvll",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes, Long Coat and Short Coat",
+      "terms": null
+    },
+    {
+      "judge": "Zlfod LcJbhjj",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "Junior Handling",
+      "terms": null
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "d1efc0b19c5bdb77b28d48832401bfd16ce732022dbc401ddaac4ddcc49908f6",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Papyx Tgzvll (Idxyatg)",
+      "Junior Handling — Zlfod LcJbhjj (Ihxahfu)"
+    ],
+    "judgeList": [
+      {
+        "name": "Papyx Tgzvll",
+        "displayName": "Papyx Tgzvll (Idxyatg)",
+        "roles": [
+          "Dogs & Bitches"
+        ]
+      },
+      {
+        "name": "Zlfod LcJbhjj",
+        "displayName": "Zlfod LcJbhjj (Ihxahfu)",
+        "roles": [
+          "Junior Handling"
+        ]
+      }
+    ],
+    "judgesByBreedName": {},
+    "judgeRingNumbers": null
+  },
+  "scheduleJudges": [
+    {
+      "name": "Papyx Tgzvll",
+      "affix": "Idxyatg",
+      "breeds": [],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Papyx Tgzvll (Idxyatg)"
+    },
+    {
+      "name": "Zlfod LcJbhjj",
+      "affix": "Ihxahfu",
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — Zlfod LcJbhjj (Ihxahfu)"
+    }
+  ],
+  "classJudges": [
+    "1 Baby Puppy bitch => Papyx Tgzvll",
+    "2 Baby Puppy bitch => Papyx Tgzvll",
+    "3 Baby Puppy dog => Papyx Tgzvll",
+    "4 Baby Puppy dog => Papyx Tgzvll",
+    "5 SV Minor Puppy bitch => Papyx Tgzvll",
+    "6 SV Minor Puppy bitch => Papyx Tgzvll",
+    "7 SV Minor Puppy dog => Papyx Tgzvll",
+    "8 SV Minor Puppy dog => Papyx Tgzvll",
+    "9 SV Puppy bitch => Papyx Tgzvll",
+    "10 SV Puppy bitch => Papyx Tgzvll",
+    "11 SV Puppy dog => Papyx Tgzvll",
+    "12 SV Puppy dog => Papyx Tgzvll",
+    "13 SV Junior bitch => Papyx Tgzvll",
+    "14 SV Junior bitch => Papyx Tgzvll",
+    "15 SV Junior dog => Papyx Tgzvll",
+    "16 SV Junior dog => Papyx Tgzvll",
+    "17 SV Yearling bitch => Papyx Tgzvll",
+    "18 SV Yearling bitch => Papyx Tgzvll",
+    "19 SV Yearling dog => Papyx Tgzvll",
+    "20 SV Yearling dog => Papyx Tgzvll",
+    "21 Adult bitch => Papyx Tgzvll",
+    "22 Adult bitch => Papyx Tgzvll",
+    "23 Adult dog => Papyx Tgzvll",
+    "24 Adult dog => Papyx Tgzvll",
+    "25 Working bitch => Papyx Tgzvll",
+    "26 Working bitch => Papyx Tgzvll",
+    "27 Working dog => Papyx Tgzvll",
+    "28 Working dog => Papyx Tgzvll",
+    "- JHA Handling (6-11) mixed => Zlfod LcJbhjj",
+    "- JHA Handling (12-16) mixed => Zlfod LcJbhjj"
+  ],
+  "coverage": {
+    "coveredCount": 3,
+    "totalCount": 3,
+    "allCovered": true,
+    "items": [
+      {
+        "label": "Breed Classes",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 14,
+        "judges": [
+          "Papyx Tgzvll"
+        ]
+      },
+      {
+        "label": "Breed Classes",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 14,
+        "judges": [
+          "Papyx Tgzvll"
+        ]
+      },
+      {
+        "label": "Junior Handling",
+        "sex": null,
+        "isSpecialAwards": false,
+        "classCount": 2,
+        "judges": [
+          "Zlfod LcJbhjj"
+        ]
+      }
+    ]
+  },
+  "critique": [
+    "Papyx Tgzvll"
+  ],
+  "conflicts": [
+    {
+      "judge": "Papyx Tgzvll",
+      "conflict": true
+    },
+    {
+      "judge": "Zlfod LcJbhjj",
+      "conflict": false
+    }
+  ],
+  "awards": {
+    "best_dog": null,
+    "reserve_best_dog": null,
+    "best_bitch": null,
+    "reserve_best_bitch": null,
+    "dog_cc": null,
+    "bitch_cc": null,
+    "best_of_breed": null,
+    "best_puppy_in_breed": null,
+    "best_veteran_in_breed": null
+  },
+  "resultsSheet": {
+    "judges": [
+      "Papyx Tgzvll"
+    ],
+    "jhJudges": [
+      "Zlfod LcJbhjj"
+    ]
+  },
+  "svResults": {
+    "breed": [
+      "Papyx Tgzvll"
+    ],
+    "jh": [
+      "Zlfod LcJbhjj"
+    ]
+  }
+}

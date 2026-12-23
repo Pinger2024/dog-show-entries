@@ -1,13 +1,12 @@
-import { spawnSync } from 'node:child_process';
 import { createSerwistRoute } from '@serwist/turbopack';
 
-const revision =
-  spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf-8' }).stdout?.trim() ??
-  crypto.randomUUID();
-
+// No files to fetch in advance (globPatterns empty): see src/app/sw.ts. It also
+// means the worker only changes when its own code does, so a release doesn't
+// ask every steward to update.
 export const { dynamic, dynamicParams, revalidate, generateStaticParams, GET } =
   createSerwistRoute({
-    additionalPrecacheEntries: [{ url: '/~offline', revision }],
+    globPatterns: [],
+    injectionPoint: undefined,
     swSrc: 'src/app/sw.ts',
     useNativeEsbuild: true,
   });

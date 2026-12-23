@@ -3,15 +3,25 @@ import { Document, Page, View, Text, StyleSheet } from '@react-pdf/renderer';
 import { styles } from './catalogue-styles';
 import {
   CoverPage,
+  ShowInformationPage,
   JudgesListPage,
   ClassDefinitionsPage,
   TrophiesPage,
   ExhibitorIndexPage,
   createBreedIndexRenderer,
   isMultiBreedChampionship,
+  GroupsPages,
 } from './catalogue-front-matter';
 import { formatDobKC, formatPedigreeKC, formatOwnerKC, uppercaseName } from './catalogue-utils';
 import type { CatalogueEntry, CatalogueShowInfo } from './catalogue-types';
+import { catalogueBackMatter } from '@/lib/catalogue-back-matter';
+import { isMultiBreedShow } from '@/lib/class-order';
+import { BlockHeading } from './catalogue-block-pages';
+import { blockRuns, catalogueBlocks, splitBlock, startsBand, type CatalogueBlock } from './catalogue-blocks';
+import { achievementLabels, awardLabel, comparePlacing } from '@/lib/placements';
+import { awardsByHeading } from '@/lib/award-plan';
+import { isCcShow } from '@/lib/effective-achievement-type';
+import { inAwardGroup, placeFollowingAwards } from '@/lib/top-awards';
 
 // The marked catalogue is a secretary-only submission to the RKC, not a public
 // publication. RKC F(1).11.b.(6) withhold-from-publication rules apply to
@@ -44,6 +54,9 @@ export interface MarkedAchievement {
   type: string;
   dogName: string;
   breedName: string | null;
+  /** Group and all-breed shows only: the dog's group, and the stored award's details (a group placing's place). */
+  groupName?: string | null;
+  details?: unknown;
 }
 
 export interface MarkedCatalogueProps {
@@ -51,8 +64,14 @@ export interface MarkedCatalogueProps {
   entries: CatalogueEntry[];
   /** Results keyed by `${catalogueNumber}-${showClassId}` */
   results: Map<string, MarkedResult>;
-  /** Set of catalogue numbers marked absent */
+  /** Per-class attendance (Mandy 2026-08-12): entries keyed the same way as
+   *  `results` — `${catalogueNumber}-${showClassId}` — for that one class,
+   *  so a dog absent from her breed class but placed in a Special Award
+   *  shows ABS only under the breed class. */
   absentees: Set<string>;
+  /** `${catalogueNumber}-${showClassId}` → display label of the class the dog
+   *  was transferred to (she was catalogued here but judged there). */
+  transfers?: Map<string, string>;
   /** Show-level and breed-level achievements */
   achievements: MarkedAchievement[];
 }
@@ -85,6 +104,38 @@ function getResultMarker(result: MarkedResult | undefined): string | null {
   return null;
 }
 
+/**
+ * The ordered placings for one class, ready for the per-class PLACINGS block
+ * (Mandy 2026-07-05). Numeric placings (1st–VHC) come first in order, then any
+ * Withheld / Unplaced markers. Each carries its catalogue number and whether
+ * it's 1st (rendered in red).
+ */
+function classPlacings(
+  bucket: ClassBucket,
+  results: Map<string, MarkedResult>,
+): { marker: string; catNo: string; isFirst: boolean }[] {
+  const rows: { placement: number | null; marker: string; catNo: string; isFirst: boolean }[] = [];
+  const seen = new Set<string>();
+  for (const entry of bucket.entries) {
+    const catNo = entry.catalogueNumber ?? '';
+    if (!catNo || !bucket.showClassId) continue;
+    const key = `${catNo}-${bucket.showClassId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const result = results.get(key);
+    const marker = getResultMarker(result);
+    if (!marker) continue;
+    rows.push({
+      placement: result?.placement ?? null,
+      marker,
+      catNo,
+      isFirst: result?.placement === 1,
+    });
+  }
+  rows.sort((a, b) => comparePlacing(a.placement, b.placement));
+  return rows.map(({ marker, catNo, isFirst }) => ({ marker, catNo, isFirst }));
+}
+
 // ── Marked-specific styles ───────────────────────────────────
 
 const markedStyles = StyleSheet.create({
@@ -101,14 +152,30 @@ const markedStyles = StyleSheet.create({
     color: '#6b7280',
     marginLeft: 4,
   },
+  // "Transferred to <class>" — dog catalogued here, judged elsewhere.
+  // Same voice as the Abs. badge; italic grey so it reads as an
+  // annotation, not a placing.
+  transferBadge: {
+    fontSize: 7,
+    fontWeight: 'bold',
+    fontStyle: 'italic',
+    color: '#6b7280',
+    marginLeft: 4,
+  },
+  // Principal Winners (anything "best", "challenge certificate", or
+  // "reserve") render in red on the RKC submission catalogue per
+  // Amanda's spec 2026-05-14. Red matches the placement number colour
+  // used elsewhere on this catalogue so the eye can scan winners fast.
   specialAwardBadge: {
+    fontFamily: 'Inter',
     fontSize: 6.5,
     fontWeight: 'bold',
-    color: '#92400e',
+    color: '#b91c1c',
     paddingLeft: 22,
     marginBottom: 0.5,
   },
   achievementsSectionTitle: {
+    fontFamily: 'Inter',
     fontSize: 11,
     fontWeight: 'bold',
     textTransform: 'uppercase',
@@ -126,20 +193,28 @@ const markedStyles = StyleSheet.create({
     borderBottomColor: '#ddd',
   },
   achievementType: {
+    fontFamily: 'Inter',
     fontSize: 7.5,
     fontWeight: 'bold',
     width: '40%',
+    // Award name in red — Amanda's spec 2026-05-14 (Principal Winners).
+    color: '#b91c1c',
   },
   achievementDog: {
+    fontFamily: 'Inter',
     fontSize: 7.5,
+    fontWeight: 'bold',
     width: '35%',
+    color: '#b91c1c',
   },
   achievementBreed: {
+    fontFamily: 'Inter',
     fontSize: 7.5,
-    color: '#444',
+    color: '#b91c1c',
     width: '25%',
   },
   watermark: {
+    fontFamily: 'Inter',
     fontSize: 8,
     fontWeight: 'bold',
     color: '#b91c1c',
@@ -148,35 +223,140 @@ const markedStyles = StyleSheet.create({
     letterSpacing: 1,
     textTransform: 'uppercase',
   },
+  // "ABS" printed under the catalogue number in bold black for absentees
+  // (Mandy 2026-07-05 — replaces the old inline grey "Abs." after the name).
+  absentByNumber: {
+    fontFamily: 'Inter',
+    fontSize: 6.5,
+    fontWeight: 'bold',
+    color: '#000',
+    marginTop: 0.5,
+  },
+  // Per-class placings summary block (Mandy 2026-07-05 approved mockup):
+  // a green "PLACINGS" header over a bordered row of "1st 6  2nd 8 …",
+  // catalogue numbers pulled from the recorded results. 1st place in red.
+  placingsBlock: {
+    marginTop: 3,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: '#166534',
+    borderRadius: 4,
+  },
+  placingsHeader: {
+    backgroundColor: '#166534',
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
+  },
+  placingsHeaderText: {
+    fontFamily: 'Inter',
+    fontSize: 6.5,
+    fontWeight: 'bold',
+    color: '#fff',
+    letterSpacing: 0.8,
+  },
+  placingsBody: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  placing: {
+    fontFamily: 'Inter',
+    fontSize: 8,
+    fontWeight: 'bold',
+    color: '#000',
+    marginRight: 14,
+  },
+  placingFirst: {
+    fontFamily: 'Inter',
+    fontSize: 8,
+    fontWeight: 'bold',
+    color: '#b91c1c',
+    marginRight: 14,
+  },
 });
 
 // ── Achievement type labels ──────────────────────────────────
 
-const ACHIEVEMENT_LABELS: Record<string, string> = {
-  best_in_show: 'Best in Show',
-  reserve_best_in_show: 'Reserve Best in Show',
-  best_puppy_in_show: 'Best Puppy in Show',
-  best_long_coat_in_show: 'Best Long Coat in Show',
-  best_of_breed: 'Best of Breed',
-  best_puppy_in_breed: 'Best Puppy in Breed',
-  best_veteran_in_breed: 'Best Veteran in Breed',
-  dog_cc: 'Dog CC',
-  reserve_dog_cc: 'Reserve Dog CC',
-  bitch_cc: 'Bitch CC',
-  reserve_bitch_cc: 'Reserve Bitch CC',
-  best_puppy_dog: 'Best Puppy Dog',
-  best_puppy_bitch: 'Best Puppy Bitch',
-  best_long_coat_dog: 'Best Long Coat Dog',
-  best_long_coat_bitch: 'Best Long Coat Bitch',
-  cc: 'CC',
-  reserve_cc: 'Reserve CC',
+/**
+ * The label for an award on the marked catalogue. At CHAMPIONSHIP shows the
+ * Best Dog / Best Bitch (and their reserves) ARE the Challenge Certificate and
+ * Reserve CC winners, so the RKC copy names them as such (Mandy 2026-07-05).
+ * Non-championship shows keep the plain "Best Dog" / "Best Bitch" wording.
+ */
+/**
+ * Canonical order for the Awards Summary page, per Mandy (2026-07-06): the
+ * show-level awards read Best in Show → Best Puppy in Show → Best Long Coat in
+ * Show; the breed/sex awards read Dog CC → Dog Reserve CC → Best Puppy Dog →
+ * Bitch CC → Bitch Reserve CC → Best Puppy Bitch → Best Veteran in Show (last).
+ * Lower number = higher up. Unknown types fall to the end.
+ * Best Opposite Sex is awarded after Best in Show, so it comes straight after
+ * Best in Show / Reserve Best in Show (Mandy, 2 Dec 2026).
+ */
+export const AWARD_ORDER: Record<string, number> = {
+  best_in_show: 1,
+  reserve_best_in_show: 2,
+  best_opposite_sex: 3,
+  best_puppy_in_show: 4,
+  best_long_coat_in_show: 5,
+  best_dog: 10,
+  reserve_best_dog: 11,
+  best_puppy_dog: 12,
+  best_bitch: 13,
+  reserve_best_bitch: 14,
+  best_puppy_bitch: 15,
+  best_veteran_in_breed: 16,
+  reserve_best_veteran_in_breed: 17,
+  best_veteran_in_show: 20,
+  reserve_best_veteran_in_show: 21,
 };
+
+/**
+ * The Awards Summary's two blocks — "Show Awards" and "Breed Awards" — each in
+ * AWARD_ORDER. Best Opposite Sex goes in whichever block its top award is in,
+ * straight after it: after Best in Show / Reserve Best in Show, or after Best
+ * of Breed where that is the top award (Mandy, 2 Dec 2026).
+ */
+export function splitAwardsSummary<T extends { type: string }>(
+  achievements: T[],
+): { showAwards: T[]; breedAwards: T[] } {
+  const showLevelTypes = new Set([
+    'best_in_show', 'reserve_best_in_show', 'best_puppy_in_show', 'best_long_coat_in_show',
+  ]);
+  const recordedTypes = new Set(achievements.map((a) => a.type));
+  const isShowLevel = (t: string) => inAwardGroup(t, showLevelTypes, recordedTypes);
+  const awardRank = (t: string) => AWARD_ORDER[t] ?? 999;
+  const byRank = (a: T, b: T) => awardRank(a.type) - awardRank(b.type);
+  return {
+    showAwards: placeFollowingAwards(achievements.filter((a) => isShowLevel(a.type)).sort(byRank), (a) => a.type),
+    breedAwards: placeFollowingAwards(achievements.filter((a) => !isShowLevel(a.type)).sort(byRank), (a) => a.type),
+  };
+}
+
+function achievementLabel(type: string, bestIsCc: boolean): string {
+  if (bestIsCc) {
+    switch (type) {
+      case 'best_dog':
+        return 'Dog Challenge Certificate';
+      case 'best_bitch':
+        return 'Bitch Challenge Certificate';
+      case 'reserve_best_dog':
+        return 'Dog Reserve Challenge Certificate';
+      case 'reserve_best_bitch':
+        return 'Bitch Reserve Challenge Certificate';
+    }
+  }
+  return achievementLabels[type] ?? type;
+}
 
 // ── RKC layout grouping (same as catalogue-standard) ─────────
 
 interface ClassBucket {
   className: string;
   classNumber: number | null | undefined;
+  classLabel: string;
   sortOrder: number | undefined;
   sex: string | null | undefined;
   showClassId: string | undefined;
@@ -192,12 +372,25 @@ interface GroupBucket {
   breeds: Map<string, BreedBucket>;
 }
 
-function groupEntriesKC(entries: CatalogueEntry[]) {
+/** "Special Award Class - Post Graduate" → "Post Graduate" — the transfer
+ *  marker reads better without the family prefix ("Transferred to Post
+ *  Graduate", Mandy's wording 2026-08-12). */
+export function transferDisplayLabel(className: string): string {
+  return className.replace(/^Special Award Class\s*-\s*/i, '').trim() || className;
+}
+
+export function groupEntriesKC(entries: CatalogueEntry[]) {
   const groups = new Map<string, GroupBucket>();
 
   for (const entry of entries) {
-    const group = entry.group ?? 'Unclassified';
-    const breed = entry.breed ?? 'Unknown Breed';
+    // Junior Handling entries carry no dog, so group/breed are null — they
+    // used to fall into "Unclassified / Unknown Breed" on the RKC marked
+    // catalogue (Mandy 2026-08-12, South Western). Group them under their
+    // own name; the page render skips the breed line when it would just
+    // repeat the group band.
+    const isJH = entry.entryType === 'junior_handler';
+    const group = isJH ? 'Junior Handling' : (entry.group ?? 'Unclassified');
+    const breed = isJH ? 'Junior Handling' : (entry.breed ?? 'Unknown Breed');
 
     if (!groups.has(group)) {
       groups.set(group, { sortOrder: entry.groupSortOrder ?? 999, breeds: new Map() });
@@ -212,17 +405,19 @@ function groupEntriesKC(entries: CatalogueEntry[]) {
     // (e.g. Junior Handling) get their own section between Dogs and Bitches.
     for (const cls of entry.classes) {
       const className = cls.name ?? 'Unknown Class';
-      const classKey = `${cls.classNumber ?? ''}-${className}`;
+      const label = cls.classLabel ?? (cls.classNumber != null ? String(cls.classNumber) : '');
+      const classKey = `${label}-${className}`;
       const classSex = cls.sex === 'dog' ? 'dog' : cls.sex === 'bitch' ? 'bitch' : 'unknown';
 
       breedBucket.sexes[classSex] ??= [];
       let classBucket = breedBucket.sexes[classSex].find(
-        (cb) => `${cb.classNumber ?? ''}-${cb.className}` === classKey
+        (cb) => `${cb.classLabel}-${cb.className}` === classKey
       );
       if (!classBucket) {
         classBucket = {
           className,
           classNumber: cls.classNumber,
+          classLabel: label,
           sortOrder: cls.sortOrder,
           sex: cls.sex,
           showClassId: (cls as { showClassId?: string }).showClassId,
@@ -241,6 +436,7 @@ function groupEntriesKC(entries: CatalogueEntry[]) {
           if (a.classNumber != null && b.classNumber != null) return a.classNumber - b.classNumber;
           if (a.classNumber != null) return -1;
           if (b.classNumber != null) return 1;
+          if (a.classLabel && b.classLabel) return a.classLabel.localeCompare(b.classLabel);
           return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
         });
       }
@@ -256,10 +452,37 @@ function sortByCatNo(entries: CatalogueEntry[]) {
   );
 }
 
+/**
+ * All of a breed's class buckets, flattened and ordered exactly the way the
+ * printed catalogue numbers them: numbered classes first by classNumber (so a
+ * sex-neutral Veteran = class 1 leads), then unnumbered classes (Junior
+ * Handling etc.) by label/sortOrder. Mirrors catalogue-by-class so the marked
+ * catalogue reads in the same order rather than bucketing sex-neutral classes
+ * into a block after the dogs (Mandy 2026-07-06).
+ */
+export function orderedClasses(breedBucket: BreedBucket): ClassBucket[] {
+  const all: ClassBucket[] = [];
+  for (const sex of Object.keys(breedBucket.sexes)) {
+    all.push(...breedBucket.sexes[sex]);
+  }
+  return all.sort((a, b) => {
+    if (a.classNumber != null && b.classNumber != null) return a.classNumber - b.classNumber;
+    if (a.classNumber != null) return -1;
+    if (b.classNumber != null) return 1;
+    if (a.classLabel && b.classLabel) return a.classLabel.localeCompare(b.classLabel);
+    return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+  });
+}
+
+/** Normalise a class bucket's raw sex to the render key. */
+function normSex(sex: string | null | undefined): 'dog' | 'bitch' | 'unknown' {
+  return sex === 'dog' ? 'dog' : sex === 'bitch' ? 'bitch' : 'unknown';
+}
+
 function classHeadingLabel(bucket: ClassBucket, sex: string) {
   const parts: string[] = [];
-  if (bucket.classNumber != null) {
-    parts.push(`Class ${bucket.classNumber}.`);
+  if (bucket.classLabel) {
+    parts.push(`Class ${bucket.classLabel}.`);
   }
   parts.push(bucket.className);
   if (sex === 'dog') parts.push('Dog');
@@ -271,7 +494,7 @@ function classHeadingLabel(bucket: ClassBucket, sex: string) {
 
 // ── Marked Catalogue Component ───────────────────────────────
 
-export function CatalogueMarked({ show, entries, results, absentees, achievements }: MarkedCatalogueProps) {
+export function CatalogueMarked({ show, entries, results, absentees, achievements, transfers }: MarkedCatalogueProps) {
   const grouped = groupEntriesKC(entries);
   const sortedGroups = [...grouped.entries()].sort(([, a], [, b]) => a.sortOrder - b.sortOrder);
 
@@ -283,86 +506,102 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
     groupName: string;
     breedName: string;
     judge: string | undefined;
-    breedBucket: BreedBucket;
-    sexLabel?: string;
+    classes: ClassBucket[];
+    block?: CatalogueBlock;
   }[] = [];
+  const allBreed = isMultiBreedShow(show);
 
-  function countBreedEntries(bucket: BreedBucket): number {
-    let total = 0;
-    for (const sex of ['dog', 'unknown', 'bitch']) {
-      for (const classBucket of bucket.sexes[sex] ?? []) {
-        total += classBucket.entries.length;
-      }
-    }
-    return total;
+  const blocks = allBreed ? catalogueBlocks(show, entries).flatMap((b) => splitBlock(b, 'classes', PAGE_ENTRY_THRESHOLD)) : [];
+  for (const block of blocks) {
+    const classes = block.classes
+      .filter((c) => c.entries.length > 0)
+      .map((c) => ({ className: c.name, classNumber: undefined, classLabel: c.label, sortOrder: undefined, sex: c.sex, showClassId: c.showClassId, entries: c.entries }));
+    if (classes.length) breedPages.push({ groupName: block.band, breedName: block.breedName ?? block.band, judge: undefined, classes, block });
   }
 
-  for (const [groupName, { breeds }] of sortedGroups) {
+  for (const [groupName, { breeds }] of allBreed ? [] : sortedGroups) {
     for (const [breedName, breedBucket] of [...breeds.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-      const totalEntries = countBreedEntries(breedBucket);
       const judge = show.judgesByBreedName?.[breedName];
+      // Classes in catalogue order (Veteran = 1 first, JH last), NOT bucketed by
+      // sex — so a sex-neutral class keeps its numbered position (Mandy 2026-07-06).
+      const ordered = orderedClasses(breedBucket).filter((cb) => cb.entries.length > 0);
+      if (!ordered.length) continue;
+      const totalEntries = ordered.reduce((sum, cb) => sum + cb.entries.length, 0);
 
       if (totalEntries > PAGE_ENTRY_THRESHOLD) {
-        for (const sex of ['dog', 'unknown', 'bitch']) {
-          const classBuckets = breedBucket.sexes[sex];
-          if (!classBuckets?.length) continue;
-          const hasAnyEntries = classBuckets.some((cb) => cb.entries.length > 0);
-          if (!hasAnyEntries) continue;
-          const sexBucket: BreedBucket = {
-            ...breedBucket,
-            sexes: { [sex]: classBuckets },
-          };
-          breedPages.push({
-            groupName,
-            breedName,
-            judge,
-            breedBucket: sexBucket,
-            sexLabel: sex === 'dog' ? 'Dogs' : sex === 'bitch' ? 'Bitches' : undefined,
-          });
+        // Split into pages of <= threshold entries (whole classes) to dodge the
+        // @react-pdf coordinate-overflow crash on very long single pages, while
+        // keeping the classes in catalogue order across pages.
+        let chunk: ClassBucket[] = [];
+        let chunkCount = 0;
+        for (const cb of ordered) {
+          if (chunk.length && chunkCount + cb.entries.length > PAGE_ENTRY_THRESHOLD) {
+            breedPages.push({ groupName, breedName, judge, classes: chunk });
+            chunk = [];
+            chunkCount = 0;
+          }
+          chunk.push(cb);
+          chunkCount += cb.entries.length;
         }
+        if (chunk.length) breedPages.push({ groupName, breedName, judge, classes: chunk });
       } else {
-        breedPages.push({ groupName, breedName, judge, breedBucket });
+        breedPages.push({ groupName, breedName, judge, classes: ordered });
       }
     }
   }
+
+  // One breed to a page at a breed club's show; an all-breed show's run on.
+  const pages = allBreed
+    ? blockRuns(breedPages.map((p) => ({ ...p, band: p.groupName })), (p) => p.classes.reduce((n, c) => n + c.entries.length, 1), PAGE_ENTRY_THRESHOLD)
+    : breedPages.map((p) => [p]);
 
   // Pre-compute first-appearance tracking
   const firstSeenClass = new Map<string, string>();
   const firstAppearanceBucket = new Map<string, ClassBucket>();
-  for (const { breedBucket } of breedPages) {
-    for (const sex of ['dog', 'unknown', 'bitch']) {
-      const classBuckets = breedBucket.sexes[sex];
-      if (!classBuckets?.length) continue;
-      for (const bucket of classBuckets) {
-        bucket.entries = sortByCatNo(bucket.entries);
-        for (const entry of bucket.entries) {
-          const catNo = entry.catalogueNumber;
-          if (!catNo) continue;
-          if (!firstSeenClass.has(catNo)) {
-            firstSeenClass.set(catNo, bucket.classNumber != null ? `class ${bucket.classNumber}` : bucket.className);
-            firstAppearanceBucket.set(catNo, bucket);
-          }
+  for (const { classes } of breedPages) {
+    for (const bucket of classes) {
+      bucket.entries = sortByCatNo(bucket.entries);
+      for (const entry of bucket.entries) {
+        const catNo = entry.catalogueNumber;
+        if (!catNo) continue;
+        if (!firstSeenClass.has(catNo)) {
+          firstSeenClass.set(catNo, bucket.classLabel ? `class ${bucket.classLabel}` : bucket.className);
+          firstAppearanceBucket.set(catNo, bucket);
         }
       }
     }
   }
 
-  // Separate show-level vs breed-level achievements
-  const showLevelTypes = new Set([
-    'best_in_show', 'reserve_best_in_show', 'best_puppy_in_show', 'best_long_coat_in_show',
-  ]);
-  const showAwards = achievements.filter((a) => showLevelTypes.has(a.type));
-  const breedAwards = achievements.filter((a) => !showLevelTypes.has(a.type));
+  // Best in Show, each group, then each breed; a breed club's awards are two lists.
+  const awardLists = isMultiBreedShow(show)
+    ? awardsByHeading(achievements, (a) => a).map(({ title, awards }) => ({ title, // Under the breed's own heading its name would only be said again.
+        awards: awards.map((a) => ({ ...a, breedName: a.breedName === title ? null : a.breedName, label: awardLabel(a, a.groupName) })) }))
+    : Object.entries(splitAwardsSummary(achievements)).map(([list, awards]) => ({
+        title: list === 'showAwards' ? 'Show Awards' : 'Breed Awards',
+        awards: awards.map((a) => ({ ...a, label: achievementLabel(a.type, isCcShow({ showType: show.showType, showScope: show.showScope ?? 'single_breed', showRuleset: show.showRuleset })) })),
+      })).filter((l) => l.awards.length > 0);
 
   // RKC F(1).11.b(6) exhibitor index policy — see catalogue-standard.tsx.
+  // Whether an exhibitor index prints AT ALL (either shape) is owned by
+  // catalogueBackMatter() — Mandy, 22 Sept 2026: regionals get no exhibitor
+  // index. WUSV regionals are showType 'championship' but single-breed, so
+  // `isChampionship && !isMultiBreedChamp` used to be true for them too —
+  // that was the live bug: a regional's marked catalogue printed the
+  // exhibitor index unconditionally.
+  const backMatter = catalogueBackMatter(show, 'marked');
   const isChampionship = show.showType === 'championship';
   const isMultiBreedChamp = isMultiBreedChampionship(show);
-  const renderBreedIndex = createBreedIndexRenderer(show, entries, isMultiBreedChamp);
+  const renderBreedIndex = createBreedIndexRenderer(
+    show,
+    entries,
+    isMultiBreedChamp && backMatter.exhibitorIndex,
+  );
 
   return (
     <Document>
       {/* Cover page with MARKED CATALOGUE subtitle */}
       <CoverPage show={{ ...show, name: `${show.name}\nMARKED CATALOGUE` }} />
+      <ShowInformationPage show={show} />
       <JudgesListPage show={show} />
       <ClassDefinitionsPage show={show} />
       {!show.skipTrophiesPage && (
@@ -372,37 +611,20 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
       {/* Achievements summary page */}
       {achievements.length > 0 && (
         <Page size="A5" style={styles.frontMatterPage} wrap>
-          <Text style={markedStyles.achievementsSectionTitle}>Awards Summary</Text>
+          <Text style={markedStyles.achievementsSectionTitle} minPresenceAhead={60}>Awards Summary</Text>
 
-          {showAwards.length > 0 && (
-            <View>
-              <Text style={{ ...styles.breedHeading, marginTop: 4 }}>Show Awards</Text>
-              {showAwards.map((a, i) => (
-                <View key={i} style={markedStyles.achievementRow}>
-                  <Text style={markedStyles.achievementType}>
-                    {ACHIEVEMENT_LABELS[a.type] ?? a.type}
-                  </Text>
+          {awardLists.map(({ title, awards }) => (
+            <View key={title}>
+              <Text style={{ ...styles.breedHeading, marginTop: title === 'Breed Awards' || title !== awardLists[0]!.title ? 8 : 4 }} minPresenceAhead={60}>{title}</Text>
+              {awards.map((a, i) => (
+                <View key={i} style={markedStyles.achievementRow} wrap={false}>
+                  <Text style={markedStyles.achievementType}>{a.label}</Text>
                   <Text style={markedStyles.achievementDog}>{a.dogName}</Text>
                   <Text style={markedStyles.achievementBreed}>{a.breedName ?? ''}</Text>
                 </View>
               ))}
             </View>
-          )}
-
-          {breedAwards.length > 0 && (
-            <View>
-              <Text style={{ ...styles.breedHeading, marginTop: 8 }}>Breed Awards</Text>
-              {breedAwards.map((a, i) => (
-                <View key={i} style={markedStyles.achievementRow}>
-                  <Text style={markedStyles.achievementType}>
-                    {ACHIEVEMENT_LABELS[a.type] ?? a.type}
-                  </Text>
-                  <Text style={markedStyles.achievementDog}>{a.dogName}</Text>
-                  <Text style={markedStyles.achievementBreed}>{a.breedName ?? ''}</Text>
-                </View>
-              ))}
-            </View>
-          )}
+          ))}
 
           <Text
             style={styles.footer}
@@ -414,46 +636,64 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
         </Page>
       )}
 
-      {/* One <Page> per breed with result annotations */}
-      {breedPages.map(({ groupName, breedName, judge, breedBucket, sexLabel }, pageIdx) => (
-        <Fragment key={`${groupName}-${breedName}-${sexLabel ?? 'all'}-${pageIdx}`}>
-          {renderBreedIndex(breedName)}
-          <Page size="A5" style={styles.page} wrap>
+      {/* The breeds, with result annotations */}
+      {pages.map((sections, runIdx) => (
+        <Page key={`run-${runIdx}`} size="A5" style={styles.page} wrap>
           <Text style={markedStyles.watermark}>MARKED CATALOGUE</Text>
-          <Text style={styles.groupHeading}>{groupName}</Text>
-          <Text style={styles.breedHeading}>{breedName}</Text>
+      {sections.map(({ groupName, breedName, judge, classes, block }, pageIdx) => {
+        // "Dogs"/"Bitches" headings print on the first class of each sex run; a
+        // sex-neutral class (Veteran, JH) prints none. Reset per page.
+        let prevSex: 'dog' | 'bitch' | 'unknown' | null = null;
+        const index = renderBreedIndex(breedName);
+        const heading = block && <BlockHeading block={block} withBand={startsBand(sections.map((p) => ({ band: p.groupName })), pageIdx)} />;
+        return (
+        <Fragment key={`${groupName}-${breedName}-${pageIdx}`}>
+          {!block && <Text style={styles.groupHeading}>{groupName}</Text>}
+          {index && <View wrap={false} minPresenceAhead={60}>{heading}</View>}
+          {index}
+          {!block && breedName !== groupName && (
+            <Text style={styles.breedHeading}>{breedName}</Text>
+          )}
           {judge && (
             <Text style={styles.judgeLabel}>Judge: {judge}</Text>
           )}
 
-          {['dog', 'unknown', 'bitch']
-            .filter((sex) => breedBucket.sexes[sex]?.length)
-            .map((sex) => (
-              <View key={sex}>
-                {sex !== 'unknown' && (
-                  <Text style={styles.sexHeading} minPresenceAhead={60}>
-                    {sex === 'dog' ? 'Dogs' : 'Bitches'}
-                  </Text>
-                )}
-
-                {breedBucket.sexes[sex].map((bucket) => {
+          {classes.map((bucket, classIdx) => {
+                  const sex = normSex(bucket.sex);
+                  const showSexHeading =
+                    (sex === 'dog' || sex === 'bitch') && sex !== prevSex;
+                  prevSex = sex;
                   // Small classes stay atomic — never orphan the heading.
                   const keepTogether = bucket.entries.length <= 8;
+                  const placings = classPlacings(bucket, results);
                   return (
-                  <View key={`${bucket.classNumber}-${bucket.className}`} wrap={!keepTogether}>
-                    <Text style={styles.classHeadingInBreed} minPresenceAhead={60}>
+                  <View key={`${bucket.classLabel}-${bucket.className}`} wrap={!keepTogether}>
+                    {/* In here with its first class, so it can't be left at a page foot. */}
+                    {classIdx === 0 && !index && heading}
+                    {showSexHeading && (
+                      <Text style={styles.sexHeading} minPresenceAhead={130}>
+                        {sex === 'dog' ? 'Dogs' : 'Bitches'}
+                      </Text>
+                    )}
+                    {/* 120pt look-ahead: a marked entry row (with badges/
+                        placings) can exceed the old 60pt, which stranded the
+                        Open Bitch heading at a page foot (Mandy 2026-08-12). */}
+                    <Text style={styles.classHeadingInBreed} minPresenceAhead={120}>
                       {classHeadingLabel(bucket, sex)}
                     </Text>
 
                     {bucket.entries.map((entry, entryIdx) => {
                       const catNo = entry.catalogueNumber ?? '';
                       const isFirstAppearance = !catNo || firstAppearanceBucket.get(catNo) === bucket;
-                      const isAbsent = catNo ? absentees.has(catNo) : false;
+                      const isAbsent =
+                        catNo && bucket.showClassId ? absentees.has(`${catNo}-${bucket.showClassId}`) : false;
+                      const transferredTo =
+                        catNo && bucket.showClassId ? transfers?.get(`${catNo}-${bucket.showClassId}`) : undefined;
                       const isJH = entry.entryType === 'junior_handler';
                       const displayName = isJH
                         ? (entry.handler ?? entry.exhibitor ?? 'Unnamed Handler')
                         : (entry.dogName ?? 'Unnamed');
-                      const rowKey = `${bucket.classNumber ?? bucket.className}-${catNo || 'nocat'}-${entryIdx}`;
+                      const rowKey = `${bucket.classLabel || bucket.className}-${catNo || 'nocat'}-${entryIdx}`;
 
                       // Look up result for this entry in this class
                       const resultKey = catNo && bucket.showClassId
@@ -469,24 +709,21 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
                             style={{ ...styles.entryRowWrap, paddingLeft: 6 }}
                             wrap={false}
                           >
-                            <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                              <Text style={styles.catalogueNumber}>
-                                {catNo || '\u2014'}
-                              </Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+                              <View style={{ width: 22 }}>
+                                <Text style={styles.catalogueNumber}>
+                                  {catNo || '\u2014'}
+                                </Text>
+                                {isAbsent && (
+                                  <Text style={markedStyles.absentByNumber}>ABS</Text>
+                                )}
+                              </View>
                               <Text style={styles.dogName}>
                                 {displayName}
                               </Text>
                               <Text style={styles.seeClassRef}>
                                 {'  '}[see {firstClass}]
                               </Text>
-                              {isAbsent && (
-                                <Text style={markedStyles.absentBadge}> Abs.</Text>
-                              )}
-                              {getResultMarker(result) && (
-                                <Text style={markedStyles.placementBadge}>
-                                  {' '}{getResultMarker(result)}
-                                </Text>
-                              )}
                             </View>
                           </View>
                         );
@@ -511,6 +748,9 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
                               {isAbsent && (
                                 <Text style={markedStyles.absentBadge}> Abs.</Text>
                               )}
+                              {transferredTo && (
+                                <Text style={markedStyles.transferBadge}> Transferred to {transferredTo}</Text>
+                              )}
                               {getResultMarker(result) && (
                                 <Text style={markedStyles.placementBadge}>
                                   {' '}{getResultMarker(result)}
@@ -528,7 +768,7 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
                                 <Text style={styles.entryDetailLabel}>
                                   Owner{entry.owners.length > 1 ? 's' : ''}:{' '}
                                 </Text>
-                                {formatOwnerKC(entry.owners, entry.exhibitorId)}
+                                {formatOwnerKC(entry.owners)}
                               </Text>
                             )}
                             {result?.specialAward && (
@@ -547,20 +787,20 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
                           style={styles.entryRowWrap}
                           wrap={false}
                         >
-                          <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                            <Text style={styles.catalogueNumber}>
-                              {catNo || '\u2014'}
-                            </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+                            <View style={{ width: 22 }}>
+                              <Text style={styles.catalogueNumber}>
+                                {catNo || '\u2014'}
+                              </Text>
+                              {isAbsent && (
+                                <Text style={markedStyles.absentByNumber}>ABS</Text>
+                              )}
+                            </View>
                             <Text style={styles.dogName}>
                               {displayName}
                             </Text>
-                            {isAbsent && (
-                              <Text style={markedStyles.absentBadge}> Abs.</Text>
-                            )}
-                            {getResultMarker(result) && (
-                              <Text style={markedStyles.placementBadge}>
-                                {' '}{getResultMarker(result)}
-                              </Text>
+                            {transferredTo && (
+                              <Text style={markedStyles.transferBadge}> Transferred to {transferredTo}</Text>
                             )}
                           </View>
 
@@ -591,7 +831,7 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
                               <Text style={styles.entryDetailLabel}>
                                 Owner{entry.owners.length > 1 ? 's' : ''}:{' '}
                               </Text>
-                              {formatOwnerKC(entry.owners, entry.exhibitorId)}
+                              {formatOwnerKC(entry.owners)}
                             </Text>
                           )}
 
@@ -611,28 +851,48 @@ export function CatalogueMarked({ show, entries, results, absentees, achievement
                         </View>
                       );
                     })}
+                    {placings.length > 0 && (
+                      <View style={markedStyles.placingsBlock} wrap={false}>
+                        <View style={markedStyles.placingsHeader}>
+                          <Text style={markedStyles.placingsHeaderText}>PLACINGS</Text>
+                        </View>
+                        <View style={markedStyles.placingsBody}>
+                          {placings.map((p, i) => (
+                            <Text
+                              key={i}
+                              style={p.isFirst ? markedStyles.placingFirst : markedStyles.placing}
+                            >
+                              {p.marker} {p.catNo}
+                            </Text>
+                          ))}
+                        </View>
+                      </View>
+                    )}
                   </View>
                   );
                 })}
-              </View>
-            ))}
-
-            <Text
-              style={styles.footer}
-              render={({ pageNumber, totalPages }) =>
-                `Page ${pageNumber} of ${totalPages}  ·  Marked Catalogue  ·  Generated by Remi`
-              }
-              fixed
-            />
-          </Page>
         </Fragment>
+        );
+      })}
+          <Text
+            style={styles.footer}
+            render={({ pageNumber, totalPages }) =>
+              `Page ${pageNumber} of ${totalPages}  ·  Marked Catalogue  ·  Generated by Remi`
+            }
+            fixed
+          />
+        </Page>
       ))}
+
+      {/* Kennel and Progeny Groups, in the same place as the printed catalogue
+          (Mandy, 22 Dec 2026). Prints nothing when the show has none. */}
+      <GroupsPages show={show} />
 
       {/* Back matter: exhibitor index — moved to the end per backlog #93.
           Single-page version is for single-breed championship shows. The
           per-breed version (used by multi-breed championships) stays
           inline at the start of each breed section above. */}
-      {isChampionship && !isMultiBreedChamp && (
+      {isChampionship && !isMultiBreedChamp && backMatter.exhibitorIndex && (
         <ExhibitorIndexPage show={show} entries={entries} />
       )}
     </Document>

@@ -16,20 +16,30 @@ import {
   Globe,
   Loader2,
   Lock,
+  Ruler,
   Unlock,
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { uploadImage } from '@/lib/upload';
+import { cn } from '@/lib/utils';
 import {
   getPlacementLabel,
   placementColors,
-  achievementLabels,
+  awardLabel,
   type AchievementType,
 } from '@/lib/placements';
+import { svCoatDisplayName } from '@/lib/class-labels';
+import { computeSvClassRatings, isSvDisqualified } from '@/lib/sv-grading';
+import { RESULTS_PUBLICATION_LABEL, RESULTS_LIVE_NOTE } from '@/lib/results-publication';
+import { SE_H } from '@/components/show-experience/tokens';
+import { isMultiBreedShow } from '@/lib/class-order';
+import { ShowAwardsPanel } from '@/components/awards/show-awards-panel';
+import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, inAwardGroup } from '@/lib/top-awards';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ClassAbsentees } from '@/components/shows/class-absentees';
 import { Progress } from '@/components/ui/progress';
 import {
   Select,
@@ -49,66 +59,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-
-// ── Achievement award groupings ──────────────────────────
-
-const SHOW_LEVEL_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'best_in_show', label: 'Best in Show' },
-  { type: 'reserve_best_in_show', label: 'Reserve Best in Show' },
-  { type: 'best_puppy_in_show', label: 'Best Puppy in Show' },
-  // New 2026 — RKC F(1).27 Best Veteran in Show progression
-  { type: 'best_veteran_in_show', label: 'Best Veteran in Show' },
-  { type: 'reserve_best_veteran_in_show', label: 'Reserve Best Veteran in Show' },
-  { type: 'best_long_coat_in_show', label: 'Best Long Coat in Show' },
-];
-
-const BREED_LEVEL_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'best_of_breed', label: 'Best of Breed' },
-  { type: 'best_puppy_in_breed', label: 'Best Puppy in Breed' },
-  { type: 'best_veteran_in_breed', label: 'Best Veteran in Breed' },
-];
-
-const CHAMPIONSHIP_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'dog_cc', label: 'Dog CC' },
-  { type: 'reserve_dog_cc', label: 'Reserve Dog CC' },
-  { type: 'best_puppy_dog', label: 'Best Puppy Dog' },
-  { type: 'best_long_coat_dog', label: 'Best Long Coat Dog' },
-  { type: 'bitch_cc', label: 'Bitch CC' },
-  { type: 'reserve_bitch_cc', label: 'Reserve Bitch CC' },
-  { type: 'best_puppy_bitch', label: 'Best Puppy Bitch' },
-  { type: 'best_long_coat_bitch', label: 'Best Long Coat Bitch' },
-];
-
-/** Returns the required sex for a sex-specific award, or null if open */
-function requiredSexForAward(type: AchievementType): 'dog' | 'bitch' | null {
-  if (['dog_cc', 'reserve_dog_cc', 'best_puppy_dog', 'best_long_coat_dog'].includes(type)) return 'dog';
-  if (['bitch_cc', 'reserve_bitch_cc', 'best_puppy_bitch', 'best_long_coat_bitch'].includes(type)) return 'bitch';
-  return null;
-}
-
-/**
- * Show-level awards cascade from breed-level awards:
- * - Best in Show → Dog CC + Bitch CC winners
- * - Reserve Best in Show → Dog CC + Reserve Dog CC + Bitch CC + Reserve Bitch CC
- * - Best Puppy in Show → Best Puppy Dog + Best Puppy Bitch
- * - Best Long Coat in Show → Best Long Coat Dog + Best Long Coat Bitch
- */
-function getShowAwardCandidateIds(
-  type: AchievementType,
-  achievements: { type: string; dogId: string | null }[],
-): string[] {
-  const sourceTypes: Record<string, string[]> = {
-    best_in_show: ['dog_cc', 'bitch_cc', 'best_of_breed'],
-    reserve_best_in_show: ['dog_cc', 'reserve_dog_cc', 'bitch_cc', 'reserve_bitch_cc', 'best_of_breed'],
-    best_puppy_in_show: ['best_puppy_dog', 'best_puppy_bitch', 'best_puppy_in_breed'],
-    best_long_coat_in_show: ['best_long_coat_dog', 'best_long_coat_bitch'],
-  };
-  const sources = sourceTypes[type];
-  if (!sources) return [];
-  return achievements
-    .filter((a) => sources.includes(a.type) && a.dogId)
-    .map((a) => a.dogId!);
-}
+import { isShowLive } from '@/lib/show-status';
 
 // ── Sub-components ────────────────────────────────────────
 
@@ -155,7 +106,7 @@ function WinnerPhotoButton({
       <input
         ref={fileRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -203,9 +154,13 @@ function ClassPublishButton({
   results: { entryClassId: string; placement: number | null }[];
 }) {
   const utils = trpc.useUtils();
+  // Publishing a class puts it on the public page, which changes the show's
+  // publication state ('none' → 'live', lib/results-publication.ts).
   const publishMut = trpc.secretary.publishClassResults.useMutation({
     onSuccess: () => {
       utils.steward.getLiveResults.invalidate();
+      utils.secretary.getResultsPublicationStatus.invalidate({ showId });
+      utils.shows.getById.invalidate({ id: showId });
       toast.success('Class results published');
     },
     onError: (err) => toast.error(err.message),
@@ -213,6 +168,8 @@ function ClassPublishButton({
   const unpublishMut = trpc.secretary.unpublishClassResults.useMutation({
     onSuccess: () => {
       utils.steward.getLiveResults.invalidate();
+      utils.secretary.getResultsPublicationStatus.invalidate({ showId });
+      utils.shows.getById.invalidate({ id: showId });
       toast.success('Class results unpublished');
     },
     onError: (err) => toast.error(err.message),
@@ -240,12 +197,30 @@ function ClassPublishButton({
   );
 }
 
+// ── A group or all-breed show's awards ────────────────────
+
+function SecretaryShowAwards({ showId }: { showId: string }) {
+  const utils = trpc.useUtils();
+  const { data: areas } = trpc.secretary.getShowAwards.useQuery({ showId }, { refetchInterval: 10_000 });
+  const setAward = trpc.secretary.setShowAward.useMutation({
+    onSettled: () => {
+      utils.secretary.getShowAwards.invalidate({ showId });
+      utils.steward.getPublicShowAchievements.invalidate({ showId });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  if (!areas) return null;
+  return <ShowAwardsPanel areas={areas} isPending={setAward.isPending} onSet={(slotKey, dogId) => setAward.mutate({ showId, slotKey, dogId })} />;
+}
+
 // ── Best Awards Section ───────────────────────────────────
 
 function BestAwardsSection({
   showId,
   showDate,
   showType,
+  showRuleset,
+  customAwards,
   confirmedDogs,
   existingAchievements,
   classResults,
@@ -253,7 +228,9 @@ function BestAwardsSection({
   showId: string;
   showDate: string;
   showType: string;
-  classResults?: { breedName: string; classes: { className: string; sex: string | null; results: { dogId: string | null; placement: number | null }[] }[] }[];
+  showRuleset?: string | null;
+  customAwards?: string[];
+  classResults?: { breedName: string; classes: { className: string; sex: string | null; results: { dogId: string | null; placement: number | null; dogDateOfBirth?: string | null }[] }[] }[];
   confirmedDogs: {
     dogId: string;
     registeredName: string;
@@ -265,6 +242,7 @@ function BestAwardsSection({
     id: string;
     dogId: string;
     type: string;
+    createdAt?: Date | string;
     dog?: {
       id: string;
       registeredName: string;
@@ -275,25 +253,6 @@ function BestAwardsSection({
 }) {
   const [expanded, setExpanded] = useState(true);
   const utils = trpc.useUtils();
-  const isChampionship = showType === 'championship';
-
-  // Derive puppy/veteran class winner dogIds from live results for filtering
-  const puppyClassWinnerIds = useMemo(() => {
-    if (!classResults) return new Set<string>();
-    const ids = new Set<string>();
-    for (const group of classResults) {
-      for (const cls of group.classes) {
-        const name = cls.className.toLowerCase();
-        const isPuppy = (name.includes('puppy') || name.includes('minor')) && !name.includes('post');
-        if (isPuppy) {
-          for (const r of cls.results) {
-            if (r.dogId) ids.add(r.dogId);
-          }
-        }
-      }
-    }
-    return ids;
-  }, [classResults]);
 
   const recordMut = trpc.secretary.recordAchievement.useMutation({
     onSuccess: () => {
@@ -315,22 +274,27 @@ function BestAwardsSection({
     onError: (err) => toast.error(err.message),
   });
 
-  // Group dogs by breed for breed-level awards
-  const breedNames = [...new Set(confirmedDogs.map((d) => d.breedName).filter(Boolean))] as string[];
-  breedNames.sort((a, b) => a.localeCompare(b));
+  // An award has one holder in its scope — the server's recordTopAward
+  // replaces the previous one. Rows saved before that fix can still hold the
+  // same award twice, so show the most recently recorded (her latest choice)
+  // and let "None" clear every one of them, not just whichever came first.
+  function holdersOf(rows: typeof existingAchievements, type: string) {
+    return rows
+      .filter((a) => a.type === type)
+      .sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
+  }
 
   function getExisting(type: string) {
-    return existingAchievements.find((a) => a.type === type);
+    return holdersOf(existingAchievements, type)[0];
   }
 
   function handleAwardChange(type: AchievementType, dogId: string) {
-    const existing = getExisting(type);
     if (dogId === 'none') {
-      if (existing) {
-        removeMut.mutate({ showId, achievementId: existing.id });
+      for (const holder of holdersOf(existingAchievements, type)) {
+        removeMut.mutate({ showId, achievementId: holder.id });
       }
     } else {
-      // If there was a previous winner, the server will replace it
+      // The server replaces the previous holder (recordTopAward).
       recordMut.mutate({ showId, dogId, type, date: showDate });
     }
   }
@@ -339,13 +303,13 @@ function BestAwardsSection({
   const hasAnyAwards = existingAchievements.length > 0;
 
   return (
-    <div className="rounded-lg border border-amber-200 bg-gradient-to-b from-amber-50/80 to-amber-50/30">
+    <div className="rounded-lg border border-se-honey-line bg-gradient-to-b from-se-honey-soft/80 to-se-honey-soft/30">
       <button
         onClick={() => setExpanded(!expanded)}
         className="flex w-full items-center gap-2 p-3 sm:p-4 min-h-[2.75rem]"
       >
-        <Trophy className="size-5 text-amber-600" />
-        <h3 className="flex-1 text-left font-serif text-base font-semibold text-amber-900">
+        <Trophy className="size-5 text-se-honey-deep" />
+        <h3 className="flex-1 text-left font-serif text-base font-semibold text-se-honey-ink">
           Best Awards
         </h3>
         {hasAnyAwards && (
@@ -354,99 +318,62 @@ function BestAwardsSection({
           </Badge>
         )}
         {expanded ? (
-          <ChevronUp className="size-4 text-amber-600" />
+          <ChevronUp className="size-4 text-se-honey-deep" />
         ) : (
-          <ChevronDown className="size-4 text-amber-600" />
+          <ChevronDown className="size-4 text-se-honey-deep" />
         )}
       </button>
 
       {expanded && (
-        <div className="space-y-4 border-t border-amber-200 p-3 sm:p-4">
-          {/* Show-level awards — candidates cascade from breed-level achievements */}
-          <div className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-700">
-              Show Awards
-            </h4>
-            {SHOW_LEVEL_AWARDS
-              .filter((award) => award.type !== 'best_long_coat_in_show' || isChampionship)
-              .map((award) => {
-                // Cascade: show awards only from relevant breed-level award winners
-                const sourceDogIds = getShowAwardCandidateIds(award.type, existingAchievements);
-                const candidates = sourceDogIds.length > 0
-                  ? confirmedDogs.filter((d) => sourceDogIds.includes(d.dogId))
-                  : confirmedDogs; // fallback to all if no breed awards recorded yet
-                return (
-                  <AwardRow
-                    key={award.type}
-                    label={award.label}
-                    type={award.type}
-                    existing={getExisting(award.type)}
-                    candidates={candidates}
-                    isPending={isPending}
-                    onSelect={(dogId) => handleAwardChange(award.type, dogId)}
-                  />
-                );
-              })}
-          </div>
+        <div className="space-y-4 border-t border-se-honey-line p-3 sm:p-4">
+          {/* Single-breed shows (#98): drive the recordable Top Awards off the
+              show's OWN configured Best Awards list — matches what the show
+              actually gives (BAGSD: Best Dog/Bitch + reserves + Best Puppy in
+              Show + Best Long Coat in Show, not CCs). */}
+          {(() => {
+            const topAwards = resolveTopAwards(showType, customAwards, showRuleset);
+            if (topAwards.length === 0) return null;
 
-          {/* Breed-level awards per breed */}
-          {breedNames.map((breedName) => {
-            const breedDogs = confirmedDogs.filter((d) => d.breedName === breedName);
-            // For breed-level awards, we need to filter by breed
-            // But achievements are global — find the one matching this breed
-            const breedAchievements = existingAchievements.filter(
-              (a) => a.dog?.breed?.name === breedName
+            // Eligibility (#98 — the RKC "beaten" rule) runs through the shared
+            // engine in lib/top-awards so this page and the steward ringside page
+            // provably agree. A dog is eligible unless an in-category rival (same
+            // sex / age band) beat it in a shared class; reserve awards keep the
+            // runners-up. A puppy 4th in Junior behind ADULTS stays eligible
+            // (adults aren't puppies); two puppies who each beat the other across
+            // Minor Puppy/Puppy are both out (neither is unbeaten by a puppy).
+            const index = buildPlacementIndex(
+              (classResults ?? []).flatMap((g) =>
+                g.classes.map((c) => ({
+                  key: `${g.breedName}|${c.className}`,
+                  className: c.className,
+                  results: c.results,
+                })),
+              ),
+              showDate,
             );
 
             return (
-              <div key={breedName} className="space-y-2 border-t border-amber-100 pt-3">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {breedName}
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-se-honey-deep">
+                  Top Awards
                 </h4>
-                {BREED_LEVEL_AWARDS.map((award) => {
-                  const existing = breedAchievements.find((a) => a.type === award.type);
+                {topAwards.map((award) => {
+                  const candidates = eligibleCandidates(award, confirmedDogs, index, existingAchievements);
                   return (
                     <AwardRow
-                      key={`${breedName}-${award.type}`}
-                      label={award.label}
+                      key={award.type}
+                      label={award.name}
                       type={award.type}
-                      existing={existing}
-                      candidates={breedDogs}
+                      existing={getExisting(award.type)}
+                      candidates={candidates}
                       isPending={isPending}
                       onSelect={(dogId) => handleAwardChange(award.type, dogId)}
                     />
                   );
                 })}
-                {isChampionship && (
-                  <>
-                    {CHAMPIONSHIP_AWARDS.map((award) => {
-                      const sexFilter = requiredSexForAward(award.type);
-                      let filtered = sexFilter
-                        ? breedDogs.filter((d) => d.sex === sexFilter)
-                        : breedDogs;
-                      // Best Puppy awards: only show dogs from puppy-age classes
-                      if (award.type === 'best_puppy_dog' || award.type === 'best_puppy_bitch') {
-                        const puppyFiltered = filtered.filter((d) => puppyClassWinnerIds.has(d.dogId));
-                        if (puppyFiltered.length > 0) filtered = puppyFiltered;
-                      }
-                      const existing = breedAchievements.find((a) => a.type === award.type);
-                      return (
-                        <AwardRow
-                          key={`${breedName}-${award.type}`}
-                          label={award.label}
-                          type={award.type}
-                          existing={existing}
-                          candidates={filtered}
-                          isPending={isPending}
-                          onSelect={(dogId) => handleAwardChange(award.type, dogId)}
-                        />
-                      );
-                    })}
-                  </>
-                )}
               </div>
             );
-          })}
+          })()}
         </div>
       )}
     </div>
@@ -454,7 +381,7 @@ function BestAwardsSection({
 }
 
 /** Single award row with label + select dropdown */
-function AwardRow({
+export function AwardRow({
   label,
   type,
   existing,
@@ -477,6 +404,22 @@ function AwardRow({
   isPending: boolean;
   onSelect: (dogId: string) => void;
 }) {
+  // A recorded holder can fall out of `candidates` (a class re-judge, class
+  // order edit, …). Without this the Select's `value` has no matching item
+  // and Radix renders an empty box — Mandy could neither see nor publish the
+  // recorded award, and once deleted one believing it was unset. Show them
+  // as a visible, labelled option instead of silently dropping them.
+  const holderMissing = !!existing && !candidates.some((c) => c.dogId === existing.dogId);
+  const options = holderMissing
+    ? [
+        ...candidates,
+        {
+          dogId: existing!.dogId,
+          registeredName: `${existing!.dog?.registeredName ?? 'Recorded dog'} (recorded)`,
+          catalogueNumber: null,
+        },
+      ]
+    : candidates;
   return (
     <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
       <span className="text-xs sm:text-sm font-medium w-full sm:w-44 shrink-0 truncate" title={label}>
@@ -492,7 +435,7 @@ function AwardRow({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="none">-- None --</SelectItem>
-          {candidates.map((d) => (
+          {options.map((d) => (
             <SelectItem key={d.dogId} value={d.dogId}>
               {d.catalogueNumber ? `#${d.catalogueNumber} ` : ''}{d.registeredName}
             </SelectItem>
@@ -528,8 +471,13 @@ export default function SecretaryResultsPage() {
       { refetchInterval: 10_000 }
     );
 
+  // Polls with the results above: stewards publish classes live from their
+  // own phones, and the banner must say so (Mandy, 16 Nov 2026).
   const { data: pubStatus } =
-    trpc.secretary.getResultsPublicationStatus.useQuery({ showId });
+    trpc.secretary.getResultsPublicationStatus.useQuery(
+      { showId },
+      { refetchInterval: 10_000 }
+    );
 
   const { data: showData } =
     trpc.shows.getById.useQuery({ id: showId });
@@ -585,6 +533,7 @@ export default function SecretaryResultsPage() {
   }
 
   const { show, breedGroups } = data;
+  const isWusv = show.showRuleset === 'wusv';
 
   // Gate: results only make sense from entries_closed onwards
   const tooEarly = ['draft', 'published', 'entries_open'].includes(show.status);
@@ -601,24 +550,32 @@ export default function SecretaryResultsPage() {
     );
   }
 
-  const isLive = show.status === 'in_progress';
+  const isLive = isShowLive(show);
   const judged = summary?.judgedClasses ?? 0;
   const total = summary?.totalClasses ?? 0;
   const progress = total > 0 ? Math.round((judged / total) * 100) : 0;
 
-  const showLevelTypes = ['best_in_show', 'reserve_best_in_show', 'best_puppy_in_show', 'best_long_coat_in_show'];
+  const showLevelTypes = ['best_in_show', 'reserve_best_in_show', 'best_puppy_in_show', 'best_veteran_in_show', 'reserve_best_veteran_in_show', 'best_long_coat_in_show'];
   const breedLevelTypes = [
-    'best_of_breed', 'best_puppy_in_breed', 'best_veteran_in_breed',
+    'best_of_breed', 'reserve_best_of_breed', 'best_puppy_in_breed', 'best_veteran_in_breed',
     'dog_cc', 'reserve_dog_cc', 'bitch_cc', 'reserve_bitch_cc',
+    'best_dog', 'best_bitch', 'reserve_best_dog', 'reserve_best_bitch',
     'best_puppy_dog', 'best_puppy_bitch',
     'best_long_coat_dog', 'best_long_coat_bitch',
     'cc', 'reserve_cc',
   ];
-  const showAwards = (achievements ?? []).filter((a) =>
-    showLevelTypes.includes(a.type)
+  // Best Opposite Sex sits with its top award: in the show box after Best in
+  // Show, or in the breed strip after Best of Breed (inAwardGroup).
+  const recordedTypes = new Set((achievements ?? []).map((a) => a.type));
+  const showLevelSet = new Set(showLevelTypes);
+  // At a group or all-breed show the Awards panel above already lists the
+  // groups and Best in Show, so only each breed's own awards go below.
+  const multiBreed = isMultiBreedShow(showData);
+  const showAwards = multiBreed ? [] : (achievements ?? []).filter((a) =>
+    inAwardGroup(a.type, showLevelSet, recordedTypes)
   );
   const breedAwards = (achievements ?? []).filter((a) =>
-    breedLevelTypes.includes(a.type)
+    multiBreed ? a.heading?.kind === 'breed' : !showAwards.includes(a) && inAwardGroup(a.type, new Set(breedLevelTypes), recordedTypes)
   );
   const breedAwardsByBreed = new Map<string, typeof breedAwards>();
   for (const a of breedAwards) {
@@ -635,6 +592,8 @@ export default function SecretaryResultsPage() {
     : null;
 
   const published = pubStatus?.published ?? false;
+  // 'none' | 'live' | 'final' — one owner (lib/results-publication.ts).
+  const publication = pubStatus?.publication ?? 'none';
   const publishedAt = pubStatus?.publishedAt;
   const canPublish = pubStatus ? ['in_progress', 'completed'].includes(pubStatus.showStatus) : false;
 
@@ -642,31 +601,33 @@ export default function SecretaryResultsPage() {
     <div className="space-y-6">
       {/* Publication Status Banner */}
       {published ? (
-        <div className="flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 p-4">
-          <Globe className="mt-0.5 size-5 shrink-0 text-green-600" />
+        <div className="flex items-start gap-3 rounded-lg border border-se-fresh-line bg-se-fresh-soft p-4">
+          <Globe className="mt-0.5 size-5 shrink-0 text-se-fresh-deep" />
           <div className="flex-1">
-            <p className="font-medium text-green-800">Results Published</p>
+            <p className="font-medium text-se-fresh-deep">{RESULTS_PUBLICATION_LABEL[publication]}</p>
             {publishedAt && (
-              <p className="mt-0.5 text-xs text-green-600">
+              <p className="mt-0.5 text-xs text-se-fresh-deep">
                 Published {new Date(publishedAt).toLocaleString('en-GB', {
                   day: 'numeric', month: 'short', year: 'numeric',
                   hour: '2-digit', minute: '2-digit',
                 })}
               </p>
             )}
-            <p className="mt-1 text-xs text-green-700">
+            <p className="mt-1 text-xs text-se-fresh-deep">
               <Lock className="mr-0.5 inline size-3" />
               Stewards cannot edit results while published
             </p>
           </div>
         </div>
       ) : (
-        <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
-          <Unlock className="mt-0.5 size-5 shrink-0 text-amber-600" />
+        <div className="flex items-start gap-3 rounded-lg border border-se-honey-line bg-se-honey-soft p-4">
+          <Unlock className="mt-0.5 size-5 shrink-0 text-se-honey-deep" />
           <div>
-            <p className="font-medium text-amber-800">Results Not Published</p>
-            <p className="mt-0.5 text-xs text-amber-700">
-              Results are only visible to stewards, secretaries, and admins.
+            <p className="font-medium text-se-honey-ink">{RESULTS_PUBLICATION_LABEL[publication]}</p>
+            <p className="mt-0.5 text-xs text-se-honey-deep">
+              {publication === 'live'
+                ? RESULTS_LIVE_NOTE
+                : 'Results are only visible to stewards, secretaries, and admins.'}
             </p>
           </div>
         </div>
@@ -678,18 +639,18 @@ export default function SecretaryResultsPage() {
           <div className="flex items-center gap-3">
             <div className="flex gap-1.5">
               <Badge variant="secondary" className="gap-1 text-xs">
-                <CheckCircle2 className="size-3 text-green-500" />
+                <CheckCircle2 className="size-3 text-se-fresh-deep" />
                 {pubStatus.approvals.approved} approved
               </Badge>
               {pubStatus.approvals.pending > 0 && (
                 <Badge variant="secondary" className="gap-1 text-xs">
-                  <Clock className="size-3 text-amber-500" />
+                  <Clock className="size-3 text-se-honey-deep" />
                   {pubStatus.approvals.pending} pending
                 </Badge>
               )}
               {pubStatus.approvals.declined > 0 && (
                 <Badge variant="secondary" className="gap-1 text-xs">
-                  <XCircle className="size-3 text-red-500" />
+                  <XCircle className="size-3 text-destructive" />
                   {pubStatus.approvals.declined} queried
                 </Badge>
               )}
@@ -706,7 +667,7 @@ export default function SecretaryResultsPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="min-h-[2.75rem] border-red-200 text-red-700 hover:bg-red-50"
+                  className="min-h-[2.75rem] border-destructive/30 text-destructive hover:bg-destructive/10"
                   disabled={unpublishMutation.isPending}
                 >
                   <Unlock className="mr-1 size-3" />
@@ -724,7 +685,7 @@ export default function SecretaryResultsPage() {
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
                   <AlertDialogAction
                     onClick={() => unpublishMutation.mutate({ showId })}
-                    className="bg-red-600 hover:bg-red-700"
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                   >
                     Unpublish
                   </AlertDialogAction>
@@ -736,7 +697,7 @@ export default function SecretaryResultsPage() {
               <AlertDialogTrigger asChild>
                 <Button
                   size="sm"
-                  className="min-h-[2.75rem] bg-green-700 hover:bg-green-800"
+                  className="min-h-[2.75rem] bg-se-fresh-deep hover:bg-se-fresh-deep/90"
                   disabled={!canPublish || publishMutation.isPending}
                 >
                   <Globe className="mr-1 size-3" />
@@ -756,7 +717,7 @@ export default function SecretaryResultsPage() {
                     id="send-notifs-results"
                     checked={sendNotifications}
                     onChange={(e) => setSendNotifications(e.target.checked)}
-                    className="size-4 rounded border-gray-300"
+                    className="size-4 rounded border-input"
                   />
                   <label htmlFor="send-notifs-results" className="text-sm">
                     Send notification emails
@@ -766,7 +727,7 @@ export default function SecretaryResultsPage() {
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
                   <AlertDialogAction
                     onClick={() => publishMutation.mutate({ showId, sendNotifications })}
-                    className="bg-green-700 hover:bg-green-800"
+                    className="bg-se-fresh-deep hover:bg-se-fresh-deep/90"
                   >
                     Publish
                   </AlertDialogAction>
@@ -781,9 +742,9 @@ export default function SecretaryResultsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="font-serif text-lg font-semibold sm:text-xl">Results</h2>
+            <h2 className={cn(SE_H, 'font-serif text-lg sm:text-xl')}>Results</h2>
             {isLive && (
-              <Badge className="bg-green-600 text-xs">
+              <Badge className="bg-se-fresh-deep text-xs">
                 <span className="relative mr-1.5 flex size-2">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
                   <span className="relative inline-flex size-2 rounded-full bg-white" />
@@ -804,6 +765,16 @@ export default function SecretaryResultsPage() {
               Record Results
             </Link>
           </Button>
+          {/* Regional shows: the secretary types every dog's height and
+              depth on one page — she needn't be a steward (Mandy, 30 Sept 2026). */}
+          {showData?.showRuleset === 'wusv' && (
+            <Button variant="outline" size="sm" className="min-h-[2.75rem]" asChild>
+              <Link href={`/secretary/shows/${showId}/results/height-and-depth`}>
+                <Ruler className="size-3.5" />
+                Height and depth
+              </Link>
+            </Button>
+          )}
           <Button variant="outline" size="sm" className="min-h-[2.75rem]" asChild>
             <Link href={`/shows/${showId}/results`}>
               <ExternalLink className="size-3.5" />
@@ -825,11 +796,17 @@ export default function SecretaryResultsPage() {
       )}
 
       {/* Best Awards Section */}
-      {showData && confirmedDogs && confirmedDogs.length > 0 && (
+      {isMultiBreedShow(showData) && <SecretaryShowAwards showId={showId} />}
+      {showData && !isMultiBreedShow(showData) && confirmedDogs && confirmedDogs.length > 0 && (
         <BestAwardsSection
           showId={showId}
           showDate={showData.startDate}
           showType={showData.showType}
+          showRuleset={showData.showRuleset}
+          customAwards={
+            (showData as { scheduleData?: { bestAwards?: string[] } | null })
+              .scheduleData?.bestAwards ?? []
+          }
           confirmedDogs={confirmedDogs}
           existingAchievements={secAchievements ?? []}
           classResults={breedGroups}
@@ -848,18 +825,18 @@ export default function SecretaryResultsPage() {
         <div className="space-y-6">
           {/* Show-level awards (read-only display from public achievements) */}
           {showAwards.length > 0 && (
-            <div className="rounded-lg border border-green-200 bg-gradient-to-b from-green-50/80 to-green-50/30 p-3 sm:p-4">
+            <div className="rounded-lg border border-se-fresh-line bg-gradient-to-b from-se-fresh-soft/80 to-se-fresh-soft/30 p-3 sm:p-4">
               <div className="mb-3 flex items-center gap-2">
-                <Trophy className="size-5 text-green-600" />
-                <h3 className="font-serif text-base font-semibold text-green-900">
+                <Trophy className="size-5 text-se-fresh-deep" />
+                <h3 className="font-serif text-base font-semibold text-se-fresh-deep">
                   Recorded Show Awards
                 </h3>
               </div>
               <div className="space-y-2">
                 {showAwards.map((a) => (
                   <div key={a.id} className="flex flex-wrap items-center gap-1.5 sm:gap-3">
-                    <Badge className="bg-green-100 text-green-800 border-green-300 text-xs font-semibold whitespace-nowrap">
-                      {achievementLabels[a.type] ?? a.type}
+                    <Badge className="bg-se-fresh-soft text-se-fresh-deep border-se-fresh-line text-xs font-semibold whitespace-nowrap">
+                      {awardLabel(a)}
                     </Badge>
                     <span className="font-medium text-sm">
                       {a.dog?.registeredName ?? 'Unknown'}
@@ -887,9 +864,9 @@ export default function SecretaryResultsPage() {
                 <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1.5">
                   {breedAwardsByBreed.get(group.breedName)!.map((a) => (
                     <div key={a.id} className="flex items-center gap-1.5 text-sm">
-                      <Award className="size-4 text-amber-500" />
+                      <Award className="size-4 text-se-honey-deep" />
                       <span className="text-xs font-medium text-muted-foreground">
-                        {achievementLabels[a.type] ?? a.type}:
+                        {awardLabel(a)}:
                       </span>
                       <span className="text-xs font-medium">
                         {a.dog?.registeredName ?? 'Unknown'}
@@ -900,15 +877,22 @@ export default function SecretaryResultsPage() {
               )}
 
               <div className="space-y-3">
-                {group.classes.map((cls) => (
+                {group.classes.map((cls) => {
+                  // Regionals read V1 / SG2 / Disqualified — the one owner the
+                  // public results page reads too, so the secretary checks
+                  // exactly what the public sees (Mandy, 16 Nov 2026).
+                  const svRatings = isWusv ? computeSvClassRatings(cls.results) : null;
+                  return (
                   <div
                     key={cls.classId}
                     className="rounded-lg border bg-white p-3"
                   >
                     <div className="mb-2 flex items-center gap-2">
-                      {cls.classNumber != null && (
+                      {/* Label-first guard — a Junior Handling class has no
+                          class_number but does have a canonical label. */}
+                      {(cls.classLabel || cls.classNumber != null) && (
                         <span className="text-xs font-bold text-muted-foreground">
-                          #{cls.classNumber}
+                          #{cls.classLabel || cls.classNumber}
                         </span>
                       )}
                       <h4 className="font-semibold text-sm">
@@ -919,8 +903,13 @@ export default function SecretaryResultsPage() {
                           {cls.sex}
                         </Badge>
                       )}
+                      {svCoatDisplayName(cls.svCoatType) && (
+                        <Badge variant="outline" className="text-xs">
+                          {svCoatDisplayName(cls.svCoatType)}
+                        </Badge>
+                      )}
                       <span className="text-xs text-muted-foreground">
-                        {cls.entriesCount} entered · {cls.dogsForward} forward
+                        {cls.dogsForward} presented / {cls.entriesCount} entered
                       </span>
                       {cls.results.length > 0 && (
                         <ClassPublishButton showId={showId} showClassId={cls.classId} results={cls.results} />
@@ -928,13 +917,27 @@ export default function SecretaryResultsPage() {
                     </div>
                     {cls.results.length === 0 ? (
                       <p className="text-xs text-muted-foreground italic">
-                        No results yet
+                        {cls.allAbsent ? 'No dogs present' : 'No results yet'}
                       </p>
                     ) : (
                       <div className="space-y-1">
                         {cls.results.map((result) => (
                           <div key={result.entryClassId} className="flex flex-wrap items-center gap-1.5 sm:gap-3 text-sm">
-                              {result.placement ? (
+                              {svRatings?.get(result.entryClassId) ? (
+                                <Badge
+                                  variant="outline"
+                                  className={cn(
+                                    'text-xs font-semibold whitespace-nowrap',
+                                    isSvDisqualified(result)
+                                      ? 'border-destructive/30 bg-destructive/5 text-destructive'
+                                      : result.placement
+                                        ? (placementColors[result.placement] ?? '')
+                                        : '',
+                                  )}
+                                >
+                                  {svRatings.get(result.entryClassId)}
+                                </Badge>
+                              ) : result.placement ? (
                                 <Badge
                                   variant="outline"
                                   className={`text-xs font-semibold whitespace-nowrap ${placementColors[result.placement] ?? ''}`}
@@ -944,14 +947,14 @@ export default function SecretaryResultsPage() {
                               ) : result.placementStatus === 'withheld' ? (
                                 <Badge
                                   variant="outline"
-                                  className="text-xs font-semibold whitespace-nowrap bg-amber-50 text-amber-700 border-amber-200"
+                                  className="text-xs font-semibold whitespace-nowrap bg-se-honey-soft text-se-honey-deep border-se-honey-line"
                                 >
                                   Withheld
                                 </Badge>
                               ) : result.placementStatus === 'unplaced' ? (
                                 <Badge
                                   variant="outline"
-                                  className="text-xs font-semibold whitespace-nowrap bg-slate-50 text-slate-600 border-slate-200"
+                                  className="text-xs font-semibold whitespace-nowrap bg-muted text-muted-foreground border-border"
                                 >
                                   Unplaced
                                 </Badge>
@@ -965,7 +968,7 @@ export default function SecretaryResultsPage() {
                               {result.specialAward && (
                                 <Badge
                                   variant="secondary"
-                                  className="shrink-0 text-xs bg-amber-50 text-amber-700"
+                                  className="shrink-0 text-xs bg-se-honey-soft text-se-honey-deep"
                                 >
                                   <Award className="mr-0.5 size-3" />
                                   {result.specialAward}
@@ -983,8 +986,10 @@ export default function SecretaryResultsPage() {
                         ))}
                       </div>
                     )}
+                    <ClassAbsentees absentees={cls.absentees} className="mt-1" />
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))}

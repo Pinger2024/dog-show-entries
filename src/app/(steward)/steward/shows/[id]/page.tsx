@@ -1,6 +1,6 @@
 'use client';
 
-import { use } from 'react';
+import { use, useState } from 'react';
 import Link from 'next/link';
 import { format, parseISO } from 'date-fns';
 import {
@@ -12,16 +12,24 @@ import {
   Loader2,
   Lock,
   Mail,
+  Search,
   Send,
   Trophy,
   Users,
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { isMultiBreedShow } from '@/lib/class-order';
 import { trpc } from '@/lib/trpc';
+import { saveTrouble } from '@/lib/save-problem';
+import { WaitingToSend, useKeepClasses } from '@/components/steward/steward-outbox';
 import type { AchievementType } from '@/lib/placements';
+import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, isMostPromisingClass } from '@/lib/top-awards';
+import { ShowAwardsPanel } from '@/components/awards/show-awards-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { Progress } from '@/components/ui/progress';
 import {
   Select,
@@ -30,6 +38,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function StewardShowPage({
   params,
@@ -37,7 +52,12 @@ export default function StewardShowPage({
   params: Promise<{ id: string }>;
 }) {
   const { id: showId } = use(params);
-  const { data: classes, isLoading } =
+  // A group or all-breed show has hundreds of classes, so its page is in
+  // parts with a find box. What was typed is still there on coming back from a class.
+  const findKey = `steward-find:${showId}`;
+  const [part, setPart] = useState<'classes' | 'awards' | 'judges'>('classes');
+  const [find, setFind] = useState(() => (typeof window === 'undefined' ? '' : (window.sessionStorage.getItem(findKey) ?? '')));
+  const { data: classes, isLoading, error } =
     trpc.steward.getShowClasses.useQuery({ showId });
   const { data: summary } =
     trpc.steward.getResultsSummary.useQuery({ showId });
@@ -52,10 +72,20 @@ export default function StewardShowPage({
   const { data: judgeApprovals } =
     trpc.steward.getJudgeApprovalStatus.useQuery({ showId });
 
+  useKeepClasses(showId, classes, { startDate: showData?.startDate });
+
   if (isLoading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
         <Loader2 className="size-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!classes && !error?.data?.code) {
+    return (
+      <div className="text-center text-muted-foreground">
+        This show isn&apos;t on your phone yet. It will open when the signal comes back.
       </div>
     );
   }
@@ -84,18 +114,41 @@ export default function StewardShowPage({
   const total = summary?.totalClasses ?? classes.length;
   const progress = total > 0 ? Math.round((judged / total) * 100) : 0;
 
+  // Public-visibility counts, from the per-class flags getShowClasses returns.
+  // A judged class isn't public until the steward taps Publish — surface how
+  // many are still waiting so nothing quietly stays hidden from exhibitors.
+  const liveCount = classes.filter((c) => c.isPublished).length;
+  const judgedCount = classes.filter((c) => c.hasResults).length;
+  const notLiveCount = Math.max(0, judgedCount - liveCount);
+
   // Group by breed
   const breedMap = new Map<
     string,
     typeof classes
   >();
   for (const sc of classes) {
-    const breedName = sc.breed?.name ?? 'Any Breed';
+    const breedName = sc.breedHeading;
     if (!breedMap.has(breedName)) breedMap.set(breedName, []);
     breedMap.get(breedName)!.push(sc);
   }
   const breeds = Array.from(breedMap.entries()).sort(([a], [b]) =>
     a.localeCompare(b)
+  );
+
+  const multiBreed = isMultiBreedShow(showData);
+  const wanted = multiBreed ? find.trim().toLowerCase() : '';
+  const listed = !wanted
+    ? breeds
+    : /^\d+$/.test(wanted)
+      ? breeds
+          .map(([name, rows]) => [name, rows.filter((sc) => String(sc.classNumber ?? '').startsWith(wanted))] as [string, typeof rows])
+          .filter(([, rows]) => rows.length > 0)
+      : breeds.filter(([name]) => name.toLowerCase().includes(wanted));
+  const lockedBanner = lockStatus?.locked && (
+    <div className="mt-4 flex items-center gap-2 rounded-lg border border-se-honey-line bg-se-honey-soft p-3 text-sm text-se-honey-deep">
+      <Lock className="size-4 shrink-0" />
+      <p>Results have been published. Contact the secretary to make changes.</p>
+    </div>
   );
 
   return (
@@ -117,15 +170,60 @@ export default function StewardShowPage({
           <span className="text-muted-foreground">{progress}%</span>
         </div>
         <Progress value={progress} className="mt-2 h-2" />
+        {judgedCount > 0 && (
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            {judgedCount} judged · {liveCount} live to public
+            {notLiveCount > 0 && (
+              <span className="text-se-honey-deep"> · {notLiveCount} not yet live</span>
+            )}
+          </p>
+        )}
       </div>
 
+      {multiBreed && (
+        <>
+          {lockedBanner}
+          <div role="tablist" className="mt-4 grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-muted p-1">
+            {([['classes', 'Classes'], ['awards', 'Awards'], ...(judgeApprovals?.length ? [['judges', 'Judges']] : [])] as [typeof part, string][]).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={part === key}
+                onClick={() => setPart(key)}
+                className={cn('min-h-[2.75rem] rounded-md text-sm font-semibold', part === key ? 'bg-white shadow-sm' : 'text-muted-foreground')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {part === 'classes' && (
+            <div className="relative mt-4">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={find}
+                onChange={(e) => { setFind(e.target.value); window.sessionStorage.setItem(findKey, e.target.value); }}
+                placeholder="Find a breed or class number"
+                aria-label="Find a breed or class number"
+                className="h-11 pl-9"
+              />
+              {listed.length === 0 && <p className="mt-3 text-sm text-muted-foreground">Nothing at this show matches that.</p>}
+            </div>
+          )}
+          {part === 'awards' && <StewardShowAwards showId={showId} />}
+        </>
+      )}
+
       {/* Classes grouped by breed */}
+      {(!multiBreed || part === 'classes') && (
       <div className="mt-4 sm:mt-6 space-y-4 sm:space-y-6">
-        {breeds.map(([breedName, breedClasses]) => (
+        {listed.map(([breedName, breedClasses]) => (
           <div key={breedName}>
-            <h2 className="mb-2 text-xs sm:text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-              {breedName}
-            </h2>
+            {breeds.length > 1 && (
+              <h2 className="mb-2 text-xs sm:text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                {breedName}
+              </h2>
+            )}
             <div className="space-y-1">
               {breedClasses.map((sc) => (
                 <Link
@@ -134,12 +232,12 @@ export default function StewardShowPage({
                   className="flex items-center gap-2 sm:gap-3 rounded-lg border p-2.5 sm:p-3 transition-colors hover:bg-muted/30 active:bg-muted/50"
                 >
                   {sc.hasResults ? (
-                    <CheckCircle2 className="size-5 shrink-0 text-green-500" />
+                    <CheckCircle2 className="size-5 shrink-0 text-se-fresh-deep" />
                   ) : (
                     <div className="size-5 shrink-0 rounded-full border-2 border-muted-foreground/20" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 sm:gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       {sc.classNumber != null && (
                         <span className="text-xs font-bold text-muted-foreground">
                           #{sc.classNumber}
@@ -156,17 +254,33 @@ export default function StewardShowPage({
                           {sc.sex}
                         </Badge>
                       )}
+                      {sc.isPublished && (
+                        <Badge className="bg-se-fresh-soft text-se-fresh-deep text-[10px] uppercase tracking-wider">
+                          Live
+                        </Badge>
+                      )}
+                      {sc.hasResults && !sc.isPublished && (
+                        <Badge variant="outline" className="border-se-honey-line bg-se-honey-soft text-se-honey-deep text-[10px] uppercase tracking-wider">
+                          Not published
+                        </Badge>
+                      )}
+                      <WaitingToSend classId={sc.id} />
+                      {sc.hasUnpublishedChanges && (
+                        <Badge variant="outline" className="border-se-honey-line bg-se-honey-soft text-se-honey-deep text-[10px]">
+                          Updates pending
+                        </Badge>
+                      )}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                       <Users className="size-3" />
                       {sc.entryCount} {sc.entryCount === 1 ? 'entry' : 'entries'}
                       {sc.absentCount > 0 && (
-                        <span className="ml-1 text-amber-600">
+                        <span className="ml-1 text-se-honey-deep">
                           ({sc.absentCount} abs)
                         </span>
                       )}
                       {sc.resultsCount > 0 && (
-                        <span className="ml-1 text-green-600">
+                        <span className="ml-1 text-se-fresh-deep">
                           ({sc.resultsCount} placed)
                         </span>
                       )}
@@ -179,87 +293,83 @@ export default function StewardShowPage({
           </div>
         ))}
       </div>
-
-      {/* Locked banner */}
-      {lockStatus?.locked && (
-        <div className="mt-4 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          <Lock className="size-4 shrink-0" />
-          <p>Results have been published. Contact the secretary to make changes.</p>
-        </div>
       )}
 
-      {/* Best of Breed / BIS Section */}
-      {judged > 0 && showData && (
-        <BestOfBreedSection
+      {!multiBreed && lockedBanner}
+
+      {/* A breed club's top awards */}
+      {judged > 0 && showData && !multiBreed && (
+        <TopAwardsSection
           showId={showId}
           showDate={showData.startDate}
           showType={showData.showType}
+          showRuleset={(showData as { showRuleset?: string }).showRuleset}
+          customAwards={
+            (showData as { scheduleData?: { bestAwards?: string[] } | null })
+              .scheduleData?.bestAwards ?? []
+          }
           liveResults={liveResults}
           existingAchievements={existingAchievements ?? []}
         />
       )}
 
       {/* Judge Approval Section */}
-      {judgeApprovals && judgeApprovals.length > 0 && (
+      {judgeApprovals && judgeApprovals.length > 0 && (!multiBreed || part === 'judges') && (
         <JudgeApprovalSection
           showId={showId}
           judges={judgeApprovals}
           isLocked={lockStatus?.locked ?? false}
+          hasAnyResults={judged > 0}
         />
       )}
     </div>
   );
 }
 
-// ── Best of Breed / BIS Component ─────────────────────────
+// ── A group or all-breed show's awards ────────────────────
 
-const BOB_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'best_of_breed', label: 'Best of Breed' },
-  { type: 'best_puppy_in_breed', label: 'Best Puppy in Breed' },
-  { type: 'best_veteran_in_breed', label: 'Best Veteran in Breed' },
-];
-
-const CHAMPIONSHIP_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'dog_cc', label: 'Dog CC' },
-  { type: 'reserve_dog_cc', label: 'Reserve Dog CC' },
-  { type: 'best_puppy_dog', label: 'Best Puppy Dog' },
-  { type: 'best_long_coat_dog', label: 'Best Long Coat Dog' },
-  { type: 'bitch_cc', label: 'Bitch CC' },
-  { type: 'reserve_bitch_cc', label: 'Reserve Bitch CC' },
-  { type: 'best_puppy_bitch', label: 'Best Puppy Bitch' },
-  { type: 'best_long_coat_bitch', label: 'Best Long Coat Bitch' },
-];
-
-const BIS_AWARDS: { type: AchievementType; label: string }[] = [
-  { type: 'best_in_show', label: 'Best in Show' },
-  { type: 'reserve_best_in_show', label: 'Reserve Best in Show' },
-  { type: 'best_puppy_in_show', label: 'Best Puppy in Show' },
-  // New 2026 — RKC F(1).27 Best Veteran in Show progression
-  { type: 'best_veteran_in_show', label: 'Best Veteran in Show' },
-  { type: 'reserve_best_veteran_in_show', label: 'Reserve Best Veteran in Show' },
-  { type: 'best_long_coat_in_show', label: 'Best Long Coat in Show' },
-];
-
-/** Returns the required sex for an award type, or null if either sex is allowed */
-function requiredSexForAward(type: AchievementType): 'dog' | 'bitch' | null {
-  if (['dog_cc', 'reserve_dog_cc', 'best_puppy_dog', 'best_long_coat_dog'].includes(type)) return 'dog';
-  if (['bitch_cc', 'reserve_bitch_cc', 'best_puppy_bitch', 'best_long_coat_bitch'].includes(type)) return 'bitch';
-  return null;
+function StewardShowAwards({ showId }: { showId: string }) {
+  const utils = trpc.useUtils();
+  const { data: areas } = trpc.steward.getShowAwards.useQuery({ showId }, { refetchInterval: 10_000 });
+  const done = {
+    onSettled: () => utils.steward.getShowAwards.invalidate({ showId }),
+    onError: (err: unknown) => { toast.error(saveTrouble(err).message); },
+    networkMode: 'always' as const,
+  };
+  const setAward = trpc.steward.setShowAward.useMutation(done);
+  const setPublished = trpc.steward.setShowAwardsPublished.useMutation(done);
+  if (!areas) return null;
+  return (
+    <div className="mt-4">
+      <ShowAwardsPanel
+        areas={areas}
+        isPending={setAward.isPending || setPublished.isPending}
+        onSet={(slotKey, dogId) => setAward.mutate({ showId, slotKey, dogId })}
+        onPublish={(areaKey, published) => setPublished.mutate({ showId, areaKey, published })}
+      />
+    </div>
+  );
 }
 
-interface BestOfBreedSectionProps {
+// ── A breed club's top awards ─────────────────────────────
+
+interface TopAwardsSectionProps {
   showId: string;
   showDate: string;
   showType: string;
+  showRuleset?: string;
+  customAwards?: string[];
   liveResults?: {
     breedGroups: {
       breedName: string;
       classes: {
+        className: string;
         results: {
           placement: number | null;
           dogId: string | null;
           dogName: string;
           dogSex: string | null;
+          dogDateOfBirth: string | null;
           exhibitorName: string;
           catalogueNumber: string | null;
         }[];
@@ -270,18 +380,21 @@ interface BestOfBreedSectionProps {
     id: string;
     dogId: string;
     type: string;
+    publishedAt: Date | null;
     dog?: { id: string; registeredName: string; breed?: { name: string } | null } | null;
   }[];
 }
 
-function BestOfBreedSection({
+function TopAwardsSection({
   showId,
   showDate,
   showType,
+  showRuleset,
+  customAwards,
   liveResults,
   existingAchievements,
-}: BestOfBreedSectionProps) {
-  const isChampionship = showType === 'championship';
+}: TopAwardsSectionProps) {
+  const isWusv = showRuleset === 'wusv';
   const utils = trpc.useUtils();
 
   const recordAchievement = trpc.steward.recordAchievement.useMutation({
@@ -289,7 +402,8 @@ function BestOfBreedSection({
       utils.steward.getShowAchievements.invalidate({ showId });
       toast.success('Achievement recorded');
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => toast.error(saveTrouble(err).message),
+    networkMode: 'always',
   });
 
   const removeAchievement = trpc.steward.removeAchievement.useMutation({
@@ -297,152 +411,191 @@ function BestOfBreedSection({
       utils.steward.getShowAchievements.invalidate({ showId });
       toast.success('Achievement removed');
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => toast.error(saveTrouble(err).message),
+    networkMode: 'always',
   });
 
-  // Build a list of 1st-placed dogs per breed from live results (class winners)
-  const classWinnersByBreed = new Map<string, { dogId: string; dogName: string; dogSex: string | null; exhibitorName: string; catalogueNumber: string | null }[]>();
+  const publishAchievement = trpc.steward.publishAchievement.useMutation({
+    onSuccess: () => {
+      utils.steward.getShowAchievements.invalidate({ showId });
+      toast.success('Award published — now live to the public');
+    },
+    onError: (err) => toast.error(saveTrouble(err).message),
+    networkMode: 'always',
+  });
 
-  if (liveResults) {
-    for (const bg of liveResults.breedGroups) {
-      const winners: typeof classWinnersByBreed extends Map<string, infer V> ? V : never = [];
-      for (const cls of bg.classes) {
-        const firstPlaced = cls.results.find((r) => r.placement === 1);
-        if (firstPlaced?.dogId && !winners.some((w) => w.dogId === firstPlaced.dogId)) {
-          winners.push({
-            dogId: firstPlaced.dogId,
-            dogName: firstPlaced.dogName,
-            dogSex: firstPlaced.dogSex ?? null,
-            exhibitorName: firstPlaced.exhibitorName,
-            catalogueNumber: firstPlaced.catalogueNumber,
-          });
+  const unpublishAchievement = trpc.steward.unpublishAchievement.useMutation({
+    onSuccess: () => {
+      utils.steward.getShowAchievements.invalidate({ showId });
+      toast.success('Award hidden from the public');
+    },
+    onError: (err) => toast.error(saveTrouble(err).message),
+    networkMode: 'always',
+  });
+
+  type CandidateDog = { dogId: string; dogName: string; dogSex: string | null; dogDateOfBirth: string | null; exhibitorName: string; catalogueNumber: string | null };
+
+  // ── SV / WUSV regional top awards (Amanda 2026-05-28) ──────────────
+  // Regionals have NO Best of Breed / CCs / BIS — only four awards:
+  // Most Promising Young Dog/Bitch (from the young-class winners — the
+  // shared `isMostPromisingClass`: Minor Puppy, Puppy, Junior, both coats;
+  // Baby Puppy is NOT in the pool) and Best Dog/Bitch (from the Yearling,
+  // Adult, Working winners).
+  if (isWusv) {
+    const SV_ADULT = new Set(['Yearling', 'Adult', 'Working']);
+    const stripSv = (n: string) => n.replace(/^SV\s+/, '').trim();
+    const young: CandidateDog[] = [];
+    const adult: CandidateDog[] = [];
+    const addUnique = (list: CandidateDog[], r: CandidateDog) => {
+      if (!r.dogId || list.some((x) => x.dogId === r.dogId)) return;
+      list.push(r);
+    };
+    if (liveResults) {
+      for (const bg of liveResults.breedGroups) {
+        for (const cls of bg.classes) {
+          const w = cls.results.find((r) => r.placement === 1);
+          if (!w?.dogId) continue;
+          const cand: CandidateDog = {
+            dogId: w.dogId,
+            dogName: w.dogName,
+            dogSex: w.dogSex ?? null,
+            dogDateOfBirth: w.dogDateOfBirth ?? null,
+            exhibitorName: w.exhibitorName,
+            catalogueNumber: w.catalogueNumber,
+          };
+          const age = stripSv(cls.className);
+          if (isMostPromisingClass(cls.className)) addUnique(young, cand);
+          else if (SV_ADULT.has(age)) addUnique(adult, cand);
         }
       }
-      if (winners.length > 0) {
-        classWinnersByBreed.set(bg.breedName, winners);
-      }
     }
-  }
 
-  // All unique class winners across all breeds (for BIS selection)
-  const allWinners: { dogId: string; dogName: string; breedName: string }[] = [];
-  for (const [breedName, winners] of classWinnersByBreed) {
-    for (const w of winners) {
-      if (!allWinners.some((aw) => aw.dogId === w.dogId)) {
-        allWinners.push({ dogId: w.dogId, dogName: w.dogName, breedName });
-      }
-    }
-  }
+    const SV_AWARDS: { type: AchievementType; label: string; pool: CandidateDog[]; sex: 'dog' | 'bitch' }[] = [
+      { type: 'most_promising_young_dog', label: 'Most Promising Young Dog', pool: young, sex: 'dog' },
+      { type: 'most_promising_young_bitch', label: 'Most Promising Young Bitch', pool: young, sex: 'bitch' },
+      { type: 'best_dog', label: 'Best Dog', pool: adult, sex: 'dog' },
+      { type: 'best_bitch', label: 'Best Bitch', pool: adult, sex: 'bitch' },
+    ];
 
-  function getExistingAchievement(type: string, dogId?: string) {
-    return existingAchievements.find(
-      (a) => a.type === type && (dogId ? a.dogId === dogId : true)
+    if (young.length === 0 && adult.length === 0) return null;
+
+    return (
+      <div className="mt-6 sm:mt-8 space-y-4">
+        <div className="flex items-center gap-2">
+          <Trophy className="size-5 text-se-honey-deep" />
+          <h2 className="text-sm sm:text-base font-semibold">Top Awards</h2>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Most Promising Young Dog &amp; Bitch are chosen from the Minor Puppy,
+          Puppy &amp; Junior class winners; Best Dog &amp; Bitch from the
+          Yearling, Adult &amp; Working winners.
+        </p>
+        <div className="rounded-lg border p-3 sm:p-4 space-y-3">
+          {SV_AWARDS.map((award) => {
+            const candidates = award.pool.filter((w) => w.dogSex === award.sex);
+            const existing = existingAchievements.find(
+              (a) => a.type === award.type && award.pool.some((w) => w.dogId === a.dogId),
+            );
+            return (
+              <AwardSelect
+                key={award.type}
+                label={award.label}
+                type={award.type}
+                existingDogId={existing?.dogId}
+                existingDogName={existing?.dog?.registeredName}
+                isPublished={!!existing?.publishedAt}
+                candidates={candidates}
+                onRecord={(dogId, type) => recordAchievement.mutate({ showId, dogId, type, date: showDate })}
+                onRemove={(dogId, type) => removeAchievement.mutate({ showId, dogId, type })}
+                onPublish={(dogId, type) => publishAchievement.mutate({ showId, dogId, type })}
+                onUnpublish={(dogId, type) => unpublishAchievement.mutate({ showId, dogId, type })}
+              />
+            );
+          })}
+        </div>
+      </div>
     );
   }
 
-  function handleAward(type: AchievementType, dogId: string) {
-    const existing = getExistingAchievement(type, dogId);
-    if (existing) {
-      removeAchievement.mutate({ showId, dogId, type });
-    } else {
-      recordAchievement.mutate({ showId, dogId, type, date: showDate });
+  // Nothing to choose from until a class has a winner.
+  if (!liveResults?.breedGroups.some((bg) => bg.classes.some((c) => c.results.some((r) => r.placement === 1 && r.dogId)))) return null;
+
+  // Driven by the show's OWN configured Best Awards list (#98), so it always
+  // matches what the club gives, and flows to the results page and dog profiles.
+  const topAwards = resolveTopAwards(showType, customAwards, showRuleset);
+  if (topAwards.length === 0) return null;
+
+  // Eligibility (#98 — the RKC "beaten" rule) runs through the shared engine
+  // in lib/top-awards so the steward and secretary surfaces provably agree.
+  // Scan EVERY breed group's classes, not just breedGroups[0] — otherwise a
+  // breed-tagged class (e.g. BAGSD's Veteran, which sorts after "Any Breed")
+  // is invisible to the pool and Best Veteran can never be filled. Keys are
+  // qualified by breed group so identically-named classes across groups aren't
+  // conflated by the beaten-rule matcher.
+  type Cand = { dogId: string; dogName: string; sex: string | null; exhibitorName: string; catalogueNumber: string | null };
+  const allClasses = (liveResults?.breedGroups ?? []).flatMap((bg) =>
+    bg.classes.map((cls) => ({
+      key: `${bg.breedName}:::${cls.className}`,
+      className: cls.className,
+      results: cls.results,
+    })),
+  );
+  const dogInfo = new Map<string, Cand>();
+  for (const cls of allClasses) {
+    for (const r of cls.results) {
+      if (!r.dogId || r.placement == null || dogInfo.has(r.dogId)) continue;
+      dogInfo.set(r.dogId, {
+        dogId: r.dogId, dogName: r.dogName, sex: r.dogSex ?? null,
+        exhibitorName: r.exhibitorName, catalogueNumber: r.catalogueNumber,
+      });
     }
   }
-
-  if (classWinnersByBreed.size === 0) return null;
-
+  const placedDogs = Array.from(dogInfo.values());
+  const index = buildPlacementIndex(allClasses, showDate);
   return (
-    <div className="mt-6 sm:mt-8 space-y-6">
+    <div className="mt-6 sm:mt-8 space-y-4">
       <div className="flex items-center gap-2">
-        <Trophy className="size-5 text-amber-500" />
-        <h2 className="text-sm sm:text-base font-semibold">Best of Breed & Show Awards</h2>
+        <Trophy className="size-5 text-se-honey-deep" />
+        <h2 className="text-sm sm:text-base font-semibold">Top Awards</h2>
       </div>
-
-      {/* Per-breed awards */}
-      {Array.from(classWinnersByBreed.entries()).map(([breedName, winners]) => (
-        <div key={breedName} className="rounded-lg border p-3 sm:p-4 space-y-3">
-          <h3 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-            {breedName}
-          </h3>
-          {BOB_AWARDS.map((award) => {
-            const existing = existingAchievements.find(
-              (a) => a.type === award.type && winners.some((w) => w.dogId === a.dogId)
-            );
+      <p className="text-xs text-muted-foreground">
+        At the end of judging, the judge announces these awards. Pick each winner
+        here, then tap Publish to make it public. Only dogs that weren&apos;t beaten
+        in their classes appear in each list.
+      </p>
+      <div className="rounded-lg border p-3 sm:p-4 space-y-3">
+        {topAwards.map((award) => {
+          const candidates = eligibleCandidates(award, placedDogs, index, existingAchievements);
+          const existing = existingAchievements.find((a) => a.type === award.type);
+          if (candidates.length === 0 && !existing) {
             return (
-              <AwardSelect
-                key={award.type}
-                label={award.label}
-                type={award.type}
-                existingDogId={existing?.dogId}
-                candidates={winners}
-                showId={showId}
-                showDate={showDate}
-                onRecord={(dogId, type) => recordAchievement.mutate({ showId, dogId, type, date: showDate })}
-                onRemove={(dogId, type) => removeAchievement.mutate({ showId, dogId, type })}
-              />
+              <div key={award.type} className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                <span className="text-xs sm:text-sm font-medium sm:w-44 sm:shrink-0 sm:truncate" title={award.name}>
+                  {award.name}
+                </span>
+                <p className="flex-1 text-xs italic text-muted-foreground">
+                  No eligible dogs yet — winners appear here as classes are judged.
+                </p>
+              </div>
             );
-          })}
-          {isChampionship && (
-            <>
-              <div className="mt-2 border-t pt-2" />
-              {CHAMPIONSHIP_AWARDS.map((award) => {
-                const sexFilter = requiredSexForAward(award.type);
-                const filtered = sexFilter
-                  ? winners.filter((w) => w.dogSex === sexFilter)
-                  : winners;
-                const existing = existingAchievements.find(
-                  (a) => a.type === award.type && winners.some((w) => w.dogId === a.dogId)
-                );
-                return (
-                  <AwardSelect
-                    key={award.type}
-                    label={award.label}
-                    type={award.type}
-                    existingDogId={existing?.dogId}
-                    candidates={filtered}
-                    showId={showId}
-                    showDate={showDate}
-                    onRecord={(dogId, type) => recordAchievement.mutate({ showId, dogId, type, date: showDate })}
-                    onRemove={(dogId, type) => removeAchievement.mutate({ showId, dogId, type })}
-                  />
-                );
-              })}
-            </>
-          )}
-        </div>
-      ))}
-
-      {/* Show-level awards (BIS) */}
-      {allWinners.length > 1 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 sm:p-4 space-y-3">
-          <h3 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-amber-700">
-            Show Awards
-          </h3>
-          {BIS_AWARDS
-            .filter((award) => award.type !== 'best_long_coat_in_show' || isChampionship)
-            .map((award) => {
-            const existing = existingAchievements.find((a) => a.type === award.type);
-            return (
-              <AwardSelect
-                key={award.type}
-                label={award.label}
-                type={award.type}
-                existingDogId={existing?.dogId}
-                candidates={allWinners.map((w) => ({
-                  dogId: w.dogId,
-                  dogName: `${w.dogName} (${w.breedName})`,
-                  catalogueNumber: null,
-                  exhibitorName: '',
-                }))}
-                showId={showId}
-                showDate={showDate}
-                onRecord={(dogId, type) => recordAchievement.mutate({ showId, dogId, type, date: showDate })}
-                onRemove={(dogId, type) => removeAchievement.mutate({ showId, dogId, type })}
-              />
-            );
-          })}
-        </div>
-      )}
+          }
+          return (
+            <AwardSelect
+              key={award.type}
+              label={award.name}
+              type={award.type}
+              existingDogId={existing?.dogId}
+              existingDogName={existing?.dog?.registeredName}
+              isPublished={!!existing?.publishedAt}
+              candidates={candidates}
+              onRecord={(dogId, type) => recordAchievement.mutate({ showId, dogId, type, date: showDate })}
+              onRemove={(dogId, type) => removeAchievement.mutate({ showId, dogId, type })}
+              onPublish={(dogId, type) => publishAchievement.mutate({ showId, dogId, type })}
+              onUnpublish={(dogId, type) => unpublishAchievement.mutate({ showId, dogId, type })}
+            />
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -452,6 +605,7 @@ function JudgeApprovalSection({
   showId,
   judges,
   isLocked,
+  hasAnyResults,
 }: {
   showId: string;
   judges: {
@@ -465,21 +619,28 @@ function JudgeApprovalSection({
     approvalNote: string | null;
   }[];
   isLocked: boolean;
+  hasAnyResults: boolean;
 }) {
   const utils = trpc.useUtils();
+  // Which judge we're about to email — drives the confirm dialog. Emailing a
+  // judge is irreversible-ish (they get a "please confirm" mail), so it gets the
+  // same "are you sure?" treatment publishing a class does.
+  const [confirmJudge, setConfirmJudge] = useState<{ judgeId: string; judgeName: string } | null>(null);
 
   const submitApproval = trpc.steward.submitForJudgeApproval.useMutation({
     onSuccess: () => {
       utils.steward.getJudgeApprovalStatus.invalidate({ showId });
       toast.success('Approval request sent to judge');
+      setConfirmJudge(null);
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => toast.error(saveTrouble(err).message),
+    networkMode: 'always',
   });
 
   return (
     <div className="mt-6 sm:mt-8 space-y-4">
       <div className="flex items-center gap-2">
-        <Mail className="size-5 text-blue-500" />
+        <Mail className="size-5 text-se-fresh-deep" />
         <h2 className="text-sm sm:text-base font-semibold">Judge Approval</h2>
       </div>
       <p className="text-xs text-muted-foreground">
@@ -501,17 +662,17 @@ function JudgeApprovalSection({
               </div>
               <div className="flex items-center gap-2">
                 {judge.approvalStatus === 'approved' ? (
-                  <Badge className="bg-green-100 text-green-800 text-xs gap-1">
+                  <Badge className="bg-se-fresh-soft text-se-fresh-deep text-xs gap-1">
                     <CheckCircle2 className="size-3" />
                     Approved
                   </Badge>
                 ) : judge.approvalStatus === 'pending' ? (
-                  <Badge className="bg-amber-100 text-amber-800 text-xs gap-1">
+                  <Badge className="bg-se-honey-soft text-se-honey-deep text-xs gap-1">
                     <Clock className="size-3" />
                     Awaiting
                   </Badge>
                 ) : judge.approvalStatus === 'declined' ? (
-                  <Badge className="bg-red-100 text-red-800 text-xs gap-1">
+                  <Badge className="bg-destructive/10 text-destructive text-xs gap-1">
                     <XCircle className="size-3" />
                     Query
                   </Badge>
@@ -520,7 +681,7 @@ function JudgeApprovalSection({
             </div>
 
             {judge.approvalNote && (
-              <p className="text-xs italic text-amber-700">"{judge.approvalNote}"</p>
+              <p className="text-xs italic text-se-honey-deep">"{judge.approvalNote}"</p>
             )}
 
             {!judge.contactEmail ? (
@@ -528,25 +689,32 @@ function JudgeApprovalSection({
                 No email on file — ask the secretary to add one.
               </p>
             ) : !judge.approvalStatus ? (
-              <Button
-                size="sm"
-                className="h-9 w-full bg-blue-600 hover:bg-blue-700 sm:w-auto"
-                disabled={submitApproval.isPending || isLocked}
-                onClick={() =>
-                  submitApproval.mutate({ showId, judgeId: judge.judgeId })
-                }
-              >
-                <Send className="mr-1 size-3" />
-                Submit for Approval
-              </Button>
+              <>
+                <Button
+                  size="sm"
+                  className="h-9 w-full bg-blue-600 hover:bg-blue-700 sm:w-auto"
+                  disabled={submitApproval.isPending || isLocked || !hasAnyResults}
+                  onClick={() =>
+                    setConfirmJudge({ judgeId: judge.judgeId, judgeName: judge.judgeName })
+                  }
+                >
+                  <Send className="mr-1 size-3" />
+                  Submit for Approval
+                </Button>
+                {!hasAnyResults && (
+                  <p className="text-xs text-muted-foreground">
+                    Available once you&apos;ve recorded results.
+                  </p>
+                )}
+              </>
             ) : judge.approvalStatus === 'declined' ? (
               <Button
                 variant="outline"
                 size="sm"
                 className="h-9 w-full sm:w-auto"
-                disabled={submitApproval.isPending}
+                disabled={submitApproval.isPending || isLocked}
                 onClick={() =>
-                  submitApproval.mutate({ showId, judgeId: judge.judgeId })
+                  setConfirmJudge({ judgeId: judge.judgeId, judgeName: judge.judgeName })
                 }
               >
                 <Send className="mr-1 size-3" />
@@ -556,60 +724,141 @@ function JudgeApprovalSection({
           </div>
         ))}
       </div>
+
+      {/* Confirm before emailing the judge — mirrors the publish confirmation. */}
+      <Dialog open={confirmJudge != null} onOpenChange={(open) => !open && setConfirmJudge(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Send results to {confirmJudge?.judgeName} for approval?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            This emails {confirmJudge?.judgeName} asking them to confirm the
+            results you&apos;ve recorded. Ready?
+          </p>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" className="h-11" onClick={() => setConfirmJudge(null)}>
+              Cancel
+            </Button>
+            <Button
+              className="h-11 bg-blue-600 hover:bg-blue-700"
+              disabled={submitApproval.isPending}
+              onClick={() =>
+                confirmJudge && submitApproval.mutate({ showId, judgeId: confirmJudge.judgeId })
+              }
+            >
+              <Send className="mr-1 size-4" />
+              Yes, send
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
 // Reusable award select dropdown
-function AwardSelect({
+export function AwardSelect({
   label,
   type,
   existingDogId,
+  existingDogName,
+  isPublished,
   candidates,
-  showId,
-  showDate,
   onRecord,
   onRemove,
+  onPublish,
+  onUnpublish,
 }: {
   label: string;
   type: AchievementType;
   existingDogId?: string;
+  /** Display name of the recorded holder — needed so they still render as a
+   *  visible, selected option when they've fallen out of `candidates` (a
+   *  class re-judge, class-order edit, …). Without this the Select's `value`
+   *  has no matching item and Radix shows an empty box: Mandy could neither
+   *  see nor publish the recorded award, and once deleted one believing it
+   *  was unset. */
+  existingDogName?: string | null;
+  isPublished: boolean;
   candidates: { dogId: string; dogName: string; catalogueNumber: string | null; exhibitorName: string }[];
-  showId: string;
-  showDate: string;
   onRecord: (dogId: string, type: AchievementType) => void;
   onRemove: (dogId: string, type: AchievementType) => void;
+  onPublish: (dogId: string, type: AchievementType) => void;
+  onUnpublish: (dogId: string, type: AchievementType) => void;
 }) {
+  const holderMissing =
+    !!existingDogId && !candidates.some((c) => c.dogId === existingDogId);
+  const options = holderMissing
+    ? [
+        ...candidates,
+        {
+          dogId: existingDogId!,
+          dogName: `${existingDogName ?? 'Recorded dog'} (recorded)`,
+          catalogueNumber: null,
+          exhibitorName: '',
+        },
+      ]
+    : candidates;
   return (
-    <div className="flex items-center gap-2 sm:gap-3">
-      <span className="text-xs sm:text-sm font-medium w-28 sm:w-44 shrink-0 truncate" title={label}>
+    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+      <span
+        className="text-xs sm:text-sm font-medium sm:w-44 sm:shrink-0 sm:truncate"
+        title={label}
+      >
         {label}
       </span>
-      <Select
-        value={existingDogId ?? 'none'}
-        onValueChange={(dogId) => {
-          if (dogId === 'none') {
-            if (existingDogId) onRemove(existingDogId, type);
-          } else {
-            if (existingDogId && existingDogId !== dogId) {
-              onRemove(existingDogId, type);
+      <div className="flex flex-1 items-center gap-2">
+        <Select
+          value={existingDogId ?? 'none'}
+          onValueChange={(dogId) => {
+            if (dogId === 'none') {
+              if (existingDogId) onRemove(existingDogId, type);
+            } else {
+              if (existingDogId && existingDogId !== dogId) {
+                onRemove(existingDogId, type);
+              }
+              onRecord(dogId, type);
             }
-            onRecord(dogId, type);
-          }
-        }}
-      >
-        <SelectTrigger className="h-11 flex-1 text-xs sm:text-sm">
-          <SelectValue placeholder="Select winner..." />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="none">— None —</SelectItem>
-          {candidates.map((w) => (
-            <SelectItem key={w.dogId} value={w.dogId}>
-              {w.catalogueNumber ? `#${w.catalogueNumber} ` : ''}{w.dogName}
-            </SelectItem>
+          }}
+        >
+          <SelectTrigger className="h-11 flex-1 text-xs sm:text-sm">
+            <SelectValue placeholder="Select winner..." />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">— None —</SelectItem>
+            {options.map((w) => (
+              <SelectItem key={w.dogId} value={w.dogId}>
+                {w.catalogueNumber ? `#${w.catalogueNumber} ` : ''}{w.dogName}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {existingDogId &&
+          (isPublished ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-11 shrink-0 gap-1 border-green-300 bg-green-50 text-green-800 hover:bg-green-100"
+              onClick={() => onUnpublish(existingDogId, type)}
+              title="Hide this award from the public again"
+            >
+              <CheckCircle2 className="size-4" />
+              Live
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              className="h-11 shrink-0 gap-1 bg-green-700 hover:bg-green-800"
+              onClick={() => onPublish(existingDogId, type)}
+              title="Publish this award to the public results page"
+            >
+              <Send className="size-4" />
+              Publish
+            </Button>
           ))}
-        </SelectContent>
-      </Select>
+      </div>
     </div>
   );
 }

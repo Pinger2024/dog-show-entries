@@ -5,12 +5,14 @@ import {
   Check,
   ChevronRight,
   Loader2,
+  Plus,
   Search,
   UserPlus,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@/lib/utils';
+import { wholeShowLabel } from '@/lib/show-scope';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,6 +26,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { showCarriesJudgeOfferTerms } from '@/lib/judge-offer-terms';
+import { LivesOverseasField } from '@/components/judges/judge-offer-terms-view';
+import {
+  wizardChoices,
+  wizardTakenBy,
+  isPrefilledChoice,
+  type WizardChoice,
+} from '@/lib/judging/wizard-choices';
+import type { ClassNeed } from '@/lib/judging/class-judge';
 
 // ── Types ───────────────────────────────────────────────
 
@@ -37,18 +48,24 @@ interface FoundJudge {
   contactPhone: string | null;
   kennelClubAffix: string | null;
   kcJudgeId?: string; // RKC UUID for profile lookup
+  /** What the "Lives overseas" box shows: the stored flag for a judge picked
+   *  from Remi; undefined (unticked) for an RKC or manual judge. */
+  livesOverseas?: boolean;
+  /** True once the secretary changes the box. Only then is the flag sent:
+   *  untouched, the server keeps what the matched judge row already has (it
+   *  may resolve to a different row than the one picked), and a new judge
+   *  gets the default, living in the UK. */
+  livesOverseasChanged?: boolean;
   source: 'local' | 'rkc' | 'manual';
   rkcApprovals?: { breed: string; group: string; level: number }[];
 }
 
-interface BreedSexCombo {
-  breedId: string | null;
-  breedName: string | null;
-  sex: string | null;
+/** A box on the assign step: one of wizardChoices (src/lib/judging/
+ *  wizard-choices.ts), with this judge's tick and approval state. */
+interface BreedSexCombo extends WizardChoice {
   selected: boolean;
   notApproved?: boolean;
   alreadyAssigned?: string; // judge name if already assigned
-  isJuniorHandling?: boolean;
 }
 
 interface AddJudgeWizardProps {
@@ -58,6 +75,15 @@ interface AddJudgeWizardProps {
   /** Pre-select a specific breed+sex when triggered from the coverage dashboard */
   prefillBreedId?: string | null;
   prefillSex?: string | null;
+  /** True when the coverage cell that triggered this wizard was a Special
+   *  Awards Classes cell. Routes the prefill to the SAC combo only and
+   *  prevents the regular breed combo (which also matches breedId=GSD)
+   *  from being auto-ticked. Fixes Amanda's bug 2026-05-15. */
+  prefillSpecialAwards?: boolean;
+  /** The kind of judge the coverage line needs (its `need`), and its class
+   *  for a stakes / variety line — so "Add" ticks that box. */
+  prefillNeed?: ClassNeed;
+  prefillShowClassId?: string | null;
 }
 
 import { sexLabel } from './utils';
@@ -78,6 +104,9 @@ export function AddJudgeWizard({
   onOpenChange,
   prefillBreedId,
   prefillSex,
+  prefillSpecialAwards = false,
+  prefillNeed,
+  prefillShowClassId,
 }: AddJudgeWizardProps) {
   // ── Step state ──
   const [step, setStep] = useState<Step>('find');
@@ -94,6 +123,9 @@ export function AddJudgeWizard({
 
   // ── Assign step state ──
   const [breedCombos, setBreedCombos] = useState<BreedSexCombo[]>([]);
+  // Multi-breed shows: the referee and per-class boxes sit behind "More
+  // roles" so the first list stays short (progressive disclosure).
+  const [showMoreRoles, setShowMoreRoles] = useState(false);
 
   // ── Queries ──
   const utils = trpc.useUtils();
@@ -111,10 +143,22 @@ export function AddJudgeWizard({
   const kcSearchMutation = trpc.secretary.kcJudgeSearch.useMutation();
   const kcProfileMutation = trpc.secretary.kcJudgeProfile.useMutation();
 
+  // SV regional shows draw most of their judges from overseas, so the RKC
+  // database is rarely useful — skip the auto-search + hide the RKC search
+  // affordance (Amanda 2026-05-19). Local Remi search still runs.
+  const isWusvShow =
+    (showData as { showRuleset?: 'rkc' | 'wusv' } | undefined)?.showRuleset === 'wusv';
+  // "Lives overseas" only changes anything on a show that carries offer terms.
+  const showHasOfferTerms = showCarriesJudgeOfferTerms(
+    showData?.showType,
+    (showData as { showRuleset?: 'rkc' | 'wusv' } | undefined)?.showRuleset ?? null,
+  );
+
   // Auto-search RKC when local DB has no results and query is long enough (debounced)
   const lastAutoSearchRef = useRef('');
   useEffect(() => {
     if (
+      isWusvShow ||
       searchQuery.length < 2 ||
       !localSearchQuery.isFetched ||
       (localSearchQuery.data?.length ?? 0) > 0 ||
@@ -129,7 +173,7 @@ export function AddJudgeWizard({
     }, 400);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, localSearchQuery.isFetched, localSearchQuery.data?.length, kcSearchMutation.isPending]);
+  }, [isWusvShow, searchQuery, localSearchQuery.isFetched, localSearchQuery.data?.length, kcSearchMutation.isPending]);
   const addAndAssignMutation = trpc.secretary.addAndAssignJudge.useMutation({
     onSuccess: (data) => {
       toast.success(`${data.judge.name} added — ${data.assignmentCount} assignment${data.assignmentCount !== 1 ? 's' : ''} created`);
@@ -143,26 +187,11 @@ export function AddJudgeWizard({
     },
   });
 
-  // ── Derive show breed+sex combos for the assign step ──
-  const showBreedSexCombos = useMemo(() => {
-    if (!showData?.showClasses) return [];
-    const combos = new Map<string, { breedId: string | null; breedName: string | null; sex: string | null; isJuniorHandling: boolean }>();
-    for (const sc of showData.showClasses) {
-      const isJH = sc.classDefinition?.type === 'junior_handler';
-      // Junior Handling gets its own combo, separate from breed classes
-      const prefix = isJH ? 'jh' : 'breed';
-      const key = `${prefix}:${sc.breed?.id ?? 'all'}:${sc.sex ?? 'both'}`;
-      if (!combos.has(key)) {
-        combos.set(key, {
-          breedId: sc.breed?.id ?? null,
-          breedName: isJH ? 'Junior Handling' : (sc.breed?.name ?? null),
-          sex: sc.sex,
-          isJuniorHandling: isJH,
-        });
-      }
-    }
-    return Array.from(combos.values());
-  }, [showData]);
+  // ── The boxes for the assign step: ONE builder, wizardChoices ──
+  const showBreedSexCombos = useMemo(
+    () => (showData?.showClasses ? wizardChoices(showData, showData.showClasses) : []),
+    [showData],
+  );
 
   // ── Reset ──
   const resetAndClose = useCallback(() => {
@@ -176,6 +205,7 @@ export function AddJudgeWizard({
     setManualPhone('');
     setManualAffix('');
     setBreedCombos([]);
+    setShowMoreRoles(false);
     onOpenChange(false);
   }, [onOpenChange]);
 
@@ -184,45 +214,32 @@ export function AddJudgeWizard({
   function goToAssign(judge: FoundJudge) {
     setSelectedJudge(judge);
 
-    // Build a set of already-assigned breed+sex combos from existing assignments
-    const assignedMap = new Map<string, string>(); // key -> judge name
-    for (const a of existingAssignments ?? []) {
-      // An assignment with sex=null covers both sexes
-      if (a.sex === null) {
-        assignedMap.set(`${a.breedId ?? 'all'}:both`, a.judge.name);
-        assignedMap.set(`${a.breedId ?? 'all'}:dog`, a.judge.name);
-        assignedMap.set(`${a.breedId ?? 'all'}:bitch`, a.judge.name);
-      } else {
-        assignedMap.set(`${a.breedId ?? 'all'}:${a.sex}`, a.judge.name);
-      }
-    }
-
-    // Build breed combos, marking already-assigned ones
-    const combos: BreedSexCombo[] = showBreedSexCombos.map((c) => {
-      const key = `${c.breedId ?? 'all'}:${c.sex ?? 'both'}`;
-      const assignedTo = assignedMap.get(key);
-
-      // If triggered from coverage dashboard with a specific breed/sex, pre-select that
-      const isPrefilled = !assignedTo
-        && prefillBreedId !== undefined
-        && c.breedId === prefillBreedId
-        && (prefillSex === undefined || c.sex === prefillSex);
-
-      return {
-        breedId: c.breedId,
-        breedName: c.breedName,
-        sex: c.sex,
-        selected: isPrefilled,
-        alreadyAssigned: assignedTo,
-        isJuniorHandling: c.isJuniorHandling,
-      };
-    });
+    // Which boxes someone already holds, and which one the coverage line the
+    // wizard was opened from pre-ticks (src/lib/judging/wizard-choices.ts).
+    const taken = wizardTakenBy(existingAssignments ?? []);
+    const prefill = {
+      breedId: prefillBreedId,
+      sex: prefillSex,
+      specialAwards: prefillSpecialAwards,
+      need: prefillNeed,
+      showClassId: prefillShowClassId,
+    };
+    const combos: BreedSexCombo[] = showBreedSexCombos.map((c) => ({
+      ...c,
+      selected: isPrefilledChoice(c, taken, prefill),
+      alreadyAssigned: taken.get(c.key),
+    }));
+    // A pre-ticked box under "More roles" opens it.
+    setShowMoreRoles(combos.some((c) => c.more && c.selected));
 
     // If judge has RKC approvals, mark unapproved breeds (skip Junior Handling — not a breed)
     if (judge.rkcApprovals && judge.rkcApprovals.length > 0) {
       const approvedBreedNames = new Set(judge.rkcApprovals.map((a) => a.breed.toLowerCase()));
       for (const combo of combos) {
-        if (combo.breedName && !combo.isJuniorHandling && !approvedBreedNames.has(combo.breedName.toLowerCase())) {
+        // Breed and referee boxes only — Junior Handling, Special Awards and a
+        // class box are not a breed approval.
+        if (combo.kind !== 'breed' && combo.kind !== 'referee') continue;
+        if (combo.breedName && !approvedBreedNames.has(combo.breedName.toLowerCase())) {
           combo.notApproved = true;
         }
       }
@@ -240,6 +257,7 @@ export function AddJudgeWizard({
       contactEmail: judge.contactEmail,
       contactPhone: judge.contactPhone,
       kennelClubAffix: judge.kennelClubAffix,
+      livesOverseas: judge.livesOverseas,
       source: 'local',
     });
   }
@@ -281,9 +299,12 @@ export function AddJudgeWizard({
       return;
     }
 
-    // Use the email from the form — the user may have entered/updated it on the confirm step
+    // Email is only strictly required when we'll need to email this judge
+    // their offer — i.e. at least one breed-class assignment. JH-only
+    // judges don't get an offer email, so email is optional for them.
     const email = selectedJudge.contactEmail ?? manualEmail;
-    if (!email) {
+    const hasBreedAssignment = selectedCombos.some((c) => !c.isJuniorHandling);
+    if (hasBreedAssignment && !email) {
       toast.error('Email is required — judges need it to receive their offer');
       return;
     }
@@ -292,13 +313,16 @@ export function AddJudgeWizard({
       showId,
       name: selectedJudge.name,
       kcNumber: selectedJudge.kcNumber ?? undefined,
-      contactEmail: email,
+      contactEmail: email || undefined,
       contactPhone: selectedJudge.contactPhone ?? undefined,
       kcJudgeId: selectedJudge.kcJudgeId,
       kennelClubAffix: selectedJudge.kennelClubAffix ?? undefined,
+      livesOverseas: selectedJudge.livesOverseasChanged ? selectedJudge.livesOverseas : undefined,
       assignments: selectedCombos.map((c) => ({
+        kind: c.kind,
         breedId: c.breedId,
         sex: c.sex as 'dog' | 'bitch' | null,
+        showClassId: c.showClassId,
       })),
     });
   }
@@ -315,7 +339,7 @@ export function AddJudgeWizard({
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) resetAndClose(); else onOpenChange(o); }}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserPlus className="size-5" />
@@ -334,7 +358,7 @@ export function AddJudgeWizard({
             <div key={s.key} className="flex items-center gap-1">
               <div className={cn(
                 'flex size-6 items-center justify-center rounded-full text-xs font-medium',
-                i < currentStepIndex && 'bg-emerald-500 text-white',
+                i < currentStepIndex && 'bg-se-fresh-deep text-white',
                 i === currentStepIndex && 'bg-primary text-primary-foreground',
                 i > currentStepIndex && 'bg-muted text-muted-foreground',
               )}>
@@ -400,8 +424,9 @@ export function AddJudgeWizard({
               </div>
             )}
 
-            {/* RKC search trigger */}
-            {searchQuery.length >= 2 && (
+            {/* RKC search trigger — hidden for SV regional shows (most
+                SV judges are overseas and not in the RKC database). */}
+            {!isWusvShow && searchQuery.length >= 2 && (
               <div className="flex items-center gap-2">
                 <Button
                   size="sm"
@@ -432,8 +457,8 @@ export function AddJudgeWizard({
               </div>
             )}
 
-            {/* RKC results */}
-            {kcSearchMutation.data && (
+            {/* RKC results — hidden for SV regional shows. */}
+            {!isWusvShow && kcSearchMutation.data && (
               <div>
                 <p className="mb-1.5 text-xs font-medium text-muted-foreground">
                   RKC Results ({kcSearchMutation.data.length})
@@ -472,16 +497,31 @@ export function AddJudgeWizard({
               </div>
             )}
 
-            {/* Manual entry fallback */}
+            {/* Manual entry fallback — for SV shows this is the primary
+                add path (most SV judges are overseas, not in RKC), so it
+                renders as a prominent button rather than a hyperlink. */}
             <div className="border-t pt-3">
               {!manualMode ? (
-                <button
-                  type="button"
-                  onClick={() => setManualMode(true)}
-                  className="text-sm text-primary hover:underline"
-                >
-                  Not found? Enter details manually
-                </button>
+                isWusvShow ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={() => setManualMode(true)}
+                    className="min-h-[2.75rem]"
+                  >
+                    <Plus className="size-4" />
+                    Add judge details manually
+                  </Button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setManualMode(true)}
+                    className="text-sm text-primary hover:underline"
+                  >
+                    Not found? Enter details manually
+                  </button>
+                )
               ) : (
                 <div className="space-y-3">
                   <p className="text-sm font-medium">Enter Judge Details</p>
@@ -496,7 +536,9 @@ export function AddJudgeWizard({
                       />
                     </div>
                     <div>
-                      <Label className="text-xs text-muted-foreground">Email *</Label>
+                      <Label className="text-xs text-muted-foreground">
+                        Email — required for breed judges (not for Junior Handling)
+                      </Label>
                       <Input
                         type="email"
                         inputMode="email"
@@ -506,15 +548,17 @@ export function AddJudgeWizard({
                         className="h-11"
                       />
                     </div>
-                    <div>
-                      <Label className="text-xs text-muted-foreground">RKC Number</Label>
-                      <Input
-                        placeholder="Optional"
-                        value={manualKc}
-                        onChange={(e) => setManualKc(e.target.value)}
-                        className="h-11"
-                      />
-                    </div>
+                    {!isWusvShow && (
+                      <div>
+                        <Label className="text-xs text-muted-foreground">RKC Number</Label>
+                        <Input
+                          placeholder="Optional"
+                          value={manualKc}
+                          onChange={(e) => setManualKc(e.target.value)}
+                          className="h-11"
+                        />
+                      </div>
+                    )}
                     <div>
                       <Label className="text-xs text-muted-foreground">Phone</Label>
                       <Input
@@ -527,7 +571,7 @@ export function AddJudgeWizard({
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <Label className="text-xs text-muted-foreground">Kennel Club Affix</Label>
+                      <Label className="text-xs text-muted-foreground">{isWusvShow ? 'Kennel Name' : 'Kennel Club Affix'}</Label>
                       <Input
                         placeholder="e.g. Sadira"
                         value={manualAffix}
@@ -542,7 +586,7 @@ export function AddJudgeWizard({
                   <Button
                     size="sm"
                     onClick={selectManual}
-                    disabled={!manualName.trim() || !manualEmail.trim()}
+                    disabled={!manualName.trim()}
                     className="min-h-[2.75rem]"
                   >
                     Next — Assign Breeds
@@ -579,10 +623,13 @@ export function AddJudgeWizard({
               )}
             </div>
 
-            {/* Email if not yet provided (required) — use manualEmail as sole source of truth */}
+            {/* Email if not yet provided — required for breed judges (to send
+                the offer), optional for JH-only judges (no offer). */}
             {!selectedJudge.contactEmail && (
               <div>
-                <Label className="text-xs text-muted-foreground">Email * (required for sending offers)</Label>
+                <Label className="text-xs text-muted-foreground">
+                  Email — required for breed judges (not for Junior Handling)
+                </Label>
                 <Input
                   type="email"
                   inputMode="email"
@@ -604,11 +651,18 @@ export function AddJudgeWizard({
               ) : (
                 <div className="max-h-48 space-y-1 overflow-y-auto">
                   {breedCombos.map((combo, i) => {
+                    if (combo.more && !showMoreRoles) return null;
+                    const firstMore = combo.more && !breedCombos[i - 1]?.more;
                     const notApproved = combo.notApproved;
                     const disabled = !!combo.alreadyAssigned;
                     return (
+                      <div key={i}>
+                      {firstMore && (
+                        <p className="px-1 pb-1 pt-2 text-xs font-medium text-muted-foreground">
+                          More roles
+                        </p>
+                      )}
                       <label
-                        key={i}
                         className={cn(
                           'flex items-center gap-3 rounded-md border px-3 py-2.5 transition-colors',
                           disabled ? 'opacity-50 cursor-not-allowed bg-muted/30' : 'cursor-pointer hover:bg-accent',
@@ -623,7 +677,7 @@ export function AddJudgeWizard({
                         />
                         <div className="flex-1 min-w-0">
                           <span className="text-sm font-medium">
-                            {combo.breedName ?? (showData?.showScope === 'single_breed' ? 'Breed Classes' : 'All Breeds')}
+                            {combo.label ?? combo.breedName ?? wholeShowLabel(showData)}
                           </span>
                           {combo.isJuniorHandling && (
                             <Badge variant="secondary" className="ml-1.5 text-xs">JH</Badge>
@@ -640,22 +694,34 @@ export function AddJudgeWizard({
                           </Badge>
                         )}
                         {notApproved && !disabled && (
-                          <Badge variant="outline" className="text-xs text-amber-600 border-amber-300">
+                          <Badge variant="outline" className="text-xs text-se-honey-deep border-se-honey-line">
                             Not on RKC approvals
                           </Badge>
                         )}
                       </label>
+                      </div>
                     );
                   })}
                 </div>
               )}
+              {breedCombos.some((c) => c.more) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-1 h-auto min-h-[2.75rem] whitespace-normal px-2 text-left text-sm"
+                  onClick={() => setShowMoreRoles((v) => !v)}
+                >
+                  {showMoreRoles ? 'Hide the other roles' : 'More roles — referee, stakes and other classes'}
+                </Button>
+              )}
             </div>
 
             {selectedCount === 0 && breedCombos.length > 0 && (
-              <p className="text-xs text-amber-600">Select at least one breed/sex to assign</p>
+              <p className="text-xs text-se-honey-deep">Select at least one breed/sex to assign</p>
             )}
             {selectedCount > 0 && !selectedJudge.contactEmail && !manualEmail && (
-              <p className="text-xs text-amber-600">An email address is required — judges need it to receive their offer</p>
+              <p className="text-xs text-se-honey-deep">An email address is required — judges need it to receive their offer</p>
             )}
             <DialogFooter className="flex-col gap-2 sm:flex-row">
               <Button variant="outline" onClick={() => setStep('find')} className="min-h-[2.75rem]">
@@ -695,7 +761,7 @@ export function AddJudgeWizard({
               </div>
               <div>
                 <Label htmlFor="affix-confirm" className="text-xs text-muted-foreground">
-                  Kennel Club Affix
+                  {isWusvShow ? 'Kennel Name' : 'Kennel Club Affix'}
                 </Label>
                 <Input
                   id="affix-confirm"
@@ -710,6 +776,14 @@ export function AddJudgeWizard({
                   Shown in brackets after the judge name on the schedule
                 </p>
               </div>
+              {showHasOfferTerms && (
+                <LivesOverseasField
+                  id="wizard-lives-overseas"
+                  checked={selectedJudge.livesOverseas ?? false}
+                  onCheckedChange={(next) => setSelectedJudge({ ...selectedJudge, livesOverseas: next, livesOverseasChanged: true })}
+                  className="bg-background"
+                />
+              )}
               <div>
                 <p className="text-xs text-muted-foreground">
                   Judging ({selectedCount} assignment{selectedCount !== 1 ? 's' : ''})
@@ -717,7 +791,7 @@ export function AddJudgeWizard({
                 <div className="mt-1 flex flex-wrap gap-1">
                   {selectedCombos.map((c, i) => (
                     <Badge key={i} variant="secondary" className="text-xs">
-                      {c.breedName ?? (showData?.showScope === 'single_breed' ? 'Breed Classes' : 'All Breeds')}
+                      {c.label ?? c.breedName ?? wholeShowLabel(showData)}
                       {c.sex && ` — ${sexLabel(c.sex)}`}
                     </Badge>
                   ))}

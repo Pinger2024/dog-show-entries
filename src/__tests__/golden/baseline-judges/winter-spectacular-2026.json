@@ -1,0 +1,165 @@
+{
+  "offers": [
+    {
+      "judge": "Yzzo Hrygkrjbm",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes, Long Coat and Short Coat",
+      "terms": null
+    },
+    {
+      "judge": "XMG",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes",
+      "terms": null
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "21b2eed4465037402bae542c843c8733bcc9b8b9688f81943443d3b8a4858393",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Yzzo Hrygkrjbm (subject to RKC approval)",
+      "Junior Handling — XMG"
+    ],
+    "judgeList": [
+      {
+        "name": "Yzzo Hrygkrjbm",
+        "displayName": "Yzzo Hrygkrjbm (subject to RKC approval)",
+        "roles": [
+          "Dogs & Bitches"
+        ]
+      },
+      {
+        "name": "XMG",
+        "displayName": "XMG",
+        "roles": [
+          "Junior Handling"
+        ]
+      }
+    ],
+    "judgesByBreedName": {},
+    "judgeRingNumbers": null
+  },
+  "scheduleJudges": [
+    {
+      "name": "Yzzo Hrygkrjbm",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Yzzo Hrygkrjbm (subject to RKC approval)"
+    },
+    {
+      "name": "XMG",
+      "affix": null,
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — XMG"
+    }
+  ],
+  "classJudges": [
+    "1 Baby Puppy bitch => Yzzo Hrygkrjbm",
+    "2 Baby Puppy bitch => Yzzo Hrygkrjbm",
+    "3 Baby Puppy dog => Yzzo Hrygkrjbm",
+    "4 Baby Puppy dog => Yzzo Hrygkrjbm",
+    "5 SV Minor Puppy bitch => Yzzo Hrygkrjbm",
+    "6 SV Minor Puppy bitch => Yzzo Hrygkrjbm",
+    "7 SV Minor Puppy dog => Yzzo Hrygkrjbm",
+    "8 SV Minor Puppy dog => Yzzo Hrygkrjbm",
+    "9 SV Puppy bitch => Yzzo Hrygkrjbm",
+    "10 SV Puppy bitch => Yzzo Hrygkrjbm",
+    "11 SV Puppy dog => Yzzo Hrygkrjbm",
+    "12 SV Puppy dog => Yzzo Hrygkrjbm",
+    "13 SV Junior bitch => Yzzo Hrygkrjbm",
+    "14 SV Junior bitch => Yzzo Hrygkrjbm",
+    "15 SV Junior dog => Yzzo Hrygkrjbm",
+    "16 SV Junior dog => Yzzo Hrygkrjbm",
+    "17 SV Yearling bitch => Yzzo Hrygkrjbm",
+    "18 SV Yearling bitch => Yzzo Hrygkrjbm",
+    "19 SV Yearling dog => Yzzo Hrygkrjbm",
+    "20 SV Yearling dog => Yzzo Hrygkrjbm",
+    "21 Adult bitch => Yzzo Hrygkrjbm",
+    "22 Adult bitch => Yzzo Hrygkrjbm",
+    "23 Adult dog => Yzzo Hrygkrjbm",
+    "24 Adult dog => Yzzo Hrygkrjbm",
+    "25 Working bitch => Yzzo Hrygkrjbm",
+    "26 Working bitch => Yzzo Hrygkrjbm",
+    "27 Working dog => Yzzo Hrygkrjbm",
+    "28 Working dog => Yzzo Hrygkrjbm",
+    "- Junior Handler (6-11) mixed => TBC"
+  ],
+  "coverage": {
+    "coveredCount": 3,
+    "totalCount": 3,
+    "allCovered": true,
+    "items": [
+      {
+        "label": "Breed Classes",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 14,
+        "judges": [
+          "Yzzo Hrygkrjbm"
+        ]
+      },
+      {
+        "label": "Breed Classes",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 14,
+        "judges": [
+          "Yzzo Hrygkrjbm"
+        ]
+      },
+      {
+        "label": "German Shepherd Dog",
+        "sex": null,
+        "isSpecialAwards": false,
+        "classCount": 1,
+        "judges": [
+          "XMG"
+        ]
+      }
+    ]
+  },
+  "critique": [
+    "XMG",
+    "Yzzo Hrygkrjbm"
+  ],
+  "conflicts": [
+    {
+      "judge": "Yzzo Hrygkrjbm",
+      "conflict": true
+    },
+    {
+      "judge": "XMG",
+      "conflict": true
+    }
+  ],
+  "awards": {
+    "best_dog": null,
+    "reserve_best_dog": null,
+    "best_bitch": null,
+    "reserve_best_bitch": null,
+    "dog_cc": null,
+    "bitch_cc": null,
+    "best_of_breed": null,
+    "best_puppy_in_breed": null,
+    "best_veteran_in_breed": null
+  },
+  "resultsSheet": {
+    "judges": [
+      "Yzzo Hrygkrjbm",
+      "XMG"
+    ],
+    "jhJudges": []
+  },
+  "svResults": {
+    "breed": [
+      "Yzzo Hrygkrjbm",
+      "XMG"
+    ],
+    "jh": []
+  }
+}

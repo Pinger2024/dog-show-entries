@@ -1,0 +1,168 @@
+{
+  "offers": [
+    {
+      "judge": "Wnubgsbp Tcbm Dfzv Oz",
+      "breedLine": "German Shepherd Dog",
+      "classificationLine": "German Shepherd Dog Dogs & Bitches classes / Junior Handling",
+      "terms": {
+        "version": 1,
+        "invitationParagraphs": [
+          "In accepting this invitation you agree to be bound by Royal Kennel Club Rules and Regulations and the Royal Kennel Club Code of Best Practice for Judges. In doing so you also recognise that you are obliged to notify us in writing of any change in your personal circumstances or additional information which may affect your ability and standing to fulfil this judging appointment.",
+          "You should also note that we reserve the right to cancel this contract before the date of the show if there is a change in your circumstances, which in our reasonable opinion would adversely affect your ability to fulfil the appointment."
+        ],
+        "societyTerms": [
+          "The Judge confirms that they are at Level 4 or above of the Royal Kennel Club Judges Education Programme (JEP) for this breed (German Shepherd Dog). This does not apply to a judge who lives overseas.",
+          "From accepting this offer, the Judge will not accept any other appointment to judge this breed (German Shepherd Dog) before the date of this show.",
+          "The Judge must tell the Society of every appointment to judge this breed (German Shepherd Dog) that they have already agreed to. The Judge does this when accepting."
+        ],
+        "alreadyAgreedQuestion": "Have you already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show?",
+        "alreadyAgreedNotice": "When you accept, you will be asked whether you have already agreed to judge this breed (German Shepherd Dog) anywhere before the date of this show."
+      }
+    }
+  ],
+  "catalogue": {
+    "snapshotHash": "7da1cbea6b2a297cb1730e0344c03fd9a6a3fe2a7a00ab39be8ddca2a1865fbe",
+    "judgeDisplayList": [
+      "Dogs & Bitches — Wnubgsbp Tcbm Dfzv Oz",
+      "Junior Handling — Wnubgsbp Tcbm Dfzv Oz"
+    ],
+    "judgeList": [
+      {
+        "name": "Wnubgsbp Tcbm Dfzv Oz",
+        "displayName": "Wnubgsbp Tcbm Dfzv Oz",
+        "roles": [
+          "Dogs & Bitches",
+          "Junior Handling"
+        ]
+      }
+    ],
+    "judgesByBreedName": {
+      "German Shepherd Dog": "Wnubgsbp Tcbm Dfzv Oz"
+    },
+    "judgeRingNumbers": null
+  },
+  "scheduleJudges": [
+    {
+      "name": "Wnubgsbp Tcbm Dfzv Oz",
+      "affix": null,
+      "breeds": [
+        "German Shepherd Dog"
+      ],
+      "sex": null,
+      "role": "Dogs & Bitches",
+      "displayLabel": "Dogs & Bitches — Wnubgsbp Tcbm Dfzv Oz"
+    },
+    {
+      "name": "Wnubgsbp Tcbm Dfzv Oz",
+      "affix": null,
+      "breeds": [],
+      "sex": null,
+      "role": "Junior Handling",
+      "displayLabel": "Junior Handling — Wnubgsbp Tcbm Dfzv Oz"
+    }
+  ],
+  "classJudges": [
+    "1 Veteran mixed => Wnubgsbp Tcbm Dfzv Oz",
+    "- JHA Handling (6-11) mixed => Wnubgsbp Tcbm Dfzv Oz",
+    "- JHA Handling (12-16) mixed => Wnubgsbp Tcbm Dfzv Oz",
+    "2 Minor Puppy dog => Wnubgsbp Tcbm Dfzv Oz",
+    "3 Puppy dog => Wnubgsbp Tcbm Dfzv Oz",
+    "4 Junior dog => Wnubgsbp Tcbm Dfzv Oz",
+    "5 Special Long Coat Junior dog => Wnubgsbp Tcbm Dfzv Oz",
+    "6 Yearling dog => Wnubgsbp Tcbm Dfzv Oz",
+    "7 Special Long Coat Yearling dog => Wnubgsbp Tcbm Dfzv Oz",
+    "8 Post Graduate dog => Wnubgsbp Tcbm Dfzv Oz",
+    "9 Limit dog => Wnubgsbp Tcbm Dfzv Oz",
+    "10 Special Long Coat Open dog => Wnubgsbp Tcbm Dfzv Oz",
+    "11 Open dog => Wnubgsbp Tcbm Dfzv Oz",
+    "12 Minor Puppy bitch => Wnubgsbp Tcbm Dfzv Oz",
+    "13 Puppy bitch => Wnubgsbp Tcbm Dfzv Oz",
+    "14 Junior bitch => Wnubgsbp Tcbm Dfzv Oz",
+    "15 Special Long Coat Junior bitch => Wnubgsbp Tcbm Dfzv Oz",
+    "16 Yearling bitch => Wnubgsbp Tcbm Dfzv Oz",
+    "17 Special Long Coat Yearling bitch => Wnubgsbp Tcbm Dfzv Oz",
+    "18 Post Graduate bitch => Wnubgsbp Tcbm Dfzv Oz",
+    "19 Limit bitch => Wnubgsbp Tcbm Dfzv Oz",
+    "20 Special Long Coat Open bitch => Wnubgsbp Tcbm Dfzv Oz",
+    "21 Open bitch => Wnubgsbp Tcbm Dfzv Oz"
+  ],
+  "coverage": {
+    "coveredCount": 4,
+    "totalCount": 4,
+    "allCovered": true,
+    "items": [
+      {
+        "label": "Breed Classes",
+        "sex": "dog",
+        "isSpecialAwards": false,
+        "classCount": 10,
+        "judges": [
+          "Wnubgsbp Tcbm Dfzv Oz"
+        ]
+      },
+      {
+        "label": "German Shepherd Dog",
+        "sex": null,
+        "isSpecialAwards": false,
+        "classCount": 1,
+        "judges": [
+          "Wnubgsbp Tcbm Dfzv Oz"
+        ]
+      },
+      {
+        "label": "Junior Handling",
+        "sex": null,
+        "isSpecialAwards": false,
+        "classCount": 2,
+        "judges": [
+          "Wnubgsbp Tcbm Dfzv Oz"
+        ]
+      },
+      {
+        "label": "Breed Classes",
+        "sex": "bitch",
+        "isSpecialAwards": false,
+        "classCount": 10,
+        "judges": [
+          "Wnubgsbp Tcbm Dfzv Oz"
+        ]
+      }
+    ]
+  },
+  "critique": [
+    "Wnubgsbp Tcbm Dfzv Oz"
+  ],
+  "conflicts": [
+    {
+      "judge": "Wnubgsbp Tcbm Dfzv Oz",
+      "conflict": true
+    }
+  ],
+  "awards": {
+    "best_dog": "Wnubgsbp Tcbm Dfzv Oz",
+    "reserve_best_dog": "Wnubgsbp Tcbm Dfzv Oz",
+    "best_bitch": "Wnubgsbp Tcbm Dfzv Oz",
+    "reserve_best_bitch": "Wnubgsbp Tcbm Dfzv Oz",
+    "dog_cc": "Wnubgsbp Tcbm Dfzv Oz",
+    "bitch_cc": "Wnubgsbp Tcbm Dfzv Oz",
+    "best_of_breed": "Wnubgsbp Tcbm Dfzv Oz",
+    "best_puppy_in_breed": "Wnubgsbp Tcbm Dfzv Oz",
+    "best_veteran_in_breed": "Wnubgsbp Tcbm Dfzv Oz"
+  },
+  "resultsSheet": {
+    "judges": [
+      "Wnubgsbp Tcbm Dfzv Oz"
+    ],
+    "jhJudges": [
+      "Wnubgsbp Tcbm Dfzv Oz"
+    ]
+  },
+  "svResults": {
+    "breed": [
+      "Wnubgsbp Tcbm Dfzv Oz"
+    ],
+    "jh": [
+      "Wnubgsbp Tcbm Dfzv Oz"
+    ]
+  }
+}

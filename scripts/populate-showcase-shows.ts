@@ -5,6 +5,7 @@
  *
  * Run: npx tsx scripts/populate-showcase-shows.ts
  */
+import { assignmentValues } from '../src/lib/judging/assignment-values';
 import 'dotenv/config';
 import { db } from '@/server/db/index.js';
 import { eq, and, sql } from 'drizzle-orm';
@@ -260,8 +261,9 @@ async function main() {
   const gsd = getBreed('German Shepherd Dog');
 
   await db.insert(s.judgeAssignments).values([
-    { showId: show1Id, judgeId: judge1aId, breedId: gsd.id, ringId: ring1aId },
-    { showId: show1Id, judgeId: judge1bId, ringId: ring1bId }, // Long coat + JH
+    assignmentValues({ showId: show1Id, judgeId: judge1aId, kind: 'breed', breedId: gsd.id, ringId: ring1aId }),
+    // No breed, no sex: what every reader took for the Junior Handling judge.
+    assignmentValues({ showId: show1Id, judgeId: judge1bId, kind: 'junior_handling', ringId: ring1bId }), // Long coat + JH
   ]);
   console.log('  ✓ Judges: Mrs Elaine Robertson (GSD), Mr Keith Phillips (Long Coat/JH)');
 
@@ -441,8 +443,8 @@ async function main() {
 
   // Sundry items
   await db.insert(s.sundryItems).values([
-    { showId: show1Id, name: 'Catalogue', description: 'Official printed show catalogue', priceInPence: pence(3), maxPerOrder: 2, sortOrder: 1 },
-    { showId: show1Id, name: 'Car Parking', description: 'On-site parking permit', priceInPence: pence(5), maxPerOrder: 1, sortOrder: 2 },
+    { showId: show1Id, name: 'Catalogue', kind: 'printed_catalogue', description: 'Official printed show catalogue', priceInPence: pence(3), maxPerOrder: 2, sortOrder: 1 },
+    { showId: show1Id, name: 'Car Parking', kind: 'parking', description: 'On-site parking permit', priceInPence: pence(5), maxPerOrder: 1, sortOrder: 2 },
   ]);
 
   // Exhibitors, dogs, entries
@@ -729,12 +731,13 @@ async function main() {
     const breed = getBreed(breedInfo.name);
 
     // Judge assignment
-    await db.insert(s.judgeAssignments).values({
+    await db.insert(s.judgeAssignments).values(assignmentValues({
       showId: show2Id,
       judgeId: mbJudges[breedInfo.judge].id,
+      kind: 'breed',
       breedId: breed.id,
       ringId: ring2Ids[breedInfo.ring],
-    });
+    }));
 
     // Classes — separate sex
     for (const sex of ['dog', 'bitch'] as const) {
@@ -833,9 +836,9 @@ async function main() {
 
   // Sundry items
   await db.insert(s.sundryItems).values([
-    { showId: show2Id, name: 'Catalogue', description: 'Official Championship Show catalogue (176 pages)', priceInPence: pence(8), maxPerOrder: 3, sortOrder: 1 },
-    { showId: show2Id, name: 'VIP Ringside Pass', description: 'Priority ringside seating for both days', priceInPence: pence(25), maxPerOrder: 2, sortOrder: 2 },
-    { showId: show2Id, name: 'Breed Critique Booklet', description: 'Post-show judge critiques for your breed (posted)', priceInPence: pence(5), maxPerOrder: 1, sortOrder: 3 },
+    { showId: show2Id, name: 'Catalogue', kind: 'printed_catalogue', description: 'Official Championship Show catalogue (176 pages)', priceInPence: pence(8), maxPerOrder: 3, sortOrder: 1 },
+    { showId: show2Id, name: 'VIP Ringside Pass', kind: 'other', description: 'Priority ringside seating for both days', priceInPence: pence(25), maxPerOrder: 2, sortOrder: 2 },
+    { showId: show2Id, name: 'Breed Critique Booklet', kind: 'other', description: 'Post-show judge critiques for your breed (posted)', priceInPence: pence(5), maxPerOrder: 1, sortOrder: 3 },
   ]);
 
   // Create entries for the multi-breed show — 3 entries per breed (36 total)

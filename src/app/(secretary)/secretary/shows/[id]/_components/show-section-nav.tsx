@@ -10,11 +10,14 @@ import {
   FileText,
   FolderOpen,
   Handshake,
+  Image as ImageIcon,
   LayoutDashboard,
   ListChecks,
+  PawPrint,
   PoundSterling,
   Printer,
   Settings,
+  Shield,
   Ticket,
   Trophy,
   Users,
@@ -22,6 +25,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { trpc } from '@/lib/trpc';
+import { GROUPS_SECTION } from '../_lib/groups-section';
+import { useProgenyGroupsToConfirm } from './progeny-ready-reminder';
 import {
   Sheet,
   SheetContent,
@@ -29,17 +34,21 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 
+const SECTION_BADGE_TONES: Record<'fresh' | 'honey', string> = {
+  fresh: 'bg-se-fresh-soft text-se-fresh-deep',
+  honey: 'bg-se-honey-soft text-se-honey-deep',
+};
+
 type Section = {
   path: string;
   label: string;
   icon: LucideIcon;
   exact?: boolean;
-  hasBadge?: boolean;
 };
 
-const sections: Section[] = [
+const BASE_SECTIONS: Section[] = [
   { path: '', label: 'Secretary Tools', icon: LayoutDashboard, exact: true },
-  { path: '/checklist', label: 'Show Checklist', icon: ListChecks, hasBadge: true },
+  { path: '/checklist', label: 'Show Checklist', icon: ListChecks },
   { path: '/schedule', label: 'Schedule', icon: CalendarDays },
   { path: '/entries', label: 'Entries', icon: Ticket },
   { path: '/financial', label: 'Financial', icon: PoundSterling },
@@ -49,27 +58,16 @@ const sections: Section[] = [
   { path: '/reports', label: 'Reports', icon: FileText },
   { path: '/people', label: 'People', icon: Users },
   { path: '/sponsors', label: 'Sponsors', icon: Handshake },
-  { path: '/documents', label: 'Documents', icon: FolderOpen },
+  { path: '/adverts', label: 'Adverts', icon: ImageIcon },
+  { path: '/documents', label: 'Documents & Reports', icon: FolderOpen },
   { path: '/print-shop', label: 'Print Shop', icon: Printer },
 ];
 
-// Grouped for the mobile sheet
-const sectionGroups = [
-  {
-    label: 'Manage',
-    items: ['', '/checklist', '/schedule', '/entries', '/results'],
-  },
-  {
-    label: 'Finance & Print',
-    items: ['/financial', '/catalogue', '/catalogue-settings', '/reports', '/print-shop'],
-  },
-  {
-    label: 'Setup',
-    items: ['/people', '/sponsors', '/documents'],
-  },
+/** Regional (WUSV) shows only. */
+const WUSV_SECTIONS: Section[] = [
+  { ...GROUPS_SECTION, icon: PawPrint },
+  { path: '/wusv-classes', label: 'SV Classes', icon: Shield },
 ];
-
-const sectionMap = new Map(sections.map((s) => [s.path, s]));
 
 function isActive(section: Section, pathname: string, basePath: string): boolean {
   if (section.exact) {
@@ -78,10 +76,39 @@ function isActive(section: Section, pathname: string, basePath: string): boolean
   return pathname.startsWith(`${basePath}${section.path}`);
 }
 
-export function ShowSectionNav({ showId }: { showId: string }) {
+export function ShowSectionNav({ showId, isWusv = false }: { showId: string; isWusv?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const basePath = `/secretary/shows/${showId}`;
+
+  const sections: Section[] = isWusv
+    ? [...BASE_SECTIONS, ...WUSV_SECTIONS]
+    : BASE_SECTIONS;
+
+  const sectionMap = new Map(sections.map((s) => [s.path, s]));
+
+  const sectionGroups = [
+    {
+      label: 'Manage',
+      items: [
+        '',
+        '/checklist',
+        '/schedule',
+        '/entries',
+        ...(isWusv ? [GROUPS_SECTION.path] : []),
+        '/results',
+        ...(isWusv ? ['/wusv-classes'] : []),
+      ],
+    },
+    {
+      label: 'Finance & Print',
+      items: ['/financial', '/catalogue', '/catalogue-settings', '/reports', '/documents', '/print-shop'],
+    },
+    {
+      label: 'Setup',
+      items: ['/people', '/sponsors', '/adverts'],
+    },
+  ];
   const [open, setOpen] = useState(false);
 
   // Check for pending actions (accepted judges needing confirmation)
@@ -97,20 +124,27 @@ export function ShowSectionNav({ showId }: { showId: string }) {
   );
 
   const pendingActions = (judgeSummary?.summary.accepted ?? 0) + (judgeSummary?.summary.declined ?? 0);
+  const groupsToConfirm = useProgenyGroupsToConfirm(showId);
+
+  // The number on a section: how many things are waiting for her there.
+  const waitingCounts: Record<string, number> = {
+    '/checklist': pendingActions,
+    [GROUPS_SECTION.path]: groupsToConfirm,
+  };
 
   // Phase-aware badges for sections
-  function getSectionBadge(path: string): { label: string; color: string } | null {
+  function getSectionBadge(path: string): { label: string; tone: 'fresh' | 'honey' } | null {
     if (!phaseContext) return null;
     const { phase } = phaseContext;
 
     if (path === '/entries' && phase === 'entries_open') {
-      return { label: 'Live', color: 'bg-emerald-100 text-emerald-700' };
+      return { label: 'Live', tone: 'fresh' };
     }
     if (path === '/results' && phase === 'show_day') {
-      return { label: 'Recording', color: 'bg-emerald-100 text-emerald-700' };
+      return { label: 'Recording', tone: 'fresh' };
     }
     if (path === '/results' && phase === 'post_show' && !phaseContext.resultsPublished) {
-      return { label: 'Publish', color: 'bg-amber-100 text-amber-700' };
+      return { label: 'Publish', tone: 'honey' };
     }
     return null;
   }
@@ -118,11 +152,17 @@ export function ShowSectionNav({ showId }: { showId: string }) {
   // Find the currently active section
   const currentSection = sections.find((s) => isActive(s, pathname, basePath)) ?? sections[0];
   const CurrentIcon = currentSection.icon;
+  // On a phone the menu is closed, so its button carries the total waiting
+  // in the OTHER sections.
+  const waitingElsewhere = Object.entries(waitingCounts).reduce(
+    (sum, [path, n]) => (path === currentSection.path ? sum : sum + n),
+    0,
+  );
 
   return (
     <>
       {/* ─── Mobile: section picker button + bottom sheet ─── */}
-      <div className="md:hidden">
+      <div className="mb-4 lg:hidden">
         <button
           onClick={() => setOpen(true)}
           className="flex w-full items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left transition-colors active:bg-muted"
@@ -135,9 +175,9 @@ export function ShowSectionNav({ showId }: { showId: string }) {
             <p className="text-xs text-muted-foreground">Tap to switch section</p>
           </div>
           <ChevronDown className="size-4 text-muted-foreground" />
-          {currentSection.path !== '/checklist' && pendingActions > 0 && (
-            <span className="flex size-5 items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white">
-              {pendingActions > 9 ? '9+' : pendingActions}
+          {waitingElsewhere > 0 && (
+            <span className="flex size-5 items-center justify-center rounded-full bg-se-honey text-xs font-bold text-white">
+              {waitingElsewhere > 9 ? '9+' : waitingElsewhere}
             </span>
           )}
         </button>
@@ -159,7 +199,8 @@ export function ShowSectionNav({ showId }: { showId: string }) {
                       if (!section) return null;
                       const Icon = section.icon;
                       const active = isActive(section, pathname, basePath);
-                      const showBadge = section.hasBadge && pendingActions > 0 && !active;
+                      const waiting = waitingCounts[path] ?? 0;
+                      const showBadge = waiting > 0 && !active;
 
                       return (
                         <button
@@ -176,12 +217,12 @@ export function ShowSectionNav({ showId }: { showId: string }) {
                           )}
                         >
                           <Icon className="size-4 shrink-0" />
-                          <span className="truncate">{section.label}</span>
+                          <span className="min-w-0 leading-tight">{section.label}</span>
                           {(() => {
                             const phaseBadge = getSectionBadge(path);
                             if (phaseBadge && !active) {
                               return (
-                                <span className={`ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-xs font-medium ${phaseBadge.color}`}>
+                                <span className={cn("ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-xs font-semibold", SECTION_BADGE_TONES[phaseBadge.tone])}>
                                   {phaseBadge.label}
                                 </span>
                               );
@@ -189,8 +230,8 @@ export function ShowSectionNav({ showId }: { showId: string }) {
                             return null;
                           })()}
                           {showBadge && (
-                            <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white">
-                              {pendingActions > 9 ? '9+' : pendingActions}
+                            <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-se-honey text-xs font-bold text-white">
+                              {waiting > 9 ? '9+' : waiting}
                             </span>
                           )}
                         </button>
@@ -205,7 +246,7 @@ export function ShowSectionNav({ showId }: { showId: string }) {
       </div>
 
       {/* ─── Desktop: vertical sidebar nav ─── */}
-      <nav className="hidden w-48 shrink-0 md:block">
+      <nav className="hidden w-48 shrink-0 lg:sticky lg:top-6 lg:block lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
         <div className="sticky top-24 space-y-4">
           {sectionGroups.map((group) => (
             <div key={group.label}>
@@ -219,7 +260,8 @@ export function ShowSectionNav({ showId }: { showId: string }) {
                   const href = `${basePath}${path}`;
                   const active = isActive(section, pathname, basePath);
                   const Icon = section.icon;
-                  const showBadge = section.hasBadge && pendingActions > 0 && !active;
+                  const waiting = waitingCounts[path] ?? 0;
+                  const showBadge = waiting > 0 && !active;
 
                   return (
                     <Link
@@ -233,12 +275,12 @@ export function ShowSectionNav({ showId }: { showId: string }) {
                       )}
                     >
                       <Icon className="size-4 shrink-0" />
-                      <span className="truncate">{section.label}</span>
+                      <span className="min-w-0 leading-tight">{section.label}</span>
                       {(() => {
                         const phaseBadge = getSectionBadge(path);
                         if (phaseBadge && !active) {
                           return (
-                            <span className={`ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-xs font-medium ${phaseBadge.color}`}>
+                            <span className={cn("ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-xs font-semibold", SECTION_BADGE_TONES[phaseBadge.tone])}>
                               {phaseBadge.label}
                             </span>
                           );
@@ -246,8 +288,8 @@ export function ShowSectionNav({ showId }: { showId: string }) {
                         return null;
                       })()}
                       {showBadge && (
-                        <span className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white">
-                          {pendingActions > 9 ? '9+' : pendingActions}
+                        <span className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-se-honey text-xs font-bold text-white">
+                          {waiting > 9 ? '9+' : waiting}
                         </span>
                       )}
                     </Link>

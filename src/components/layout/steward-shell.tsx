@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { signOut } from 'next-auth/react';
+import { leaveRemi } from '@/lib/leave-remi';
 import {
   Eye,
   LogOut,
@@ -13,6 +13,8 @@ import {
 import { cn } from '@/lib/utils';
 import { isUuid } from '@/lib/slugify';
 import { Button } from '@/components/ui/button';
+import { StewardSignalStrip } from '@/components/steward/steward-outbox';
+import { Chip, Wordmark } from '@/components/show-experience/kit';
 
 interface StewardShellProps {
   user: {
@@ -67,7 +69,7 @@ export function StewardShell({ user, children }: StewardShellProps) {
     user.role === 'secretary' || user.role === 'admin';
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden">
+    <div className="flex min-h-screen flex-col overflow-x-clip">
       {/* Top header */}
       <header className="flex h-14 items-center justify-between border-b px-3 sm:px-4">
         <div className="flex items-center gap-2 min-w-0">
@@ -87,15 +89,12 @@ export function StewardShell({ user, children }: StewardShellProps) {
             </>
           ) : (
             <>
-              <Link
-                href="/"
-                className="font-serif text-xl font-bold tracking-tight text-primary"
-              >
-                Remi
+              <Link href="/">
+                <Wordmark size={19} />
               </Link>
-              <span className="rounded-md bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-700">
+              <Chip tone="fresh" className="h-auto px-2 py-0.5 text-xs">
                 Steward
-              </span>
+              </Chip>
             </>
           )}
         </div>
@@ -118,13 +117,15 @@ export function StewardShell({ user, children }: StewardShellProps) {
             variant="ghost"
             size="sm"
             className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground"
-            onClick={() => signOut({ callbackUrl: '/' })}
+            onClick={leaveRemi}
           >
             <LogOut className="size-4" />
             <span className="hidden sm:inline">Sign Out</span>
           </Button>
         </div>
       </header>
+
+      <StewardSignalStrip />
 
       {/* Main content — full width for phone-first */}
       <main className="min-w-0 flex-1 overflow-y-auto pb-24 md:pb-8">
@@ -145,7 +146,7 @@ export function StewardShell({ user, children }: StewardShellProps) {
               className={cn(
                 'flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[48px] py-2 text-xs sm:text-xs font-medium transition-colors',
                 isActive
-                  ? 'text-blue-600'
+                  ? 'text-primary'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >

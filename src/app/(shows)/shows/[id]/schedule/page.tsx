@@ -17,15 +17,21 @@ import {
 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { formatCurrency, parseLocalDate } from '@/lib/date-utils';
-import { showTypeLabels } from '@/lib/show-types';
+import { firstEntryFeeRows, lateEntrySurchargeSentence } from '@/lib/fee-wording';
+import { displayShowTypeLabel } from '@/lib/show-types';
+import { entryWindowOpen } from '@/lib/show-status';
+import { buildClassLabelMap, CLASS_SECTION_SCREEN_TITLES, sectionClasses } from '@/lib/class-labels';
+import { breedClassGroups, breedGroupJudgeNames } from './_lib/breed-class-groups';
+import { sortOfficers } from '@/components/schedule/shared/officers';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { SE_H } from '@/components/show-experience/tokens';
+import { cn } from '@/lib/utils';
 import type { ScheduleData } from '@/server/db/schema/shows';
-
-const showScopeLabels: Record<string, string> = {
-  general: 'All-Breed',
-  single_breed: 'Single Breed',
-};
+import { isSpecialAwardsClassesRow, type HasKind } from '@/lib/judging/kinds';
+import { judgeForClass } from '@/lib/judging/class-judge';
+import { judgesForPublicPage } from '@/lib/judging/public-judges';
+import { showScopeLabel } from '@/lib/show-scope';
 
 /** Normalise times like "9.30" or "8:30" → "9:30 AM" / "8:30 AM" */
 function formatTime(timeStr: string): string {
@@ -47,74 +53,68 @@ export default function SchedulePage({
   const { id } = use(params);
   const { data: show, isLoading } = trpc.shows.getById.useQuery({ id });
 
+  // Shared JHA/JHB resolver — non-JH classes display their classNumber,
+  // JH classes get JHA/JHB/... labels outside the RKC-licensed count.
+  const classLabelMap = useMemo(
+    () => buildClassLabelMap(show?.showClasses ?? [], show?.showRuleset),
+    [show?.showClasses, show?.showRuleset],
+  );
+
+  // Shared bucketing (lib/class-labels.ts) so the Special Award Classes
+  // pulled out of the by-breed grouping below and the dedicated SAC section
+  // (sacClasses, further down) can never disagree about which classes are
+  // special awards — one predicate-driven decision instead of two places
+  // independently filtering with `isSpecialAwardClass`.
+  const sectionedClasses = useMemo(
+    () => sectionClasses(show?.showClasses ?? [], (c) => c),
+    [show?.showClasses],
+  );
+  const specialAwardClassIds = useMemo(
+    () => new Set((sectionedClasses.find((s) => s.key === 'special')?.classes ?? []).map((c) => c.id)),
+    [sectionedClasses],
+  );
+
+  // Classes by breed, each breed split Mixed → Dog → Bitch → Junior Handling
+  // by the running-order owner (breedClassGroups → sectionClasses).
   const breedGroups = useMemo(() => {
-    if (!show?.showClasses) return [];
-    const map = new Map<string, {
-      groupSortOrder: number;
-      judgeNames: string[];
-      dogClasses: typeof show.showClasses;
-      bitchClasses: typeof show.showClasses;
-      combinedClasses: typeof show.showClasses;
-    }>();
+    // Each breed's "Judge:" line names whoever judges its classes — the one
+    // matcher (judgeForClass, src/lib/judging/class-judge.ts). It used to add
+    // every row naming the breed, and every row naming no breed to EVERY
+    // breed: on a multi-breed show the Pug judge read as the Pekingese judge.
+    const whoJudges = show ? judgeForClass(show, show.judgeAssignments ?? []) : () => null;
+    return breedClassGroups(show ?? {}, show?.showClasses ?? [], specialAwardClassIds).map((g) => ({
+      ...g,
+      judgeNames: breedGroupJudgeNames(g, whoJudges),
+    }));
+  }, [show, specialAwardClassIds]);
 
-    for (const sc of show.showClasses) {
-      const breedName = sc.breed?.name ?? 'Any Breed';
-      if (!map.has(breedName)) {
-        map.set(breedName, {
-          groupSortOrder: sc.breed?.group?.sortOrder ?? 999,
-          judgeNames: [],
-          dogClasses: [],
-          bitchClasses: [],
-          combinedClasses: [],
-        });
-      }
-      const group = map.get(breedName)!;
-      const sex = sc.classDefinition?.sex;
-      if (sex === 'dog') group.dogClasses.push(sc);
-      else if (sex === 'bitch') group.bitchClasses.push(sc);
-      else group.combinedClasses.push(sc);
-    }
+  // Special Award Classes — surface as a dedicated section after the
+  // breed classes, with letter labels and the lunch-break preamble.
+  const sacClasses = useMemo(
+    () => sectionedClasses.find((s) => s.key === 'special')?.classes ?? [],
+    [sectionedClasses],
+  );
 
-    // Attach judge names from assignments
-    for (const ja of show.judgeAssignments ?? []) {
-      const breedName = ja.breed?.name;
-      const judgeName = ja.judge?.name;
-      if (breedName && judgeName && map.has(breedName)) {
-        const group = map.get(breedName)!;
-        if (!group.judgeNames.includes(judgeName)) {
-          group.judgeNames.push(judgeName);
-        }
-      } else if (!breedName && judgeName) {
-        // All-breeds judge — add to every breed
-        for (const group of map.values()) {
-          if (!group.judgeNames.includes(judgeName)) {
-            group.judgeNames.push(judgeName);
-          }
-        }
-      }
-    }
-
-    return Array.from(map.entries())
-      .sort(([a, aData], [b, bData]) => {
-        if (aData.groupSortOrder !== bData.groupSortOrder)
-          return aData.groupSortOrder - bData.groupSortOrder;
-        return a.localeCompare(b);
-      });
-  }, [show?.showClasses, show?.judgeAssignments]);
-
-  // Unique judges
-  const judges = useMemo(() => {
-    if (!show?.judgeAssignments) return [];
-    const seen = new Map<string, string[]>();
-    for (const ja of show.judgeAssignments) {
+  // The SAC judge sits in a separate assignment lane — pull names from
+  // the show's judgeAssignments where the assignment is tagged as the
+  // Special Awards Classes judge.
+  const sacJudgeNames = useMemo(() => {
+    if (!show?.judgeAssignments) return [] as string[];
+    const seen = new Set<string>();
+    for (const ja of show.judgeAssignments as Array<HasKind & {
+      judge?: { name?: string | null } | null;
+    }>) {
+      if (!isSpecialAwardsClassesRow(ja)) continue;
       const name = ja.judge?.name;
-      if (!name) continue;
-      if (!seen.has(name)) seen.set(name, []);
-      const breed = ja.breed?.name;
-      if (breed) seen.get(name)!.push(breed);
+      if (name) seen.add(name);
     }
-    return Array.from(seen.entries()).map(([name, breeds]) => ({ name, breeds }));
+    return Array.from(seen);
   }, [show?.judgeAssignments]);
+
+  const judges = useMemo(
+    () => (show ? judgesForPublicPage(show, show.judgeAssignments ?? [], show.showClasses ?? []) : []),
+    [show],
+  );
 
   if (isLoading) {
     return (
@@ -142,6 +142,8 @@ export default function SchedulePage({
     acceptsPostalEntries?: boolean;
     scheduleData?: ScheduleData | null;
     firstEntryFee?: number | null;
+    firstEntryFeeCc?: number | null;
+    firstEntryFeeVariety?: number | null;
     subsequentEntryFee?: number | null;
     nfcEntryFee?: number | null;
     juniorHandlerFee?: number | null;
@@ -164,15 +166,15 @@ export default function SchedulePage({
       <div>
         <div className="flex flex-wrap items-center gap-2 mb-2">
           <Badge variant="secondary" className="text-xs">
-            {showTypeLabels[show.showType] ?? show.showType}
+            {displayShowTypeLabel(show.showType, show.showRuleset)}
           </Badge>
           {show.showScope && (
             <Badge variant="outline" className="text-xs">
-              {showScopeLabels[show.showScope] ?? show.showScope}
+              {showScopeLabel(show.showScope)}
             </Badge>
           )}
         </div>
-        <h1 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
+        <h1 className={cn(SE_H, 'text-2xl sm:text-3xl')}>
           {show.name}
         </h1>
         <p className="mt-1 text-muted-foreground">
@@ -200,12 +202,14 @@ export default function SchedulePage({
             View Full Schedule PDF
           </a>
         </Button>
-        <Button variant="outline" className="min-h-[2.75rem] flex-1" asChild>
-          <Link href={`${showPath}/enter`}>
-            <Ticket className="size-4" />
-            Enter This Show
-          </Link>
-        </Button>
+        {entryWindowOpen(show) && (
+          <Button variant="outline" className="min-h-[2.75rem] flex-1" asChild>
+            <Link href={`${showPath}/enter`}>
+              <Ticket className="size-4" />
+              Enter This Show
+            </Link>
+          </Button>
+        )}
       </div>
 
       {/* ── Timing ── */}
@@ -231,9 +235,18 @@ export default function SchedulePage({
         <section>
           <SectionHeading icon={PoundSterling} title="Entry Fees" />
           <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
-            {showAny.firstEntryFee != null && (
-              <InfoCard label="First Entry" value={formatCurrency(showAny.firstEntryFee)} />
-            )}
+            {/* ONE owner for first-entry wording (fee bands): lib/fee-wording.
+                No bands: the one "First Entry" card, as before. */}
+            {firstEntryFeeRows(
+              {
+                firstEntryFee: showAny.firstEntryFee ?? null,
+                firstEntryFeeCc: showAny.firstEntryFeeCc,
+                firstEntryFeeVariety: showAny.firstEntryFeeVariety,
+              },
+              [],
+            ).map((row, _i, rows) => (
+              <InfoCard key={row.label} label={rows.length === 1 ? 'First Entry' : row.label} value={formatCurrency(row.pence)} />
+            ))}
             {showAny.subsequentEntryFee != null && (
               <InfoCard label="Subsequent" value={formatCurrency(showAny.subsequentEntryFee)} />
             )}
@@ -244,6 +257,10 @@ export default function SchedulePage({
               <InfoCard label="Junior Handler" value={formatCurrency(showAny.juniorHandlerFee)} />
             )}
           </div>
+          {/* Late online entry surcharge — ONE owner for its wording: lib/fee-wording. */}
+          {lateEntrySurchargeSentence(show) && (
+            <p className="mt-2 text-sm text-foreground">{lateEntrySurchargeSentence(show)}</p>
+          )}
           {show.entryCloseDate && (
             <p className="mt-2 text-xs text-muted-foreground">
               Entries close: {format(new Date(show.entryCloseDate), 'd MMMM yyyy')}
@@ -261,17 +278,13 @@ export default function SchedulePage({
           <SectionHeading icon={Gavel} title="Judges" />
           <div className="space-y-2">
             {judges.map((judge) => (
-              <div key={judge.name} className="flex items-start gap-3 rounded-lg border p-3">
+              <div key={judge.id} className="flex items-start gap-3 rounded-lg border p-3">
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
                   <Gavel className="size-3.5 text-primary" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold">{judge.name}</p>
-                  {judge.breeds.length > 0 && (
-                    <p className="text-xs text-muted-foreground">
-                      {judge.breeds.join(', ')}
-                    </p>
-                  )}
+                  <p className="text-xs text-muted-foreground">{judge.role}</p>
                 </div>
               </div>
             ))}
@@ -284,37 +297,71 @@ export default function SchedulePage({
         <section>
           <SectionHeading icon={Ticket} title="Classes" />
           <div className="space-y-6">
-            {breedGroups.map(([breedName, group]) => (
-              <div key={breedName}>
+            {breedGroups.map((group) => (
+              <div key={group.breedName}>
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="font-serif text-base font-bold">{breedName}</h3>
+                  <h3 className="font-serif text-base font-bold">{group.breedName}</h3>
                   {group.judgeNames.length > 0 && (
                     <span className="text-xs text-muted-foreground">
-                      Judge: {group.judgeNames.join(', ')}
+                      {group.judgeNames.length === 1 ? 'Judge' : 'Judges'}: {group.judgeNames.join(', ')}
                     </span>
                   )}
                 </div>
 
-                {/* Dog classes */}
-                {group.dogClasses.length > 0 && (
-                  <ClassList label="Dog Classes" classes={group.dogClasses} />
-                )}
-
-                {/* Bitch classes */}
-                {group.bitchClasses.length > 0 && (
-                  <ClassList label="Bitch Classes" classes={group.bitchClasses} />
-                )}
-
-                {/* Combined / unsexed classes */}
-                {group.combinedClasses.length > 0 && (
+                {/* A breed with only mixed classes needs no heading */}
+                {group.sections.map((section) => (
                   <ClassList
-                    label={group.dogClasses.length > 0 || group.bitchClasses.length > 0 ? 'Open to Dog & Bitch' : undefined}
-                    classes={group.combinedClasses}
+                    key={section.key}
+                    label={group.sections.length === 1 && section.key === 'mixed' ? undefined : CLASS_SECTION_SCREEN_TITLES[section.key]}
+                    classes={section.classes}
+                    labelMap={classLabelMap}
                   />
-                )}
+                ))}
               </div>
             ))}
           </div>
+        </section>
+      )}
+
+      {/* ── Special Award Classes ── */}
+      {sacClasses.length > 0 && (
+        <section>
+          <SectionHeading icon={Ticket} title="Special Award Classes" />
+          <p className="text-xs text-muted-foreground mb-2">
+            To be held during the lunch break.
+            {sacJudgeNames.length > 0 && (
+              <> Judge: <span className="font-semibold">{sacJudgeNames.join(', ')}</span>.</>
+            )}
+          </p>
+          <div className="space-y-1">
+            {sacClasses
+              .toSorted((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+              .map((sc) => {
+                const display = classLabelMap.get(sc.id);
+                const baseName = (sc.classDefinition?.name ?? '').replace(
+                  /^Special Award Class\s*-\s*/,
+                  'Special Award ',
+                );
+                return (
+                  <div key={sc.id} className="flex items-baseline gap-2 py-1 text-sm">
+                    {display && (
+                      <span className="w-8 shrink-0 text-right text-xs font-bold text-muted-foreground">
+                        {display}
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <span className="font-medium">{baseName} Dog or Bitch</span>
+                      {sc.classDefinition?.description && (
+                        <span className="ml-1.5 text-xs text-muted-foreground">— {sc.classDefinition.description}</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+          <p className="mt-3 text-xs italic text-muted-foreground leading-relaxed">
+            Special Awards are scheduled by kind permission of the Royal Kennel Club to enable aspiring judges to gain more experience. Exhibits beaten in Special Awards but unbeaten in the main show classes are deemed to remain unbeaten when competing for Best in Show in the main show. Entries must be made on the entry form in the usual way.
+          </p>
         </section>
       )}
 
@@ -323,7 +370,7 @@ export default function SchedulePage({
         <section>
           <SectionHeading icon={Users} title="Officers" />
           <div className="grid gap-2 grid-cols-1 sm:grid-cols-2">
-            {sd.officers.map((officer, i) => (
+            {sortOfficers(sd.officers).map((officer, i) => (
               <div key={i} className="rounded-lg border p-3">
                 <p className="text-xs font-medium text-muted-foreground">{officer.position}</p>
                 <p className="text-sm font-semibold">{officer.name}</p>
@@ -373,12 +420,14 @@ export default function SchedulePage({
 
       {/* ── Download PDF + Enter ── */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center border-t pt-6">
-        <Button asChild className="min-h-[2.75rem]">
-          <Link href={`${showPath}/enter`}>
-            <Ticket className="size-4" />
-            Enter This Show
-          </Link>
-        </Button>
+        {entryWindowOpen(show) && (
+          <Button asChild className="min-h-[2.75rem]">
+            <Link href={`${showPath}/enter`}>
+              <Ticket className="size-4" />
+              Enter This Show
+            </Link>
+          </Button>
+        )}
         <Button variant="outline" className="min-h-[2.75rem]" asChild>
           <a href={`/api/schedule/${show.id}`} target="_blank" rel="noopener noreferrer">
             <Download className="size-4" />
@@ -410,7 +459,19 @@ function InfoCard({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ClassList({ label, classes }: { label?: string; classes: { id: string; classNumber?: number | null; classDefinition?: { name?: string | null; description?: string | null } | null }[] }) {
+function ClassList({
+  label,
+  classes,
+  labelMap,
+}: {
+  label?: string;
+  classes: {
+    id: string;
+    classNumber?: number | null;
+    classDefinition?: { name?: string | null; description?: string | null } | null;
+  }[];
+  labelMap: Map<string, string>;
+}) {
   return (
     <div className="mb-3">
       {label && (
@@ -419,21 +480,24 @@ function ClassList({ label, classes }: { label?: string; classes: { id: string; 
       <div className="space-y-1">
         {classes
           .toSorted((a, b) => (a.classNumber ?? 999) - (b.classNumber ?? 999))
-          .map((cls) => (
-            <div key={cls.id} className="flex items-baseline gap-2 py-1 text-sm">
-              {cls.classNumber != null && (
-                <span className="w-6 shrink-0 text-right text-xs font-bold text-muted-foreground">
-                  {cls.classNumber}
-                </span>
-              )}
-              <div className="min-w-0">
-                <span className="font-medium">{cls.classDefinition?.name ?? 'Class'}</span>
-                {cls.classDefinition?.description && (
-                  <span className="ml-1.5 text-xs text-muted-foreground">— {cls.classDefinition.description}</span>
+          .map((cls) => {
+            const display = labelMap.get(cls.id);
+            return (
+              <div key={cls.id} className="flex items-baseline gap-2 py-1 text-sm">
+                {display && (
+                  <span className="w-8 shrink-0 text-right text-xs font-bold text-muted-foreground">
+                    {display}
+                  </span>
                 )}
+                <div className="min-w-0">
+                  <span className="font-medium">{cls.classDefinition?.name ?? 'Class'}</span>
+                  {cls.classDefinition?.description && (
+                    <span className="ml-1.5 text-xs text-muted-foreground">— {cls.classDefinition.description}</span>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
       </div>
     </div>
   );

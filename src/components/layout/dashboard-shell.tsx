@@ -1,8 +1,9 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { signOut } from 'next-auth/react';
+import { leaveRemi } from '@/lib/leave-remi';
 import {
   LayoutDashboard,
   Dog,
@@ -21,11 +22,16 @@ import {
   Activity,
   ListTodo,
   Rss,
+  Calculator,
+  Receipt,
+  Building2,
+  Trophy,
 } from 'lucide-react';
 import { isUuid } from '@/lib/slugify';
 import { cn } from '@/lib/utils';
 import { getInitials } from '@/lib/user-utils';
 import { getBreadcrumbs } from '@/lib/nav-utils';
+import { demoFeatureOn } from '@/lib/demo-features';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
@@ -46,17 +52,26 @@ const personalNavItems = [
   { href: '/dogs', label: 'My Dogs', mobileLabel: 'Dogs', icon: Dog },
   { href: '/entries', label: 'My Entries', mobileLabel: 'Entries', icon: Ticket },
   { href: '/browse', label: 'Find a Show', mobileLabel: 'Shows', icon: CalendarDays },
+  // Sidebar only — the phone's bottom bar has no room for a sixth tab; on a
+  // phone the "Live now" banner on Home and Shows takes people to results.
+  { href: '/results', label: 'Results', mobileLabel: 'Results', icon: Trophy, sidebarOnly: true },
   { href: '/feed', label: 'My Feed', mobileLabel: 'Feed', icon: Rss },
 ];
 
 const adminNavItems = [
   { href: '/admin', label: 'Overview', mobileLabel: 'Admin', icon: Activity },
+  { href: '/admin/shows', label: 'All Shows', mobileLabel: 'Shows', icon: CalendarDays },
+  ...(demoFeatureOn('clubsToContact')
+    ? [{ href: '/admin/prospects', label: 'Clubs to contact', mobileLabel: 'Clubs', icon: Building2 }]
+    : []),
   { href: '/admin/users', label: 'Users', mobileLabel: 'Users', icon: Users },
   { href: '/feedback', label: 'Feedback', mobileLabel: 'Feedback', icon: Inbox },
   { href: '/backlog', label: 'Backlog', mobileLabel: 'Backlog', icon: ListTodo },
   { href: '/admin/applications', label: 'Applications', mobileLabel: 'Apps', icon: ClipboardCheck },
   { href: '/admin/invitations', label: 'Invitations', mobileLabel: 'Invites', icon: UserPlus },
   { href: '/admin/reference-data', label: 'Reference Data', mobileLabel: 'Ref Data', icon: Database },
+  { href: '/admin/calculator', label: 'Calculator', mobileLabel: 'Calc', icon: Calculator },
+  { href: '/admin/invoices', label: 'Invoices', mobileLabel: 'Invoices', icon: Receipt },
 ];
 
 /** Mobile bottom bar: admin uses same items as sidebar (scrollable if needed) */
@@ -65,7 +80,7 @@ const adminMobileItems = adminNavItems;
 // Paths that are "top-level" — no back button shown
 const rootPaths = new Set([
   '/dashboard', '/dogs', '/entries', '/browse', '/feed', '/settings', '/apply',
-  '/admin', '/admin/users', '/admin/applications', '/admin/invitations', '/admin/reference-data',
+  '/admin', '/admin/shows', '/admin/users', '/admin/applications', '/admin/invitations', '/admin/reference-data', '/admin/calculator', '/admin/invoices', '/admin/prospects',
   '/feedback', '/backlog',
 ]);
 
@@ -91,9 +106,17 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
   const breadcrumbs = getBreadcrumbs(pathname);
   const parentPath = getParentPath(pathname);
   const mobileTitle = getMobileTitle(pathname);
+  const isAdmin = user.role === 'admin';
+  const activeTabRef = useRef<HTMLAnchorElement | null>(null);
+  // Keep the admin's current tab in view on the scrolling phone bar.
+  // Admin only: the exhibitor bar does not scroll, so it must not be asked to.
+  useEffect(() => {
+    if (!isAdmin) return;
+    activeTabRef.current?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [pathname, isAdmin]);
 
   return (
-    <div className="flex min-h-screen overflow-x-hidden">
+    <div className="flex min-h-screen overflow-x-clip">
       {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 border-r bg-sidebar md:flex md:flex-col sticky top-0 h-screen overflow-y-auto">
         {/* Sidebar header */}
@@ -204,7 +227,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
             Settings
           </Link>
           <button
-            onClick={() => signOut({ callbackUrl: '/' })}
+            onClick={leaveRemi}
             className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-[0.9375rem] font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
           >
             <LogOut className="size-5" />
@@ -264,7 +287,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
           </div>
           <div className="flex items-center gap-1.5">
             {(user.role === 'secretary' || user.role === 'admin' || user.role === 'steward') && (
-              <RoleSwitcherCompact activeView="exhibitor" showSteward={user.role === 'steward' || user.role === 'secretary' || user.role === 'admin'} />
+              <RoleSwitcherCompact activeView="exhibitor" showSteward={user.role === 'steward' || user.role === 'secretary' || user.role === 'admin'} preferRole={user.role} />
             )}
             <Button variant="ghost" size="sm" className="size-11" asChild>
               <Link href="/settings" aria-label="Settings">
@@ -275,7 +298,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
               variant="ghost"
               size="sm"
               className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground"
-              onClick={() => signOut({ callbackUrl: '/' })}
+              onClick={leaveRemi}
             >
               <LogOut className="size-4" />
               <span className="sr-only sm:not-sr-only">Sign Out</span>
@@ -285,14 +308,22 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
 
         {/* Page content */}
         <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-7xl px-2 py-4 pb-28 sm:px-4 sm:py-6 md:pb-8 lg:px-8">
+          {/* Full available width — matches secretary-shell; no centred cap
+              on the work surfaces (Michael, 2026-08-03). */}
+          <div className="px-2 py-4 pb-28 sm:px-4 sm:py-6 md:pb-8 lg:px-8">
             {children}
           </div>
         </main>
 
         {/* Mobile bottom tab bar */}
-        <nav className="fixed bottom-0 left-0 right-0 z-50 flex border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
-          {(user.role === 'admin' ? adminMobileItems : personalNavItems).map((item) => {
+        <nav
+          className={cn(
+            'fixed bottom-0 left-0 right-0 z-50 flex border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden',
+            // An admin has too many tabs for a phone: scroll sideways, no scrollbar.
+            isAdmin && 'overflow-x-auto scrollbar-hide',
+          )}
+        >
+          {(isAdmin ? adminMobileItems : personalNavItems.filter((item) => !('sidebarOnly' in item))).map((item) => {
             const isActive =
               item.href === '/admin'
                 ? pathname === '/admin'
@@ -302,8 +333,11 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
               <Link
                 key={item.href}
                 href={item.href}
+                ref={isActive ? activeTabRef : undefined}
                 className={cn(
-                  'flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[48px] py-2 text-xs sm:text-xs font-medium transition-colors',
+                  isAdmin
+                    ? 'flex flex-none w-[4.25rem] flex-col items-center justify-center gap-0.5 min-h-[48px] py-2 text-xs font-medium whitespace-nowrap transition-colors'
+                    : 'flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[48px] py-2 text-xs sm:text-xs font-medium transition-colors',
                   isActive
                     ? 'text-primary'
                     : 'text-muted-foreground hover:text-foreground'

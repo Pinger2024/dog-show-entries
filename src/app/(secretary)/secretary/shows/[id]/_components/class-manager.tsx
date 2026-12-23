@@ -14,6 +14,7 @@ import {
   GripVertical,
   Hash,
   Loader2,
+  Pencil,
   Plus,
   Trash2,
   TriangleAlert,
@@ -23,7 +24,13 @@ import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { formatCurrency, penceToPoundsString, poundsToPence } from '@/lib/date-utils';
 import { cn } from '@/lib/utils';
-import { CLASS_TEMPLATES, getRelevantTemplates } from '@/lib/class-templates';
+import { getRelevantTemplates } from '@/lib/class-templates';
+import { classKindAtShow, classNameAllowedAtShow } from '@/lib/class-allowed';
+import { varietyNeedsGroup } from '@/lib/variety-class';
+import { svCoatDisplayName } from '@/lib/class-labels';
+import { buildClassManagerGroups } from '../_lib/class-manager-groups';
+import { classOrderContext, numberShowClasses, orderAfterDrag } from '@/lib/class-order';
+import { missingChampionshipClasses } from '@/lib/championship-class-requirements';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -39,7 +46,9 @@ import { Badge } from '@/components/ui/badge';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
@@ -59,18 +68,23 @@ import {
 interface ClassManagerProps {
   showId: string;
   showType: string;
+  showScope?: string;
+  showRuleset?: string | null;
+  showBreeds?: { breedId: string; displayOrder: number }[];
   classes: {
     id: string;
     entryFee: number;
     sex: 'dog' | 'bitch' | null;
     sortOrder: number;
     classNumber?: number | null;
-    classDefinition?: { name: string; type: string } | null;
+    classGroup?: string | null;
+    breedId?: string | null;
+    classDefinition?: { name: string; type: string; sortOrder?: number | null } | null;
     breed?: { name: string; group?: { name: string; sortOrder: number } | null } | null;
   }[];
 }
 
-export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
+export function ClassManager({ showId, showType, showScope, showRuleset, showBreeds, classes }: ClassManagerProps) {
   const [editingFees, setEditingFees] = useState<Record<string, string>>({});
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [hasInitializedCollapse, setHasInitializedCollapse] = useState(false);
@@ -78,6 +92,27 @@ export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
   const [optimisticOrder, setOptimisticOrder] = useState<Record<string, number> | null>(null);
   const [pendingAction, setPendingAction] = useState<{ message: string; action: () => void } | null>(null);
   const utils = trpc.useUtils();
+  const { data: breedGroupRows } = trpc.breeds.groups.useQuery();
+  // THE class order (lib/class-order.ts) — the same order Auto-number uses.
+  const orderCtx = useMemo(
+    () => classOrderContext({ showScope, showRuleset }, breedGroupRows ?? [], showBreeds),
+    [showScope, showRuleset, breedGroupRows, showBreeds],
+  );
+  const managesCcAllocations = showType === 'championship' && showScope !== 'single_breed' && showRuleset !== 'wusv';
+  const { data: ccBreedSettings = [] } = trpc.secretary.getShowBreedCcSettings.useQuery(
+    { showId },
+    { enabled: managesCcAllocations },
+  );
+  const ccMutation = trpc.secretary.setShowBreedCc.useMutation({
+    onSuccess: async () => {
+      await Promise.all([
+        utils.secretary.getShowBreedCcSettings.invalidate({ showId }),
+        utils.secretary.getPhaseBlockers.invalidate({ showId }),
+      ]);
+      toast.success('Challenge Certificate setting saved');
+    },
+    onError: (error) => toast.error(error.message || 'Could not save the Challenge Certificate setting'),
+  });
 
   const updateMutation = trpc.secretary.updateShowClass.useMutation({
     onSuccess: () => {
@@ -153,101 +188,26 @@ export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
   }
 
   // Hooks must come before early returns (Rules of Hooks)
+  // Optimistic: the order and numbers the server will save after a drag —
+  // the same owner (orderAfterDrag + numberShowClasses), so Junior Handling
+  // and Special Award Classes never flash a number they will not get.
   const effectiveClasses = useMemo(() => {
     if (!optimisticOrder) return classes;
+    const ids = Object.entries(optimisticOrder).sort((a, b) => a[1] - b[1]).map(([id]) => id);
+    const ordered = orderAfterDrag(classes, ids, orderCtx);
+    const numbers = numberShowClasses(ordered);
+    const position = new Map(ordered.map((c, i) => [c.id, i]));
     return classes.map((c) => ({
       ...c,
-      sortOrder: optimisticOrder[c.id] ?? c.sortOrder,
-      classNumber: optimisticOrder[c.id] != null ? optimisticOrder[c.id] + 1 : c.classNumber,
+      sortOrder: position.get(c.id) ?? c.sortOrder,
+      classNumber: numbers.get(c.id) ?? null,
     }));
-  }, [classes, optimisticOrder]);
+  }, [classes, optimisticOrder, orderCtx]);
 
-  const { isMultiBreed, grouped, breedGroupHeaders } = useMemo(() => {
-    const distinctBreeds = new Set(effectiveClasses.filter((c) => c.breed).map((c) => c.breed!.name));
-    const multiBreed = distinctBreeds.size >= 3;
-
-    type GroupEntry = { key: string; label: string; classes: typeof effectiveClasses };
-    const groups: GroupEntry[] = [];
-
-    // Maps group index → breed group header to insert before that section
-    const breedGroupHeaders = new Map<number, { name: string; breedCount: number }>();
-
-    if (multiBreed) {
-      const breedMap = new Map<string, { groupSort: number; groupName: string; classes: typeof effectiveClasses }>();
-      for (const sc of effectiveClasses) {
-        const breedName = sc.breed?.name ?? 'Other';
-        const entry = breedMap.get(breedName) ?? {
-          groupSort: sc.breed?.group?.sortOrder ?? 999,
-          groupName: sc.breed?.group?.name ?? 'Other',
-          classes: [],
-        };
-        entry.classes.push(sc);
-        breedMap.set(breedName, entry);
-      }
-
-      const sortedBreeds = [...breedMap.entries()].sort((a, b) => {
-        if (a[1].groupSort !== b[1].groupSort) return a[1].groupSort - b[1].groupSort;
-        return a[0].localeCompare(b[0]);
-      });
-
-      const sexRank = (s: string | null) => s === 'dog' ? 0 : s === 'bitch' ? 1 : 2;
-      let lastGroupName = '';
-      for (const [breedName, { groupName, classes: breedClasses }] of sortedBreeds) {
-        // Track group header positions
-        if (groupName !== lastGroupName) {
-          const breedsInGroup = sortedBreeds.filter(([, b]) => b.groupName === groupName).length;
-          breedGroupHeaders.set(groups.length, { name: groupName, breedCount: breedsInGroup });
-          lastGroupName = groupName;
-        }
-        const sorted = [...breedClasses].sort((a, b) => {
-          const ra = sexRank(a.sex), rb = sexRank(b.sex);
-          if (ra !== rb) return ra - rb;
-          return a.sortOrder - b.sortOrder;
-        });
-        groups.push({ key: `breed-${breedName}`, label: breedName, classes: sorted });
-      }
-    } else {
-      // Group by sex only (no sub-grouping by type) so classes display
-      // in their correct sortOrder — this avoids Veteran (type: 'age')
-      // appearing before achievement classes.
-      const sexOrder = ['dog', 'bitch', null] as const;
-
-      for (const sex of sexOrder) {
-        const sexClasses = effectiveClasses.filter((sc) =>
-          sex === null ? !sc.sex : sc.sex === sex
-        );
-        if (sexClasses.length === 0) continue;
-
-        // For sexless classes, label them "Junior Handling" if that's what they all are
-        const allJuniorHandling = sex === null && sexClasses.every(
-          (sc) => sc.classDefinition?.type === 'junior_handler'
-        );
-        const sexLabel = sex === 'dog'
-          ? 'Dog Classes'
-          : sex === 'bitch'
-            ? 'Bitch Classes'
-            : allJuniorHandling
-              ? 'Junior Handling'
-              : 'Any Sex Classes';
-        const sorted = [...sexClasses].sort((a, b) => a.sortOrder - b.sortOrder);
-        groups.push({
-          key: `${sex}`,
-          label: sexLabel,
-          classes: sorted,
-        });
-      }
-    }
-
-    // Sort groups by the minimum sortOrder of their classes so that
-    // section-level reordering (which updates sortOrder) is respected.
-    groups.sort((a, b) => {
-      const minA = Math.min(...a.classes.map((c) => c.sortOrder));
-      const minB = Math.min(...b.classes.map((c) => c.sortOrder));
-      return minA - minB;
-    });
-
-    return { isMultiBreed: multiBreed, grouped: groups, breedGroupHeaders };
-  }, [effectiveClasses]);
+  const { isMultiBreed, grouped, breedGroupHeaders } = useMemo(
+    () => buildClassManagerGroups(effectiveClasses, orderCtx),
+    [effectiveClasses, orderCtx],
+  );
 
   // Collapse all sections except the first one on initial load
   useEffect(() => {
@@ -258,34 +218,29 @@ export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
     setHasInitializedCollapse(true);
   }, [grouped, hasInitializedCollapse]);
 
-  // Championship shows: compute which breeds are missing required Open + Limit classes
+  // Championship shows: compute which breeds are missing required Open + Limit
+  // classes. ONE owner — src/lib/championship-class-requirements.ts (CLAUDE.md,
+  // "One owner per rule") — also called server-side by getChecklistAutoDetect.
   const championshipWarnings = useMemo(() => {
-    if (showType !== 'championship') return [];
-    const breedMap = new Map<string, { name: string; hasOpenDog: boolean; hasOpenBitch: boolean; hasLimitDog: boolean; hasLimitBitch: boolean }>();
-    for (const sc of classes) {
-      if (!sc.breed) continue;
-      const breedName = sc.breed.name;
-      if (!breedMap.has(breedName)) {
-        breedMap.set(breedName, { name: breedName, hasOpenDog: false, hasOpenBitch: false, hasLimitDog: false, hasLimitBitch: false });
-      }
-      const entry = breedMap.get(breedName)!;
-      const className = sc.classDefinition?.name?.toLowerCase() ?? '';
-      if (className === 'open' && sc.sex === 'dog') entry.hasOpenDog = true;
-      if (className === 'open' && sc.sex === 'bitch') entry.hasOpenBitch = true;
-      if (className === 'limit' && sc.sex === 'dog') entry.hasLimitDog = true;
-      if (className === 'limit' && sc.sex === 'bitch') entry.hasLimitBitch = true;
+    const missing = missingChampionshipClasses({
+      showType,
+      showScope,
+      showRuleset,
+      classes: classes.map((sc) => ({
+        breedId: null, // this row shape carries no breed id, only a name — see lib doc comment
+        breedName: sc.breed?.name ?? null,
+        classDefinitionName: sc.classDefinition?.name ?? null,
+        sex: sc.sex,
+      })),
+    });
+    const byBreed = new Map<string, { breed: string; missing: string[] }>();
+    for (const m of missing) {
+      const key = m.breedName;
+      if (!byBreed.has(key)) byBreed.set(key, { breed: m.breedName, missing: [] });
+      byBreed.get(key)!.missing.push(`${m.className} ${m.sex === 'dog' ? 'Dog' : 'Bitch'}`);
     }
-    const warnings: { breed: string; missing: string[] }[] = [];
-    for (const [, entry] of breedMap) {
-      const missing: string[] = [];
-      if (!entry.hasOpenDog) missing.push('Open Dog');
-      if (!entry.hasOpenBitch) missing.push('Open Bitch');
-      if (!entry.hasLimitDog) missing.push('Limit Dog');
-      if (!entry.hasLimitBitch) missing.push('Limit Bitch');
-      if (missing.length > 0) warnings.push({ breed: entry.name, missing });
-    }
-    return warnings;
-  }, [showType, classes]);
+    return [...byBreed.values()];
+  }, [showType, showScope, showRuleset, classes]);
 
   if (classes.length === 0) {
     return (
@@ -330,38 +285,45 @@ export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
     });
   }
 
-  // Section-level drag: reorder entire groups
-  function handleSectionDragEnd(result: DropResult) {
-    if (!result.destination || result.source.index === result.destination.index) return;
-
-    // Build new order by moving the entire group
-    const newGrouped = [...grouped];
-    const [movedGroup] = newGrouped.splice(result.source.index, 1);
-    newGrouped.splice(result.destination.index, 0, movedGroup);
-
-    // Flatten all class IDs in the new group order
-    const allIds = newGrouped.flatMap((g) => g.classes.map((c) => c.id));
-
-    // Optimistic: apply new order instantly so UI doesn't snap back
-    const newOrder: Record<string, number> = {};
-    allIds.forEach((id, i) => { newOrder[id] = i; });
-    setOptimisticOrder(newOrder);
-
-    reorderMutation.mutate({ showId, classIds: allIds });
-  }
-
   function toggleGroup(key: string) {
     setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
   return (
     <>
+    {managesCcAllocations && ccBreedSettings.length > 0 && (
+      <Card className="border-primary/20 bg-primary/5">
+        <CardHeader>
+          <CardTitle>Challenge Certificates</CardTitle>
+          <CardDescription>
+            Tick each breed for which the RKC has allocated both Dog and Bitch Challenge Certificates at this show.
+            Remi will print the declaration and apply the stricter class checks.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {ccBreedSettings.map((breed) => (
+            <label key={breed.breedId} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-background px-3 py-2.5 text-sm">
+              <Checkbox
+                checked={breed.ccOffered}
+                disabled={ccMutation.isPending}
+                onCheckedChange={(checked) => ccMutation.mutate({
+                  showId,
+                  breedId: breed.breedId,
+                  ccOffered: checked === true,
+                })}
+              />
+              <span className="font-medium">{breed.breedName}</span>
+            </label>
+          ))}
+        </CardContent>
+      </Card>
+    )}
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between gap-3">
           <div>
             <CardTitle>Classes ({classes.length})</CardTitle>
-            <CardDescription>Tap a section header to collapse it. Drag to reorder.</CardDescription>
+            <CardDescription>Tap a section header to collapse it. Drag a class to move it within its section.</CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button
@@ -406,16 +368,16 @@ export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
       </CardHeader>
       {/* Championship class requirement warning */}
       {championshipWarnings.length > 0 && (
-        <div className="mx-4 mb-3 rounded-md border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/30">
+        <div className="mx-4 mb-3 rounded-md border border-se-honey-line bg-se-honey-soft p-3">
           <div className="flex items-start gap-2">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-se-honey-deep" />
             <div className="min-w-0 space-y-1">
-              <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+              <p className="text-sm font-medium text-se-honey-deep">
                 Championship shows require Open and Limit classes for each sex per RKC regulations
               </p>
               <ul className="space-y-0.5">
                 {championshipWarnings.map((w) => (
-                  <li key={w.breed} className="text-xs text-amber-700 dark:text-amber-300">
+                  <li key={w.breed} className="text-xs text-se-honey-deep">
                     <span className="font-medium">{w.breed}</span>: missing {w.missing.join(', ')}
                   </li>
                 ))}
@@ -428,9 +390,9 @@ export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
         {/* Section-level drag and drop */}
         <DragDropContext onDragEnd={(result) => {
           if (reorderMutation.isPending) return; // ignore drag while saving
-          if (result.type === 'SECTION') {
-            handleSectionDragEnd(result);
-          } else {
+          // Sections are not draggable: THE class order fixes where each runs.
+          if (result.type === 'SECTION') return;
+          {
             // Class-level drag — find group by stable key
             const groupKey = result.source.droppableId;
             const gi = grouped.findIndex((g) => g.key === groupKey);
@@ -463,7 +425,7 @@ export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
                           <div className="h-px flex-1 bg-border" />
                         </div>
                       )}
-                    <Draggable draggableId={`section-${group.key}`} index={gi}>
+                    <Draggable draggableId={`section-${group.key}`} index={gi} isDragDisabled>
                       {(sectionDragProvided, sectionSnapshot) => (
                         <div
                           ref={sectionDragProvided.innerRef}
@@ -481,14 +443,9 @@ export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
                                 : 'rounded-t-lg border-b bg-muted/30 hover:bg-muted/50'
                             )}
                           >
-                            {/* Section drag handle */}
-                            <div
-                              {...sectionDragProvided.dragHandleProps}
-                              className="flex size-8 shrink-0 items-center justify-center rounded text-muted-foreground/40 active:bg-background active:text-foreground"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <GripVertical className="size-4" />
-                            </div>
+                            {/* Sections are not draggable (THE class order fixes where each
+                                runs); the library still needs a handle element. */}
+                            <div {...sectionDragProvided.dragHandleProps} className="hidden" aria-hidden />
 
                             <ChevronDown className={cn(
                               'size-4 shrink-0 text-muted-foreground/60 transition-transform duration-200',
@@ -575,7 +532,7 @@ export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
                                                 #{sc.classNumber ?? '—'}
                                               </span>
                                               <span className="truncate text-sm font-medium">
-                                                {sc.classDefinition?.name ?? 'Unknown'}
+                                                {(sc.classDefinition?.name ?? 'Unknown').replace(/^SV /, '')}
                                               </span>
                                             </div>
                                             <div className="mt-0.5 flex items-center gap-2">
@@ -586,6 +543,11 @@ export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
                                               ) : (
                                                 <span className="text-xs text-muted-foreground">Any sex</span>
                                               )}
+                                              {(sc as { svCoatType?: 'stock' | 'long_stock' | null }).svCoatType && (
+                                                <Badge variant="outline" className="text-xs">
+                                                  {svCoatDisplayName((sc as { svCoatType?: 'stock' | 'long_stock' | null }).svCoatType)}
+                                                </Badge>
+                                              )}
                                               {!isMultiBreed && sc.breed && (
                                                 <span className="truncate text-xs text-muted-foreground">{sc.breed.name}</span>
                                               )}
@@ -593,13 +555,35 @@ export function ClassManager({ showId, showType, classes }: ClassManagerProps) {
                                           </div>
 
                                           <div className="flex shrink-0 items-center gap-1">
-                                            <button
-                                              type="button"
-                                              onClick={() => startEditFee(sc.id, sc.entryFee)}
-                                              className="rounded px-2 py-1 text-sm font-semibold transition-colors hover:bg-muted"
-                                            >
-                                              {formatCurrency(sc.entryFee)}
-                                            </button>
+                                            {editingFees[sc.id] !== undefined ? (
+                                              <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                autoFocus
+                                                value={editingFees[sc.id]}
+                                                onChange={(e) =>
+                                                  setEditingFees((prev) => ({ ...prev, [sc.id]: e.target.value }))
+                                                }
+                                                onBlur={() => saveFee(sc.id)}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter') { e.preventDefault(); saveFee(sc.id); }
+                                                  else if (e.key === 'Escape') { e.preventDefault(); cancelEditFee(sc.id); }
+                                                }}
+                                                onClick={(e) => e.stopPropagation()}
+                                                aria-label="Entry fee in pounds"
+                                                className="w-20 rounded border border-primary px-2 py-1 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                              />
+                                            ) : (
+                                              <button
+                                                type="button"
+                                                onClick={() => startEditFee(sc.id, sc.entryFee)}
+                                                title="Click to edit this class's entry fee"
+                                                className="inline-flex items-center gap-1 rounded border border-dashed border-muted-foreground/30 px-2 py-1 text-sm font-semibold transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary"
+                                              >
+                                                {formatCurrency(sc.entryFee)}
+                                                <Pencil className="size-3 text-muted-foreground" />
+                                              </button>
+                                            )}
                                             <Button
                                               size="icon"
                                               variant="ghost"
@@ -713,7 +697,15 @@ export function BulkClassCreator({ showId }: { showId: string }) {
     onError: () => toast.error('Failed to create classes'),
   });
 
-  const template = CLASS_TEMPLATES.find((t) => t.id === selectedTemplate);
+  const showType = showData?.showType;
+  const showScope = showData?.showScope;
+  const showRuleset = (showData as { showRuleset?: 'rkc' | 'wusv' } | undefined)?.showRuleset;
+  const showBreedName = showData?.breed?.name;
+  const templates = useMemo(
+    () => getRelevantTemplates(showType, showScope, showRuleset, showBreedName),
+    [showType, showScope, showRuleset, showBreedName],
+  );
+  const template = templates.find((t) => t.id === selectedTemplate);
 
   const matchedClassDefs = useMemo(() => {
     if (!template || !classDefs) return [];
@@ -754,7 +746,7 @@ export function BulkClassCreator({ showId }: { showId: string }) {
   }, [template, classDefs, breeds]);
 
   function handleSelectTemplate(templateId: string) {
-    const t = CLASS_TEMPLATES.find((t) => t.id === templateId);
+    const t = templates.find((t) => t.id === templateId);
     setSelectedTemplate(templateId);
     setSplitBySex(t?.splitBySex ?? false);
     setFeeInput(penceToPoundsString(t?.defaultFeePence ?? 500));
@@ -784,7 +776,7 @@ export function BulkClassCreator({ showId }: { showId: string }) {
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {getRelevantTemplates(showData?.showType ?? undefined).map((t) => (
+          {templates.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -802,7 +794,7 @@ export function BulkClassCreator({ showId }: { showId: string }) {
               <p className="text-xs text-muted-foreground mt-1">
                 {t.classNames.length} classes &middot;{' '}
                 {formatCurrency(t.defaultFeePence)}/class
-                {t.splitBySex ? ' &middot; Split by sex' : ''}
+                {t.splitBySex ? ' · Split by sex' : ''}
               </p>
             </button>
           ))}
@@ -1033,6 +1025,8 @@ export function AddIndividualClass({ showId }: { showId: string }) {
 
   const { data: classDefs } = trpc.secretary.listClassDefinitions.useQuery();
   const { data: breeds } = trpc.breeds.list.useQuery();
+  const { data: showInfo } = trpc.shows.getById.useQuery({ id: showId });
+  const isWusvShow = showInfo?.showRuleset === 'wusv';
   const utils = trpc.useUtils();
 
   const createDefMutation = trpc.secretary.createClassDefinition.useMutation();
@@ -1063,10 +1057,15 @@ export function AddIndividualClass({ showId }: { showId: string }) {
         toast.error('Enter a class name');
         return;
       }
-      const newDef = await createDefMutation.mutateAsync({
-        name: newClassName.trim(),
-      });
-      defId = newDef.id;
+      try {
+        const newDef = await createDefMutation.mutateAsync({
+          name: newClassName.trim(),
+        });
+        defId = newDef.id;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not create the class');
+        return;
+      }
     }
 
     if (!defId) {
@@ -1103,11 +1102,54 @@ export function AddIndividualClass({ showId }: { showId: string }) {
                   <SelectValue placeholder="Select a class..." />
                 </SelectTrigger>
                 <SelectContent>
-                  {classDefs?.map((cd) => (
-                    <SelectItem key={cd.id} value={cd.id}>
-                      {cd.name}
-                    </SelectItem>
-                  ))}
+                  {(() => {
+                    // Group classes by sensible buckets so they are easier
+                    // to find — Amanda flagged Special Award Classes weren't
+                    // visibly distinct from the long list (2026-05-14).
+                    //
+                    // Filter out WUSV/SV-only class types unless this is
+                    // a WUSV-ruleset show; Amanda flagged them showing up
+                    // on RKC shows on 2026-05-15.
+                    const fullList = classDefs ?? [];
+                    const kind = (cd: (typeof fullList)[number]) => classKindAtShow(cd, isWusvShow ? 'wusv' : 'rkc');
+                    const rulesetList = isWusvShow
+                      ? fullList
+                      : fullList.filter((cd) => kind(cd) !== 'sv_age');
+                    const list = rulesetList.filter((cd) =>
+                      classNameAllowedAtShow(cd.name, {
+                        showScope: showInfo?.showScope,
+                        showRuleset: isWusvShow ? 'wusv' : 'rkc',
+                        breedName: showInfo?.breed?.name,
+                      }),
+                    );
+                    const buckets: Array<{ label: string; defs: typeof list }> = [];
+                    const age = list.filter((cd) => kind(cd) === 'age');
+                    const achievement = list.filter((cd) => kind(cd) === 'achievement');
+                    const specialAward = list.filter(
+                      (cd) => kind(cd) === 'special' && cd.name.startsWith('Special Award Class'),
+                    );
+                    const otherSpecial = list.filter(
+                      (cd) => kind(cd) === 'special' && !cd.name.startsWith('Special Award Class'),
+                    );
+                    const handler = list.filter((cd) => kind(cd) === 'junior_handler');
+                    const svAge = list.filter((cd) => kind(cd) === 'sv_age');
+                    if (age.length) buckets.push({ label: 'Age classes', defs: age });
+                    if (achievement.length) buckets.push({ label: 'Achievement classes', defs: achievement });
+                    if (specialAward.length) buckets.push({ label: 'Special Award classes', defs: specialAward });
+                    if (otherSpecial.length) buckets.push({ label: 'Other special classes', defs: otherSpecial });
+                    if (handler.length) buckets.push({ label: 'Junior Handler', defs: handler });
+                    if (svAge.length) buckets.push({ label: 'WUSV / SV classes', defs: svAge });
+                    return buckets.map((b) => (
+                      <SelectGroup key={b.label}>
+                        <SelectLabel>{b.label}</SelectLabel>
+                        {b.defs.map((cd) => (
+                          <SelectItem key={cd.id} value={cd.id}>
+                            {cd.name}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    ));
+                  })()}
                 </SelectContent>
               </Select>
               <Button
@@ -1204,6 +1246,149 @@ export function AddIndividualClass({ showId }: { showId: string }) {
           <Plus className="size-4" />
           Add Class
         </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Variety Class Quick-Add (multi-breed shows only) ──────────
+
+const VARIETY_CLASS_NAMES = [
+  'Any Variety Not Separately Classified',
+  'Any Variety Imported Breed Register',
+  'Variety Class',
+  'Rare Breeds',
+] as const;
+
+const VARIETY_CLASS_DESCRIPTIONS: Record<string, string> = {
+  'Any Variety Not Separately Classified': 'For breeds not separately classified at this show.',
+  'Any Variety Imported Breed Register': 'For breeds on the Imported Breed Register with an interim breed standard.',
+  'Variety Class': 'Mixed-breed variety class or Stakes class.',
+  'Rare Breeds': 'For breeds designated as Rare Breeds by the RKC.',
+};
+
+export function VarietyClassQuickAdd({ showId }: { showId: string }) {
+  const [feeInputs, setFeeInputs] = useState<Record<string, string>>({});
+  const [groupInputs, setGroupInputs] = useState<Record<string, string>>({});
+  const { data: classDefs } = trpc.secretary.listClassDefinitions.useQuery();
+  const { data: breeds } = trpc.breeds.list.useQuery();
+  const { data: showInfo } = trpc.shows.getById.useQuery({ id: showId });
+  const utils = trpc.useUtils();
+  const isGroupSystem = showInfo?.scheduleData?.judgedOnGroupSystem === true;
+  const breedGroups = Array.from(new Map(
+    (breeds ?? [])
+      .filter((breed) => breed.group?.name)
+      .map((breed) => [breed.group!.name, breed.group!]),
+  ).values()).sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const addClassMutation = trpc.secretary.addShowClass.useMutation({
+    onSuccess: (_, vars) => {
+      toast.success('Variety class added');
+      setFeeInputs((prev) => {
+        const next = { ...prev };
+        delete next[vars.classDefinitionId];
+        return next;
+      });
+      setGroupInputs((prev) => {
+        const next = { ...prev };
+        delete next[vars.classDefinitionId];
+        return next;
+      });
+      utils.shows.getById.invalidate({ id: showId });
+    },
+    onError: (err) => toast.error(err.message ?? 'Failed to add class'),
+  });
+
+  const varietyDefs = (classDefs ?? []).filter((cd) =>
+    (VARIETY_CLASS_NAMES as readonly string[]).includes(cd.name)
+  );
+
+  if (varietyDefs.length === 0) return null;
+
+  function handleAdd(defId: string, defName: string) {
+    const raw = feeInputs[defId] ?? '5.00';
+    const pounds = parseFloat(raw);
+    if (isNaN(pounds) || pounds < 0) {
+      toast.error('Enter a valid fee in pounds');
+      return;
+    }
+    const needsGroup = isGroupSystem && varietyNeedsGroup(defName);
+    if (needsGroup && !groupInputs[defId]) {
+      toast.error('Choose the RKC breed group for this class');
+      return;
+    }
+    addClassMutation.mutate({
+      showId,
+      classDefinitionId: defId,
+      classGroup: needsGroup ? groupInputs[defId] : undefined,
+      entryFee: poundsToPence(pounds),
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Variety Classes</CardTitle>
+        <CardDescription>
+          Add AVNSC, AVIBR, Variety or Rare Breeds classes — these apply across all breeds with no
+          single-breed restriction.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {varietyDefs.map((def) => (
+          <div key={def.id} className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium leading-tight">{def.name}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {VARIETY_CLASS_DESCRIPTIONS[def.name] ?? ''}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {isGroupSystem && varietyNeedsGroup(def.name) && (
+                <Select
+                  value={groupInputs[def.id] ?? ''}
+                  onValueChange={(value) => setGroupInputs((prev) => ({ ...prev, [def.id]: value }))}
+                >
+                  <SelectTrigger className="h-9 w-32" aria-label={`RKC group for ${def.name}`}>
+                    <SelectValue placeholder="RKC group" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {breedGroups.map((group) => (
+                      <SelectItem key={group.name} value={group.name}>{group.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              <div className="w-20">
+                <Input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  placeholder="5.00"
+                  value={feeInputs[def.id] ?? ''}
+                  onChange={(e) =>
+                    setFeeInputs((prev) => ({ ...prev, [def.id]: e.target.value }))
+                  }
+                  className="h-9 text-sm"
+                  aria-label={`Fee for ${def.name}`}
+                />
+              </div>
+              <Button
+                size="sm"
+                className="min-h-[2.25rem] shrink-0"
+                onClick={() => handleAdd(def.id, def.name)}
+                disabled={addClassMutation.isPending}
+              >
+                {addClassMutation.isPending ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Plus className="size-3.5" />
+                )}
+                Add
+              </Button>
+            </div>
+          </div>
+        ))}
       </CardContent>
     </Card>
   );

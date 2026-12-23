@@ -5,9 +5,13 @@
  * Used by admin "Populate Test Data" action in impersonation mode.
  */
 
+import { assignmentValues, type AssignmentInsertValues } from '@/lib/judging/assignment-values';
 import { db } from '@/server/db';
 import { eq, asc, sql, and, isNull, inArray } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
+import { VETERAN_MIN_AGE_MONTHS } from '@/lib/date-utils';
+import { applyShowClassOrder } from './class-order';
+import { progenyGroupConsentToStore } from '@/lib/progeny-groups';
 
 // ── Realistic UK kennel prefixes and suffixes ──
 
@@ -264,7 +268,7 @@ function generateDateOfBirth(ageCategory: 'puppy' | 'yearling' | 'junior' | 'adu
     case 'yearling': monthsOld = randomInt(12, 23); break;
     case 'junior': monthsOld = randomInt(6, 17); break;
     case 'adult': monthsOld = randomInt(24, 72); break;
-    case 'veteran': monthsOld = randomInt(84, 132); break;
+    case 'veteran': monthsOld = randomInt(VETERAN_MIN_AGE_MONTHS, 132); break;
   }
   d.setMonth(d.getMonth() - monthsOld);
   d.setDate(randomInt(1, 28));
@@ -682,6 +686,11 @@ export async function populateShowWithTestData(opts: PopulateOptions): Promise<P
           catalogueNumber: isNfc ? null : String(catNumCounter++),
           catalogueRequested: planned.catalogueRequested,
           totalFee: planned.totalFee,
+          // Generated entries never tick the Progeny Group box (one owner).
+          progenyGroupConsent: progenyGroupConsentToStore(
+            { showRuleset: show.showRuleset, entryType: 'standard', hasDog: true },
+            false,
+          ),
         };
       })
     ).returning({ id: schema.entries.id });
@@ -736,12 +745,12 @@ export async function populateShowWithTestData(opts: PopulateOptions): Promise<P
     const judgeNames = pickN(JUDGE_NAMES, numJudges);
 
     // Create judges (or find existing) — batch lookup + batch insert
-    const existingJudges = judgeNames.length > 0
+    const existingJudgeRows = judgeNames.length > 0
       ? await db.query.judges.findMany({
           where: inArray(schema.judges.name, judgeNames),
         })
       : [];
-    const existingByName = new Map(existingJudges.map(j => [j.name, j.id]));
+    const existingByName = new Map(existingJudgeRows.map(j => [j.name, j.id]));
     const newJudgeValues = judgeNames
       .filter(name => !existingByName.has(name))
       .map(name => ({
@@ -769,52 +778,42 @@ export async function populateShowWithTestData(opts: PopulateOptions): Promise<P
     result.ringsCreated = ringIds.length;
 
     // Assign judges to breeds and rings (batch)
-    const assignmentValues: (typeof schema.judgeAssignments.$inferInsert)[] = [];
+    // Breed judges, both sexes — built by assignmentValues, the only writer.
+    const rows: AssignmentInsertValues[] = [];
     if (show.showScope === 'single_breed') {
       for (let i = 0; i < judgeIds.length; i++) {
-        assignmentValues.push({
+        rows.push(assignmentValues({
           showId,
           judgeId: judgeIds[i],
+          kind: 'breed',
           breedId: targetBreeds[0]?.id ?? null,
           ringId: ringIds[i],
-        });
+        }));
       }
     } else {
       const breedsPerJudge = Math.ceil(targetBreeds.length / numJudges);
       for (let j = 0; j < numJudges; j++) {
         const judgeBreeds = targetBreeds.slice(j * breedsPerJudge, (j + 1) * breedsPerJudge);
         for (const breed of judgeBreeds) {
-          assignmentValues.push({
+          rows.push(assignmentValues({
             showId,
             judgeId: judgeIds[j],
+            kind: 'breed',
             breedId: breed.id,
             ringId: ringIds[j],
-          });
+          }));
         }
       }
     }
-    if (assignmentValues.length > 0) {
-      await db.insert(schema.judgeAssignments).values(assignmentValues);
+    if (rows.length > 0) {
+      await db.insert(schema.judgeAssignments).values(rows);
     }
   }
 
-  // 8. Ensure class numbers are sequential if any are null
-  const updatedClasses = await db.query.showClasses.findMany({
-    where: eq(schema.showClasses.showId, showId),
-    orderBy: [asc(schema.showClasses.sortOrder), asc(schema.showClasses.classNumber)],
-  });
-
-  let classNum = 1;
-  for (const sc of updatedClasses) {
-    if (!sc.classNumber) {
-      await db.update(schema.showClasses)
-        .set({ classNumber: classNum })
-        .where(eq(schema.showClasses.id, sc.id));
-    } else {
-      classNum = sc.classNumber;
-    }
-    classNum++;
-  }
+  // 8. Number the classes down THE show order — the class order owner
+  // (lib/class-order.ts), one statement. It used to fill in only the null
+  // numbers by its own count, which numbered Junior Handling too.
+  await applyShowClassOrder(db, showId, { numbers: true });
 
   // 9. Set a few entries (~10%) to have a different handler
   const confirmedEntries = await db.query.entries.findMany({
@@ -1015,6 +1014,7 @@ export async function populateShowWithTestData(opts: PopulateOptions): Promise<P
           classSponsorshipValues.push({
             showClassId: sc.id,
             showSponsorId: insertedShowSponsors[i].id,
+            sponsorName: sponsorData[i].name,
             trophyName: `${sponsorData[i].name} ${pick(trophyNames)}`,
             prizeDescription: `Sponsored by ${sponsorData[i].name}`,
           });
@@ -1035,9 +1035,9 @@ export async function populateShowWithTestData(opts: PopulateOptions): Promise<P
 
   if (existingSundry.length === 0) {
     const sundryData = [
-      { name: 'Catalogue', description: 'Pre-order a show catalogue to collect on the day', priceInPence: 500, maxPerOrder: 5, sortOrder: 0 },
-      { name: 'Car Park Pass', description: 'Reserved parking space close to the showground', priceInPence: 300, maxPerOrder: 2, sortOrder: 1 },
-      { name: 'Rosette Pack', description: 'Set of 5 rosettes (1st-5th) for your dog\'s collection', priceInPence: 1000, maxPerOrder: 3, sortOrder: 2 },
+      { name: 'Catalogue', kind: 'printed_catalogue' as const, description: 'Pre-order a show catalogue to collect on the day', priceInPence: 500, maxPerOrder: 5, sortOrder: 0 },
+      { name: 'Car Park Pass', kind: 'parking' as const, description: 'Reserved parking space close to the showground', priceInPence: 300, maxPerOrder: 2, sortOrder: 1 },
+      { name: 'Rosette Pack', kind: 'other' as const, description: 'Set of 5 rosettes (1st-5th) for your dog\'s collection', priceInPence: 1000, maxPerOrder: 3, sortOrder: 2 },
     ];
 
     await db.insert(schema.sundryItems).values(

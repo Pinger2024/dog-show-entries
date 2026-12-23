@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { publicOrgColumns } from '@/server/trpc/public-org-columns';
 import { db } from '@/server/db';
 import { eq } from 'drizzle-orm';
 import * as schema from '@/server/db/schema';
@@ -8,12 +9,14 @@ import {
   type OverprintShowInfo,
 } from '@/components/prize-cards/prize-card-overprint';
 import React from 'react';
-import { sanitizeFilename } from '@/lib/slugify';
+import { idFromLink, sanitizeFilename } from '@/lib/slugify';
 import {
   authenticatePdfRequest,
   validateRasterLogoUrl,
   makePdfResponse,
 } from '@/lib/pdf-utils';
+import { setSimplexViewerPreference } from '@/lib/pdf-pad';
+import { isBreedRow } from '@/lib/judging/kinds';
 
 /**
  * Prize Card Overprint PDF endpoint.
@@ -33,7 +36,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ showId: string }> },
 ) {
-  const { showId } = await params;
+  const showId = idFromLink((await params).showId);
 
   if (!db) {
     return NextResponse.json({ error: 'Database not available' }, { status: 500 });
@@ -42,7 +45,7 @@ export async function GET(
   const show = await db.query.shows.findFirst({
     where: eq(schema.shows.id, showId),
     with: {
-      organisation: true,
+      organisation: { columns: publicOrgColumns },
       judgeAssignments: {
         with: { judge: true },
       },
@@ -53,27 +56,20 @@ export async function GET(
     return NextResponse.json({ error: 'Show not found' }, { status: 404 });
   }
 
-  const authResult = await authenticatePdfRequest(show.organisationId);
+  // Admin-only (see the doc comment above): the Mixam Overprint card in the
+  // secretary Documents page is gated on role === 'admin', so enforce it here
+  // rather than trusting the client gate.
+  const authResult = await authenticatePdfRequest(show.organisationId, { requireAdmin: true });
   if (authResult instanceof NextResponse) return authResult;
 
   const safeLogoUrl = await validateRasterLogoUrl(show.organisation?.logoUrl);
 
-  // Pick the "main" judges for the overprint. Per the codebase
-  // convention (see pdf-generation.ts judge-label builder):
-  //   - breed=null AND sex=null  → Junior Handling judge  (SKIP)
-  //   - breed=X                  → main judge for that breed
-  //   - breed=null AND sex!=null → sex-specific main judge
-  //     (single-breed shows leave breed implicit)
-  //
-  // For the overprint we want the breed's main judges only, so
-  // include any assignment for the show's breed, plus any with
-  // an explicit sex (since those are definitively not JH).
-  const mainAssignments = show.judgeAssignments.filter((a) => {
-    if (!a.judge) return false;
-    if (a.breedId === show.breedId && show.breedId !== null) return true;
-    if (a.breedId === null && a.sex !== null) return true;
-    return false;
-  });
+  // The overprint carries the breed judges — said by the row's kind
+  // (src/lib/judging/kinds.ts), never guessed from its shape. The old
+  // shape rule ("names the show's breed, or names a sex") printed Winter
+  // Spectacular's Junior Handling judge, whose row names the breed, and
+  // left out a breed judge doing both sexes on a row naming neither.
+  const mainAssignments = show.judgeAssignments.filter((a) => a.judge && isBreedRow(a));
 
   // Each unique judge becomes one variant. The PDF then renders
   // 5 placements × N variants pages, grouped by placement, so the
@@ -96,6 +92,7 @@ export async function GET(
     clubName: show.organisation?.name ?? 'Unknown Club',
     showName: show.name,
     showType: show.showType,
+    showRuleset: show.showRuleset,
     date: show.startDate,
     logoUrl: safeLogoUrl,
     judges: breedJudges,
@@ -103,7 +100,11 @@ export async function GET(
 
   try {
     const pdfDocument = React.createElement(PrizeCardOverprint, { show: showInfo });
-    const buffer = await renderToBuffer(pdfDocument);
+    const rawBuffer = await renderToBuffer(pdfDocument);
+    // Same single-sided viewer preference as the composite prize cards route
+    // (see its doc comment) — one card variant per page, never meant to be
+    // printed duplex.
+    const buffer = Buffer.from(await setSimplexViewerPreference(rawBuffer));
     const filename = `${sanitizeFilename(show.name)}-Prize-Card-Overprint.pdf`;
     const isPreview = request.nextUrl.searchParams.has('preview');
     return makePdfResponse(buffer, filename, isPreview);
