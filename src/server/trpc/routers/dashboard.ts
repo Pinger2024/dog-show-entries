@@ -37,8 +37,12 @@ import { effectiveCcType } from '@/lib/effective-achievement-type';
 import { dogAccessCondition } from '@/server/dog-access';
 import { isRkcChampion } from '@/lib/dog-champion-status';
 import { upcomingJudgesForBreeds } from '@/server/services/judge-intel';
+import { yourDogsToday } from '@/server/services/show-day';
 
 export const dashboardRouter = createTRPCRouter({
+  /** The exhibitor's own dogs at any show running today. Empty on any other day. */
+  yourDogsToday: protectedProcedure.query(({ ctx }) => yourDogsToday(ctx.db, ctx.session.user.id)),
+
   getSummary: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
     const now = new Date();

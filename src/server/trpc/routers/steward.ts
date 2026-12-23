@@ -31,6 +31,7 @@ import { buildClassLabelMap, svDisplayAge } from '@/lib/class-labels';
 import { publicOrgColumns } from '../public-org-columns';
 import { sendJudgeApprovalRequestEmail } from '@/server/services/email';
 import { isLiveEntry } from '@/lib/entry-counts';
+import { isClassJudged } from '@/lib/show-day';
 import { sortEntries } from '@/components/catalogue/catalogue-utils';
 import { classResultsPublishState } from '@/lib/class-results-publish-state';
 import { recordTopAward, removeTopAwardHolder } from '@/server/services/achievements';
@@ -1434,15 +1435,8 @@ export const stewardRouter = createTRPCRouter({
         },
       });
 
-      // A class counts as "judged" if it has at least one result
       const totalClasses = classes.length;
-      const judgedClasses = classes.filter((sc) =>
-        sc.entryClasses.some(
-          (ec) =>
-            ec.result !== null &&
-            isLiveEntry(ec.entry)
-        )
-      ).length;
+      const judgedClasses = classes.filter(isClassJudged).length;
 
       return {
         totalClasses,
