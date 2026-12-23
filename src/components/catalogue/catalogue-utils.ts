@@ -546,16 +546,21 @@ export function groupByClass<T extends CatalogueEntryBase>(
     }
   }
 
-  // Sort numbered classes first (by classNumber), then JH/unnumbered by
-  // classLabel (JHA, JHB, …), then anything else by sortOrder.
-  return Array.from(byKey.values()).sort((a, b) => {
-    if (a.classNumber != null && b.classNumber != null)
-      return a.classNumber - b.classNumber;
-    if (a.classNumber != null) return -1;
-    if (b.classNumber != null) return 1;
-    if (a.classLabel && b.classLabel) return a.classLabel.localeCompare(b.classLabel);
-    return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
-  });
+  return Array.from(byKey.values()).sort(compareClassesAsPrinted);
+}
+
+/** A one-breed catalogue's class order: numbered classes first (by classNumber),
+ *  then JH/unnumbered by classLabel (JHA, JHB, …), then anything else by
+ *  sortOrder. The phone's catalogue (services/phone-catalogue.ts) uses it too. */
+export function compareClassesAsPrinted(
+  a: { classNumber?: number | null; classLabel?: string | null; sortOrder?: number | null },
+  b: { classNumber?: number | null; classLabel?: string | null; sortOrder?: number | null },
+): number {
+  if (a.classNumber != null && b.classNumber != null) return a.classNumber - b.classNumber;
+  if (a.classNumber != null) return -1;
+  if (b.classNumber != null) return 1;
+  if (a.classLabel && b.classLabel) return a.classLabel.localeCompare(b.classLabel);
+  return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
 }
 
 /** Sort entries by catalogue number (numeric-aware). */

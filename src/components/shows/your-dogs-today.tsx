@@ -89,6 +89,12 @@ export function YourDogsToday({ showId, className }: { showId?: string; classNam
             <p className="text-sm text-muted-foreground">
               Always listen for your class to be called. Judging can run ahead of what you see here.
             </p>
+            {show.catalogueHref && (
+              <Link href={show.catalogueHref} className="mt-1 mr-5 inline-flex min-h-11 items-center gap-1 text-base font-semibold text-primary">
+                Open the catalogue
+                <ChevronRight className="size-5" aria-hidden="true" />
+              </Link>
+            )}
             {!showId && (
               <Link href={show.resultsHref} className="mt-1 inline-flex min-h-11 items-center gap-1 text-base font-semibold text-primary">
                 See all the results

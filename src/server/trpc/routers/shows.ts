@@ -33,6 +33,9 @@ import { toPublicScheduleData } from '../public-show-fields';
 import { isUuid } from '@/lib/slugify';
 import { knownSundryKind } from '@/server/services/sundry-selection';
 import { hasUserPurchasedCatalogue, isCatalogueReleasedToExhibitors } from '@/lib/catalogue-utils';
+import { entryWindowOpen } from '@/lib/show-status';
+import { requireCatalogueAccess } from '@/server/services/catalogue-access';
+import { getPhoneCatalogue, getPhoneCatalogueResults } from '@/server/services/phone-catalogue';
 import { ONLINE_CATALOGUE_ACCESS_KINDS } from '@/lib/sundry-kind';
 import { isCloseDateWithinFloor, entryCloseFloorMessage, resolveEntryCloseExtension } from '@/lib/entry-close-rules';
 import { DEFAULT_REGIONAL_FEE_TIERS } from '@/lib/regional-fee-calc';
@@ -78,6 +81,18 @@ const regionalFeeConfigSchema = z.object({
 });
 
 /** Resolve a show slug to its UUID (passthrough if already UUID) */
+async function requirePhoneCatalogue(
+  ctx: { db: Database; session: { user: { id: string } }; callerIsAdmin: boolean },
+  showId: string,
+): Promise<void> {
+  const show = await ctx.db.query.shows.findFirst({
+    where: eq(shows.id, showId),
+    columns: { id: true, organisationId: true, startDate: true },
+  });
+  if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
+  await requireCatalogueAccess(ctx, show, 'standard');
+}
+
 async function resolveShowId(db: Database, idOrSlug: string): Promise<string> {
   const show = await db.query.shows.findFirst({
     where: eq(shows.slug, idOrSlug),
@@ -1096,7 +1111,7 @@ export const showsRouter = createTRPCRouter({
       const [show, hasPurchased] = await Promise.all([
         ctx.db.query.shows.findFirst({
           where: eq(shows.id, showId),
-          columns: { id: true, name: true, status: true, startDate: true, slug: true },
+          columns: { id: true, name: true, status: true, startDate: true, slug: true, organisationId: true, entryCloseDate: true },
         }),
         hasUserPurchasedCatalogue(ctx.db, showId, ctx.session.user.id),
       ]);
@@ -1105,16 +1120,43 @@ export const showsRouter = createTRPCRouter({
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
       }
 
+      const asClub = await requireCatalogueAccess(ctx, show, 'standard').then(
+        (access) => access.asClub,
+        (e) => {
+          if (e instanceof TRPCError && e.code === 'FORBIDDEN') return false;
+          throw e;
+        },
+      );
+
       return {
         showId: show.id,
         showName: show.name,
         showSlug: show.slug,
         startDate: show.startDate,
         hasPurchased,
-        // Catalogue PDFs only unlock for exhibitors on the morning of the
+        /** The club's own people, and Remi's: they can look at any time. */
+        asClub,
+        canEnter: entryWindowOpen(show),
+        // The catalogue only unlocks for exhibitors on the morning of the
         // show (Amanda 2026-05-28) — the one rule in lib/catalogue-utils.ts.
         isAvailable: isCatalogueReleasedToExhibitors(show),
       };
+    }),
+
+  /** The catalogue to read on a phone (services/phone-catalogue.ts). */
+  getPhoneCatalogue: protectedProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await requirePhoneCatalogue(ctx, input.showId);
+      return getPhoneCatalogue(ctx.db, input.showId, ctx.session.user.id);
+    }),
+
+  /** Its published results, asked for every minute while the show is on. */
+  getPhoneCatalogueResults: protectedProcedure
+    .input(z.object({ showId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await requirePhoneCatalogue(ctx, input.showId);
+      return getPhoneCatalogueResults(ctx.db, input.showId);
     }),
 
   getMyCataloguePurchases: protectedProcedure

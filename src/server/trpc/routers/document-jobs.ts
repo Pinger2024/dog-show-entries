@@ -4,10 +4,9 @@ import { eq } from 'drizzle-orm';
 import { createTRPCRouter } from '../init';
 import { protectedProcedure } from '../procedures';
 import { shows, documentRenderJobs } from '@/server/db/schema';
-import { resolvePdfAccessForSession } from '@/lib/pdf-utils';
+import { requireCatalogueAccess } from '@/server/services/catalogue-access';
 import {
   isCatalogueFormat,
-  catalogueShowDayGate,
   requestCatalogueJob,
   getCatalogueJobStatus,
 } from '@/server/services/catalogue-jobs';
@@ -35,19 +34,7 @@ export const documentJobsRouter = createTRPCRouter({
       });
       if (!show) throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
 
-      const access = await resolvePdfAccessForSession(
-        ctx.session.user.id,
-        ctx.callerIsAdmin,
-        show.organisationId,
-        { showId: input.showId, format: input.format },
-      );
-
-      // Catalogues are released to exhibitors on the morning of the show
-      // (Amanda 2026-05-28) — same gate as the download route.
-      const gate = catalogueShowDayGate(access.isExhibitorAccess, show);
-      if (gate.blocked) {
-        throw new TRPCError({ code: 'FORBIDDEN', message: gate.message });
-      }
+      await requireCatalogueAccess(ctx, show, input.format);
 
       return requestCatalogueJob(ctx.db, {
         showId: input.showId,
@@ -68,16 +55,7 @@ export const documentJobsRouter = createTRPCRouter({
 
       // Re-check access exactly as `request` did — a job id must not act as
       // a bearer token for a document holding exhibitor personal data.
-      const access = await resolvePdfAccessForSession(
-        ctx.session.user.id,
-        ctx.callerIsAdmin,
-        job.show.organisationId,
-        { showId: job.showId, format: job.format },
-      );
-      const gate = catalogueShowDayGate(access.isExhibitorAccess, job.show);
-      if (gate.blocked) {
-        throw new TRPCError({ code: 'FORBIDDEN', message: gate.message });
-      }
+      await requireCatalogueAccess(ctx, job.show, job.format);
 
       const result = await getCatalogueJobStatus(ctx.db, input.jobId, { showName: job.show.name });
       if (!result) throw new TRPCError({ code: 'NOT_FOUND', message: 'Job not found' });

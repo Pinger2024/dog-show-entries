@@ -2,7 +2,8 @@
 
 import { useEffect } from 'react';
 
-/** Registers the service worker (src/app/sw.ts) on a phone that opens the steward's pages. */
+/** Registers the service worker (src/app/sw.ts) on a phone that opens the steward's
+ *  pages, or a catalogue on show day. */
 export function StewardWorker() {
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
