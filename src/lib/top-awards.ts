@@ -25,6 +25,9 @@ const NAME_TO_TYPE: Record<string, AchievementType> = {
   'reserve best in show': 'reserve_best_in_show',
   'res best in show': 'reserve_best_in_show',
   'best of breed': 'best_of_breed',
+  'reserve best of breed': 'reserve_best_of_breed',
+  'res best of breed': 'reserve_best_of_breed',
+  rbob: 'reserve_best_of_breed',
   // Best Opposite Sex (Mandy, 2 Dec 2026) and the short forms clubs write.
   'best opposite sex': 'best_opposite_sex',
   'best of opposite sex': 'best_opposite_sex',
@@ -159,7 +162,7 @@ const PUPPY_AWARDS: ReadonlySet<AchievementType> = new Set([
   'reserve_best_puppy_in_show', 'best_avnsc_puppy', 'best_imported_register_puppy', 'puppy_group_placement',
 ]);
 const VETERAN_AWARDS: ReadonlySet<AchievementType> = new Set([
-  'best_veteran_in_breed', 'best_veteran_in_show', 'best_veteran_in_group', 'reserve_best_veteran_in_show',
+  'best_veteran_in_breed', 'best_veteran_in_show', 'best_veteran_in_group', 'reserve_best_veteran_in_show', 'veteran_group_placement',
 ]);
 const LONG_COAT_AWARDS: ReadonlySet<AchievementType> = new Set([
   'best_long_coat_dog', 'best_long_coat_bitch', 'best_long_coat_in_show', 'best_long_coat_adult', 'best_long_coat_puppy',
@@ -217,6 +220,8 @@ const AWARD_HOLDER_SCOPE: Record<AchievementType, AwardHolderScope> = {
   reserve_best_veteran_in_show: 'show',
   best_long_coat_in_show: 'show',
   reserve_best_puppy_in_show: 'show',
+  best_special_beginner_in_show: 'show',
+  reserve_best_special_beginner_in_show: 'show',
   // Per breed group.
   best_veteran_in_group: 'group',
   best_avnsc: 'group',
@@ -225,6 +230,8 @@ const AWARD_HOLDER_SCOPE: Record<AchievementType, AwardHolderScope> = {
   best_imported_register_puppy: 'group',
   // Per breed — the breed judge's awards.
   best_of_breed: 'breed',
+  reserve_best_of_breed: 'breed',
+  best_special_beginner_in_breed: 'breed',
   // The other-sex partner of Best of Breed, so held the same way.
   best_opposite_sex: 'breed',
   best_puppy_in_breed: 'breed',
@@ -255,6 +262,8 @@ const AWARD_HOLDER_SCOPE: Record<AchievementType, AwardHolderScope> = {
   class_placement: 'dog',
   group_placement: 'dog',
   puppy_group_placement: 'dog',
+  veteran_group_placement: 'dog',
+  special_beginner_group_placement: 'dog',
   junior_warrant: 'dog',
   stud_book: 'dog',
 };
@@ -560,6 +569,7 @@ export function buildPlacementIndex(classes: IndexClass[], showDate?: string): P
 export const RESERVE_TYPES: ReadonlySet<AchievementType> = new Set<AchievementType>([
   'reserve_best_dog', 'reserve_best_bitch', 'reserve_dog_cc', 'reserve_bitch_cc',
   'reserve_best_in_show', 'reserve_cc', 'reserve_best_veteran_in_show', 'reserve_best_puppy_in_show',
+  'reserve_best_of_breed', 'reserve_best_special_beginner_in_show',
 ]);
 
 export function isReserveAward(type: AchievementType): boolean {

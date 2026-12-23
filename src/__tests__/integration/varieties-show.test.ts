@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
-import { entries, showBreeds, showClasses, shows, venues } from '@/server/db/schema';
+import { dogs, entries, showBreeds, showClasses, shows, venues } from '@/server/db/schema';
 import { generateCataloguePdf } from '@/server/services/pdf-generation';
 import { migrateBabyPuppyOrder } from '@/server/db/startup-migrations';
 import { getRelevantTemplates } from '@/lib/class-templates';
@@ -155,6 +155,26 @@ describe('the awards', () => {
     expect(await names('show|best_in_show')).toEqual(['Mini', 'Smooth']);
     await give('show|best_in_show', smooth);
     expect(await names('show|reserve_best_in_show')).toEqual(['Mini', 'Smooth Bitch']);
+    // Once the breed judge has named the Reserve Best of Breed, only that one goes forward.
+    const second = await run('Smooth Two', SMOOTH, 'dog', 2);
+    await give(`breed:${SMOOTH}|reserve_best_of_breed`, second);
+    expect(await names('show|reserve_best_in_show')).toEqual(['Mini', 'Smooth Two']);
+  });
+
+  it('Best Veteran in Show comes from the Best Veterans in Breed', async () => {
+    const vet = async (name: string, breed: string, placement = 1) => {
+      const id = await run(name, breed, 'dog', placement);
+      await testDb.update(dogs).set({ dateOfBirth: '2016-01-01' }).where(eq(dogs.id, id));
+      return id;
+    };
+    const [smooth, mini] = [await vet('Old Smooth', SMOOTH), await vet('Old Mini', MINI)];
+    const slots = async () => (await areas()).flatMap((a) => a.slots.map((s) => s.key));
+    expect(await slots()).not.toContain('show|best_veteran_in_show');
+    await give(`breed:${SMOOTH}|best_veteran_in_breed`, smooth);
+    expect(await names('show|best_veteran_in_show')).toEqual(['Old Smooth']);
+    await give(`breed:${MINI}|best_veteran_in_breed`, mini);
+    await give('show|best_veteran_in_show', mini);
+    expect(await names('show|reserve_best_veteran_in_show')).toEqual(['Old Smooth']);
   });
 });
 
@@ -162,6 +182,8 @@ describe("the stewards' catalogue", () => {
   it('has lines for the Challenge Certificates under each variety that has them, and no other', async () => {
     const { show, breeds, cls } = await dachshundShow('championship');
     await testDb.update(showBreeds).set({ ccOffered: true }).where(and(eq(showBreeds.showId, show.id), eq(showBreeds.breedId, breeds[SMOOTH]!)));
+    const beginners = await makeClassDef({ name: 'Special Beginners', type: 'special' });
+    await testDb.insert(showClasses).values({ showId: show.id, classDefinitionId: beginners!.id, breedId: breeds[MINI]!, sex: 'dog', isBreedSpecific: true, entryFee: 1200, sortOrder: 900 });
     const owner = await makeUser();
     for (const breed of [SMOOTH, MINI]) {
       const dog = await makeDog({ ownerId: owner!.id, breedId: breeds[breed]!, sex: 'dog', registeredName: `A ${breed}`, dateOfBirth: '2024-01-01' });
@@ -172,7 +194,10 @@ describe("the stewards' catalogue", () => {
     const file = join(mkdtempSync(join(tmpdir(), 'dachs-')), 'c.pdf');
     writeFileSync(file, Buffer.isBuffer(made) ? made : (made as { buffer: Buffer }).buffer);
     const text = execFileSync('pdftotext', ['-layout', file, '-']).toString('utf8');
-    expect(text.match(/Best of Breed/g)).toHaveLength(2);
+    expect(text.match(/(?<!Res )Best of Breed +Res Best of Breed +Best Puppy/g)).toHaveLength(2);
+    // Only the variety with a Special Beginners class has a line for its best one.
+    expect(text.match(/Best Veteran\s*$/gm)).toHaveLength(1);
+    expect(text.match(/Best Veteran +Best Special Beginner/g)).toHaveLength(1);
     expect(text.match(/Dog CC +Res Dog CC +Bitch CC +Res Bitch CC/g)).toHaveLength(1);
     const at = (s: string) => text.lastIndexOf(s);
     expect(at('Res Bitch CC')).toBeGreaterThan(at(SMOOTH));
@@ -180,10 +205,11 @@ describe("the stewards' catalogue", () => {
 });
 
 describe('what the RKC asks of it', () => {
-  it("is a breed club's show on paper, with more than one breed's minimum of classes", () => {
+  it("is called what the RKC's own specimen schedules call it, with more than one breed's minimum of classes", () => {
     const profile = (showType: string) => getRkcScheduleProfile({ showType, showScope: 'sub_group', judgedOnGroupSystem: true });
-    expect(profile('championship').designation).toBe('UNBENCHED BREED CHAMPIONSHIP SHOW');
-    expect(profile('open').designation).toBe('UNBENCHED OPEN BREED CLUB SHOW');
+    expect(profile('championship').designation).toBe('UNBENCHED SUB GROUP CHAMPIONSHIP SHOW');
+    expect(profile('open').designation).toBe('UNBENCHED SUB GROUP OPEN SHOW');
+    expect(profile('limited').designation).toBe('UNBENCHED SUB GROUP LIMITED SHOW');
     expect(profile('open')).toMatchObject({ minimumClasses: 16, minimumPuppyAgeMonths: 4, allowsBabyPuppy: true, isGroupSystem: false });
   });
 

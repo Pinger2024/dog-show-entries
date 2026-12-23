@@ -94,14 +94,18 @@ export function getRkcScheduleProfile({
   const ordinaryTypeLabel = showType === 'premier_open'
     ? 'PREMIER OPEN'
     : showType.toUpperCase().replaceAll('_', ' ');
-  const typeLabel = showType === 'championship'
-    ? breedClub
+  // The RKC's own words for a breed club's show of several varieties: its
+  // specimen Sub Group Open, Limited and Championship schedules (October 2026).
+  const typeLabel = isVarietiesShow({ showScope })
+    ? `SUB GROUP ${ordinaryTypeLabel}`
+    : showType === 'championship'
+    ? singleBreed
       ? 'BREED CHAMPIONSHIP'
       : isGroupShow
         ? 'GROUP CHAMPIONSHIP'
         : 'GENERAL CHAMPIONSHIP'
-    : breedClub
-      ? `${ordinaryTypeLabel} ${singleBreed ? 'SINGLE BREED' : 'BREED CLUB'}`
+    : singleBreed
+      ? `${ordinaryTypeLabel} SINGLE BREED`
       : ordinaryTypeLabel;
 
   const systemLabel = !breedClub && showType !== 'championship'

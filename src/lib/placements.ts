@@ -82,6 +82,12 @@ export const ACHIEVEMENT_TYPES = [
   'best_imported_register_puppy',
   'puppy_group_placement',
   'reserve_best_puppy_in_show',
+  'reserve_best_of_breed',
+  'best_special_beginner_in_breed',
+  'best_special_beginner_in_show',
+  'reserve_best_special_beginner_in_show',
+  'veteran_group_placement',
+  'special_beginner_group_placement',
 ] as const;
 
 export type AchievementType = typeof ACHIEVEMENT_TYPES[number];
@@ -198,6 +204,7 @@ export const achievementLabels: Record<string, string> = {
   best_veteran_in_show: 'Best Veteran in Show',
   reserve_best_veteran_in_show: 'Reserve Best Veteran in Show',
   best_of_breed: 'Best of Breed',
+  reserve_best_of_breed: 'Reserve Best of Breed',
   best_opposite_sex: 'Best Opposite Sex',
   best_avnsc: 'Best AVNSC',
   best_avnsc_puppy: 'Best AVNSC Puppy',
@@ -205,6 +212,11 @@ export const achievementLabels: Record<string, string> = {
   best_imported_register_puppy: 'Best Imported Register Puppy',
   group_placement: 'Group Placing',
   puppy_group_placement: 'Puppy Group Placing',
+  veteran_group_placement: 'Veteran Group Placing',
+  special_beginner_group_placement: 'Special Beginner Group Placing',
+  best_special_beginner_in_breed: 'Best Special Beginner in Breed',
+  best_special_beginner_in_show: 'Best Special Beginner in Show',
+  reserve_best_special_beginner_in_show: 'Reserve Best Special Beginner in Show',
   reserve_best_puppy_in_show: 'Reserve Best Puppy in Show',
   best_puppy_in_breed: 'Best Puppy in Breed',
   best_veteran_in_breed: 'Best Veteran in Breed',
@@ -245,7 +257,10 @@ const GROUP_PLACE = ['1st', '2nd', '3rd', '4th'] as const;
  */
 export function awardLabel(award: { type: string; details?: unknown }, groupName?: string | null): string {
   const place = GROUP_PLACE[Number((award.details as { groupPlace?: number | null } | null | undefined)?.groupPlace) - 1];
-  const name = { group_placement: 'Group', puppy_group_placement: 'Puppy Group' }[award.type];
+  const name = {
+    group_placement: 'Group', puppy_group_placement: 'Puppy Group',
+    veteran_group_placement: 'Veteran Group', special_beginner_group_placement: 'Special Beginner Group',
+  }[award.type];
   if (name && place) return [groupName, name, place].filter(Boolean).join(' ');
   return achievementLabels[award.type] ?? award.type;
 }
@@ -264,9 +279,11 @@ export const awardWeight: Record<string, number> = {
   best_dog: 6,
   best_bitch: 6,
   best_opposite_sex: 6,
+  reserve_best_of_breed: 6,
   reserve_best_dog: 5,
   reserve_best_bitch: 5,
   best_puppy_in_show: 5,
+  best_veteran_in_show: 5,
   best_avnsc: 5,
   best_imported_register: 5,
   best_puppy_in_breed: 4,
@@ -275,12 +292,19 @@ export const awardWeight: Record<string, number> = {
   best_veteran_in_breed: 4,
   best_long_coat_in_show: 4,
   reserve_best_puppy_in_show: 4,
+  reserve_best_veteran_in_show: 4,
+  best_special_beginner_in_show: 4,
+  best_veteran_in_group: 4,
+  reserve_best_special_beginner_in_show: 3,
+  best_special_beginner_in_breed: 3,
   best_avnsc_puppy: 3,
   best_imported_register_puppy: 3,
   best_long_coat_dog: 3,
   best_long_coat_bitch: 3,
   group_placement: 3,
   puppy_group_placement: 3,
+  veteran_group_placement: 3,
+  special_beginner_group_placement: 3,
   junior_warrant: 2,
   stud_book: 2,
   class_placement: 1,

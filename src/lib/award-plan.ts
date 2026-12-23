@@ -13,7 +13,8 @@
  *                 Best AVNSC and its Best Imported Register.
  *   26.c(2)       Best Puppy in Group: the same, from the puppies.
  *   27.b(2)       Best in Show: the group winners. Reserve: those left.
- *                 One group only: Best in Group IS Best in Show.
+ *                 One group only: Best in Group IS Best in Show, and the show's
+ *                 Reserve is the dog second in the group.
  *   27.c          Not on the group system: Best in Show straight from the
  *                 Bests of Breed, Best AVNSC and Best Imported Register.
  *   27.d(2)       A breed club's show of several varieties: Best in Show from the
@@ -23,14 +24,27 @@
  *   26.e          Best Puppy in Show: the Puppy Group winners.
  *   23.d          Best of Sex is decided apart from the CC, so a withheld CC
  *                 does not stop a dog going for Best of Breed.
- * The booklet says nothing about who may go for Best Veteran in Show, so every
- * veteran no other veteran has beaten is offered.
+ * Best Veteran in Show is F(1) 27 as amended for 2027, and the same show by show
+ * in the RKC's specimen schedules (October 2026):
+ *   A breed club's show of several varieties: from the Best Veterans in Breed.
+ *   A championship show: from the Veteran Group winners, and those from
+ *   the Best Veterans in Breed and of the group's AVNSC and Imported classes.
+ *   Any other show: the best of its Any Variety Veteran classes. A show with
+ *   none, or whose schedule prints the club's own rule, offers every veteran no
+ *   other veteran has beaten.
+ *
+ * The booklet doesn't cover these. They are how 18 shows' published results from
+ * October to December 2026 were judged:
+ *   Reserve Best of Breed: a class winner, or second to the Best of Breed. Given
+ *   by some shows and not others, so it can be left blank.
+ *   Best Special Beginner in Breed: the winner of the breed's Special Beginners
+ *   class. They go on to a group, or straight to Best Special Beginner in Show.
  */
 import { isMultiBreedShow } from './class-order';
-import type { AchievementType } from './placements';
+import { achievementLabels, type AchievementType } from './placements';
 import { isVarietiesShow } from './show-scope';
 import { awardFilter, buildPlacementIndex, eligibleCandidates, type TopAward } from './top-awards';
-import { varietyKind } from './variety-class';
+import { parseVarietyClassName, varietyKind } from './variety-class';
 
 export interface SheetClass {
   id: string;
@@ -59,7 +73,11 @@ export interface SheetAward {
 
 /** Everything the rules read about a show. */
 export interface AwardSheet {
-  show: { showScope?: string | null; showType?: string | null; startDate: string; judgedOnGroupSystem?: boolean | null };
+  show: {
+    showScope?: string | null; showType?: string | null; startDate: string; judgedOnGroupSystem?: boolean | null;
+    /** The club wrote its own rule for Best Veteran in Show, and its schedule prints that. */
+    ownVeteranRule?: boolean;
+  };
   /** In the show's own order. */
   classes: readonly SheetClass[];
   dogs: ReadonlyMap<string, SheetDog>;
@@ -93,10 +111,35 @@ export interface AwardChoice {
 }
 
 const PLACES = ['1st', '2nd', '3rd', '4th'] as const;
-const GROUP_TYPES: ReadonlySet<string> = new Set(['group_placement', 'puppy_group_placement']);
 
-/** At a one-group show these are first in the group. */
-const FIRST_IN_GROUP: Partial<Record<string, AchievementType>> = { best_in_show: 'group_placement', best_puppy_in_show: 'puppy_group_placement' };
+/**
+ * The competitions that run from the breeds, through the groups where there
+ * are any, to the end of the show. Each is judged the same way.
+ */
+const COMPETITIONS = [
+  { place: 'group_placement', group: 'Group', best: 'best_in_show', reserve: 'reserve_best_in_show', breed: 'Best of Breed' },
+  { place: 'puppy_group_placement', group: 'Puppy Group', best: 'best_puppy_in_show', reserve: 'reserve_best_puppy_in_show', breed: 'Best Puppy in Breed' },
+  { place: 'veteran_group_placement', group: 'Veteran Group', best: 'best_veteran_in_show', reserve: 'reserve_best_veteran_in_show', breed: 'Best Veteran in Breed' },
+  {
+    place: 'special_beginner_group_placement', group: 'Special Beginner Group', best: 'best_special_beginner_in_show',
+    reserve: 'reserve_best_special_beginner_in_show', breed: 'Best Special Beginner in Breed',
+  },
+] as const satisfies readonly { place: AchievementType; group: string; best: AchievementType; reserve: AchievementType; breed: string }[];
+type Competition = (typeof COMPETITIONS)[number];
+
+const competitionOf = (type: string): Competition | undefined => COMPETITIONS.find((c) => c.place === type || c.best === type || c.reserve === type);
+
+const isSpecialBeginners = (c: Pick<SheetClass, 'className'>) => /special beginner/i.test(c.className);
+
+/** Is this competition held at the show at all? */
+function isHeld(sheet: AwardSheet, { place }: Competition): boolean {
+  return place !== 'special_beginner_group_placement' || sheet.classes.some((c) => c.breedName && isSpecialBeginners(c));
+}
+
+/** Is it placed first to fourth in each group? The RKC has Veteran Groups at championship shows only. */
+function hasPlaces(sheet: AwardSheet, { place }: Competition): boolean {
+  return awardShape(sheet) !== 'direct' && (place !== 'veteran_group_placement' || sheet.show.showType === 'championship');
+}
 
 type Shape = 'group_system' | 'one_group' | 'direct';
 
@@ -140,16 +183,26 @@ export function awardAreas(sheet: AwardSheet): AwardArea[] {
   for (const breed of new Set(sheet.classes.map((c) => c.breedName).filter((b): b is string => !!b))) {
     const classes = sheet.classes.filter((c) => c.breedName === breed);
     const hasSex = (sex: string) => classes.some((c) => c.sex === sex);
-    const cc = sheet.show.showType === 'championship' && sheet.ccBreeds.has(breed);
+    const championship = sheet.show.showType === 'championship';
+    const cc = championship && sheet.ccBreeds.has(breed);
     areas.push(area('breed', breed, classes[0]!.groupName, [
       ...(cc
         ? CC_AWARDS
         : hasSex('dog') && hasSex('bitch')
-          ? ([['best_dog', 'Best Dog'], ['best_bitch', 'Best Bitch']] as [AchievementType, string][])
+          ? ([
+              ['best_dog', 'Best Dog'],
+              ...(championship ? [['reserve_best_dog', 'Reserve Best Dog', { optional: true }]] : []),
+              ['best_bitch', 'Best Bitch'],
+              ...(championship ? [['reserve_best_bitch', 'Reserve Best Bitch', { optional: true }]] : []),
+            ] as [AchievementType, string, { optional: boolean }?][])
           : []),
       ['best_of_breed', 'Best of Breed'],
+      ['reserve_best_of_breed', 'Reserve Best of Breed', { optional: true }],
       ['best_puppy_in_breed', 'Best Puppy in Breed', { optional: true }],
       ['best_veteran_in_breed', 'Best Veteran in Breed', { optional: true }],
+      ...(classes.some(isSpecialBeginners)
+        ? ([['best_special_beginner_in_breed', 'Best Special Beginner in Breed', { optional: true }]] as [AchievementType, string, { optional: boolean }][])
+        : []),
     ]));
   }
 
@@ -161,26 +214,25 @@ export function awardAreas(sheet: AwardSheet): AwardArea[] {
       ? ([['best_imported_register', 'Best Imported Register'], ['best_imported_register_puppy', 'Best Imported Register Puppy', { optional: true }]] as [AchievementType, string, { optional?: boolean }?][])
       : []),
   ];
-  // At a show with one group, first in the group is Best in Show, so the other
-  // places are given with it.
-  const oneGroup = shape === 'one_group';
-  const places = (type: AchievementType, name: string, optional: boolean) =>
-    PLACES.flatMap((p, i) => (oneGroup && i === 0 ? [] : [[type, `${name} ${p}`, { place: i + 1, optional }] as [AchievementType, string, { place: number; optional: boolean }]]));
+  const held = COMPETITIONS.filter((c) => isHeld(sheet, c));
+  const places = (c: Competition, from: number) =>
+    hasPlaces(sheet, c)
+      ? PLACES.map((p, i) => [c.place, `${c.group} ${p}`, { place: i + 1, optional: from > 1 || c.place !== 'group_placement' }] as [AchievementType, string, { place: number; optional: boolean }]).slice(from - 1)
+      : [];
   for (const group of groupsAt(sheet)) {
-    const slots = [...variety(group), ...(shape === 'group_system' ? [...places('group_placement', 'Group', false), ...places('puppy_group_placement', 'Puppy Group', true)] : [])];
+    const slots = [...variety(group), ...(shape === 'group_system' ? held.flatMap((c) => places(c, 1)) : [])];
     if (slots.length) areas.push(area('group', group, group, slots));
   }
 
   areas.push(area('show', 'Best in Show', null, [
     ...variety(null),
-    ['best_in_show', 'Best in Show'],
-    ['reserve_best_in_show', 'Reserve Best in Show'],
-    ...(oneGroup ? places('group_placement', 'Group', true) : []),
-    ['best_puppy_in_show', 'Best Puppy in Show', { optional: true }],
-    ['reserve_best_puppy_in_show', 'Reserve Best Puppy in Show', { optional: true }],
-    ...(oneGroup ? places('puppy_group_placement', 'Puppy Group', true) : []),
-    ['best_veteran_in_show', 'Best Veteran in Show', { optional: true }],
-    ['reserve_best_veteran_in_show', 'Reserve Best Veteran in Show', { optional: true }],
+    ...held.flatMap((c): [AchievementType, string, { place?: number; optional?: boolean }][] => [
+      [c.best, achievementLabels[c.best]!, { optional: c.best !== 'best_in_show' }],
+      [c.reserve, achievementLabels[c.reserve]!, { optional: c.best !== 'best_in_show' }],
+      // At a show with one group, first in the group is Best in Show and second
+      // is the Reserve, so only third and fourth are left to give.
+      ...(shape === 'one_group' ? places(c, 3) : []),
+    ]),
   ]));
   return areas;
 }
@@ -206,8 +258,13 @@ export function slotHolders(sheet: AwardSheet, area: AwardArea, slot: Pick<Award
 
 /** The stored awards that recording this dog in this slot replaces: the slot's own, and the dog's other place in the same group. */
 export function replacedBy(sheet: AwardSheet, area: AwardArea, slot: AwardSlot, dogId: string): SheetAward[] {
-  const placeType = GROUP_TYPES.has(slot.type) ? slot.type : awardShape(sheet) === 'one_group' ? FIRST_IN_GROUP[slot.type] : undefined;
-  const moved = placeType ? sheet.awards.filter((a) => a.type === placeType && a.dogId === dogId && inArea(sheet, area, a)) : [];
+  const competition = competitionOf(slot.type);
+  const ladder: readonly string[] = !competition
+    ? []
+    : awardShape(sheet) === 'one_group'
+      ? [competition.best, competition.reserve, competition.place]
+      : slot.type === competition.place ? [competition.place] : [];
+  const moved = sheet.awards.filter((a) => ladder.includes(a.type) && a.dogId === dogId && inArea(sheet, area, a));
   return [...new Set([...slotHolders(sheet, area, slot), ...moved])];
 }
 
@@ -246,13 +303,82 @@ export function awardChoice(sheet: AwardSheet, area: AwardArea, slot: AwardSlot)
   ];
   const PUPPY_BESTS: AchievementType[] = ['best_puppy_in_breed', 'best_avnsc_puppy', 'best_imported_register_puppy'];
   const NOT_JUDGED = 'No class placings recorded yet.';
-  const groupSystem = awardShape(sheet) === 'group_system';
+  /** The dogs who go forward from the breeds, and from the classes for breeds with none of their own. */
+  const fromBreeds = ({ place }: Competition, groupName?: string): string[] => {
+    switch (place) {
+      case 'group_placement':
+        return winners(BESTS, null, groupName);
+      case 'puppy_group_placement':
+        return winners(PUPPY_BESTS, null, groupName);
+      case 'veteran_group_placement':
+        return [
+          ...winners(['best_veteran_in_breed'], null, groupName),
+          ...(['nsc', 'imported'] as const).flatMap((kind) =>
+            unbeaten(sheet.classes.filter((c) => !c.breedName && varietyKind(c.className) === kind && (groupName === undefined || c.groupName === groupName)), 'best_veteran_in_breed')),
+        ];
+      case 'special_beginner_group_placement':
+        return winners(['best_special_beginner_in_breed'], null, groupName);
+    }
+  };
+  /** Any Variety Veteran classes, or every class where the show has none or the club wrote its own rule. */
+  const veteranClasses = (): readonly SheetClass[] => {
+    const found = sheet.classes.filter((c) => {
+      const variety = c.breedName ? null : parseVarietyClassName(c.className);
+      return variety?.level === 'Veteran' && (variety.kind === 'any' || variety.kind === 'stakes');
+    });
+    return found.length && !sheet.show.ownVeteranRule ? found : sheet.classes;
+  };
+
+  const competition = competitionOf(slot.type);
+  if (competition?.place === slot.type) {
+    return choice(
+      // At a one-group show the best and the reserve have first and second already.
+      without(fromBreeds(competition, area.groupName ?? undefined), area.kind === 'show' ? [competition.best, competition.reserve] : []),
+      `Record each ${competition.breed} first.`,
+    );
+  }
+  if (competition) {
+    const left = (ids: string[]) => (slot.type === competition.best ? ids : without([...new Set(ids)], [competition.best]));
+    if (awardShape(sheet) === 'group_system' && hasPlaces(sheet, competition)) {
+      return choice(left(winners([competition.place], 1)), `Record each ${competition.group} winner first.`);
+    }
+    if (competition.best === 'best_veteran_in_show' && sheet.show.showType !== 'championship' && !isVarietiesShow(sheet.show)) {
+      return choice(left(unbeaten(veteranClasses(), slot.type)), NOT_JUDGED);
+    }
+    const pool = fromBreeds(competition);
+    if (slot.type === 'reserve_best_in_show' && isVarietiesShow(sheet.show)) {
+      const best = sheet.dogs.get(slotHoldersOf(['best_in_show'])[0] ?? '');
+      const sameBreed = (types: readonly AchievementType[]) => winners(types).filter((id) => best && sheet.dogs.get(id)?.breedName === best.breedName);
+      const reserve = sameBreed(['reserve_best_of_breed']);
+      pool.push(...(reserve.length ? reserve : sameBreed(BESTS_OF_SEX)));
+    }
+    return choice(left(pool), `Record each ${competition.breed} first.`);
+  }
 
   switch (slot.type) {
     case 'reserve_dog_cc':
       return choice(without(unbeaten(breedClasses, slot.type), ['dog_cc']), NOT_JUDGED);
     case 'reserve_bitch_cc':
       return choice(without(unbeaten(breedClasses, slot.type), ['bitch_cc']), NOT_JUDGED);
+    case 'reserve_best_dog':
+      return choice(without(unbeaten(breedClasses, slot.type), ['best_dog']), NOT_JUDGED);
+    case 'reserve_best_bitch':
+      return choice(without(unbeaten(breedClasses, slot.type), ['best_bitch']), NOT_JUDGED);
+    case 'reserve_best_of_breed': {
+      // Beaten by nobody in some class once the Best of Breed is out of it: a
+      // class winner, or second to the Best of Breed.
+      const [best] = slotHoldersOf(['best_of_breed']);
+      if (!best) return choice([], 'Record Best of Breed first.');
+      const top = breedClasses.flatMap((c) => {
+        const placed = c.results.filter((r) => r.placement != null && r.dogId && r.dogId !== best);
+        const first = Math.min(...placed.map((r) => r.placement!));
+        return placed.filter((r) => r.placement === first && (first === 1 || c.results.some((o) => o.dogId === best && o.placement === first - 1))).map((r) => r.dogId!);
+      });
+      const adults = new Set(unbeaten(breedClasses, slot.type));
+      return choice(top.filter((id) => adults.has(id)), NOT_JUDGED);
+    }
+    case 'best_special_beginner_in_breed':
+      return choice(unbeaten(breedClasses.filter(isSpecialBeginners), slot.type, true), NOT_JUDGED);
     case 'best_of_breed': {
       const bests = slotHoldersOf(['dog_cc', 'bitch_cc', 'best_dog', 'best_bitch']);
       const sexes = new Set(bests.map((id) => sheet.dogs.get(id)?.sex));
@@ -265,39 +391,6 @@ export function awardChoice(sheet: AwardSheet, area: AwardArea, slot: AwardSlot)
     case 'best_imported_register':
     case 'best_imported_register_puppy':
       return choice(unbeaten(varietyClasses(sheet, 'imported', area.groupName), slot.type, slot.type === 'best_imported_register'), NOT_JUDGED);
-    case 'group_placement':
-    case 'puppy_group_placement': {
-      const puppy = slot.type === 'puppy_group_placement';
-      return choice(
-        // At a one-group show the Best in Show dog has first place already.
-        without(winners(puppy ? PUPPY_BESTS : BESTS, null, area.groupName ?? undefined), area.kind === 'show' ? [puppy ? 'best_puppy_in_show' : 'best_in_show'] : []),
-        puppy ? 'Record each Best Puppy in Breed first.' : 'Record each Best of Breed first.',
-      );
-    }
-    case 'best_in_show':
-    case 'reserve_best_in_show': {
-      const pool = groupSystem ? winners(['group_placement'], 1) : winners(BESTS);
-      if (slot.type === 'reserve_best_in_show' && isVarietiesShow(sheet.show)) {
-        const best = sheet.dogs.get(slotHoldersOf(['best_in_show'])[0] ?? '');
-        if (best) pool.push(...winners(BESTS_OF_SEX).filter((id) => sheet.dogs.get(id)?.breedName === best.breedName));
-      }
-      return choice(
-        slot.type === 'best_in_show' ? pool : without([...new Set(pool)], ['best_in_show']),
-        groupSystem ? 'Record each Group winner first.' : 'Record each Best of Breed first.',
-      );
-    }
-    case 'best_puppy_in_show':
-    case 'reserve_best_puppy_in_show': {
-      const pool = groupSystem ? winners(['puppy_group_placement'], 1) : winners(PUPPY_BESTS);
-      return choice(
-        slot.type === 'best_puppy_in_show' ? pool : without(pool, ['best_puppy_in_show']),
-        groupSystem ? 'Record each Puppy Group winner first.' : 'Record each Best Puppy in Breed first.',
-      );
-    }
-    case 'best_veteran_in_show':
-      return choice(unbeaten(sheet.classes, slot.type), NOT_JUDGED);
-    case 'reserve_best_veteran_in_show':
-      return choice(without(unbeaten(sheet.classes, slot.type), ['best_veteran_in_show']), NOT_JUDGED);
     default:
       return choice(unbeaten(breedClasses, slot.type), NOT_JUDGED);
   }
@@ -306,15 +399,17 @@ export function awardChoice(sheet: AwardSheet, area: AwardArea, slot: AwardSlot)
 /** Everything that is not one breed's own award, in the order it is read out. */
 const SHOW_AWARDS: readonly string[] = [
   'best_in_show', 'reserve_best_in_show', 'best_puppy_in_show', 'reserve_best_puppy_in_show',
-  'best_veteran_in_show', 'reserve_best_veteran_in_show', 'best_long_coat_in_show',
+  'best_veteran_in_show', 'reserve_best_veteran_in_show', 'best_special_beginner_in_show', 'reserve_best_special_beginner_in_show',
+  'best_long_coat_in_show',
 ];
 const GROUP_AWARDS: readonly string[] = [
-  'group_placement', 'puppy_group_placement', 'best_veteran_in_group',
+  'group_placement', 'puppy_group_placement', 'veteran_group_placement', 'special_beginner_group_placement', 'best_veteran_in_group',
   'best_avnsc', 'best_avnsc_puppy', 'best_imported_register', 'best_imported_register_puppy',
 ];
 const BREED_AWARDS: readonly string[] = [
-  'best_of_breed', 'best_opposite_sex', 'dog_cc', 'reserve_dog_cc', 'best_dog', 'reserve_best_dog',
+  'best_of_breed', 'reserve_best_of_breed', 'best_opposite_sex', 'dog_cc', 'reserve_dog_cc', 'best_dog', 'reserve_best_dog',
   'bitch_cc', 'reserve_bitch_cc', 'best_bitch', 'reserve_best_bitch', 'best_puppy_in_breed', 'best_veteran_in_breed',
+  'best_special_beginner_in_breed',
 ];
 
 export interface AwardHeading {
@@ -355,5 +450,5 @@ export function awardsByHeading<T>(awards: readonly T[], read: (a: T) => { type:
 export function awardFullName(area: AwardArea, slot: AwardSlot): string {
   if (area.kind === 'show') return slot.label;
   if (area.kind === 'breed') return `${area.name}: ${slot.label}`;
-  return GROUP_TYPES.has(slot.type) ? `${area.name} ${slot.label}` : `${area.name} Group: ${slot.label}`;
+  return slot.place ? `${area.name} ${slot.label}` : `${area.name} Group: ${slot.label}`;
 }

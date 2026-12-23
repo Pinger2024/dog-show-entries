@@ -26,8 +26,16 @@ describe('the lines a catalogue leaves for the groups and Best in Show', () => {
 
   it('at a one-group show: the places after Best in Show, with it', () => {
     expect(lines({ showScope: 'group' }, [breed('Pug', 'Toy'), breed('Papillon', 'Toy')])).toEqual([
-      ['Best in Show', ['Best in Show', 'Reserve Best in Show', 'Group 2nd', 'Group 3rd', 'Group 4th', 'Best Puppy in Show', 'Reserve Best Puppy in Show', 'Puppy Group 2nd', 'Puppy Group 3rd', 'Puppy Group 4th', 'Best Veteran in Show', 'Reserve Best Veteran in Show']],
+      ['Best in Show', ['Best in Show', 'Reserve Best in Show', 'Group 3rd', 'Group 4th', 'Best Puppy in Show', 'Reserve Best Puppy in Show', 'Puppy Group 3rd', 'Puppy Group 4th', 'Best Veteran in Show', 'Reserve Best Veteran in Show']],
     ]);
+  });
+
+  it('adds Veteran Groups at a championship show, and Special Beginners where a breed has the class', () => {
+    const beginners = { ...breed('Beagle', 'Hound'), id: 'sb', className: 'Special Beginners' };
+    const found = awardWriteIns({ showType: 'championship', showScope: 'general', judgedOnGroupSystem: true, startDate: '2027-05-09' }, [...classes, beginners]);
+    const hound = found.find((a) => a.name === 'Hound')!.slots.map((s) => s.label);
+    expect(hound).toEqual(expect.arrayContaining(['Veteran Group 1st', 'Veteran Group 4th', 'Special Beginner Group 1st', 'Special Beginner Group 4th']));
+    expect(found.at(-1)!.slots.map((s) => s.label)).toEqual([...SHOW, 'Best Special Beginner in Show', 'Reserve Best Special Beginner in Show']);
   });
 
   it('nothing at a breed club, whose page is its own list', () => {

@@ -826,6 +826,15 @@ export async function runStartupMigrations() {
     await db.execute(sql.raw(`ALTER TYPE achievement_type ADD VALUE IF NOT EXISTS '${type}'`));
   }
 
+  // ── 2026-12-23: Reserve Best of Breed, and the Special Beginners' and
+  // veterans' groups (lib/award-plan.ts). Same rules: appended, idempotent. ──
+  for (const type of [
+    'reserve_best_of_breed', 'best_special_beginner_in_breed', 'best_special_beginner_in_show',
+    'reserve_best_special_beginner_in_show', 'veteran_group_placement', 'special_beginner_group_placement',
+  ]) {
+    await db.execute(sql.raw(`ALTER TYPE achievement_type ADD VALUE IF NOT EXISTS '${type}'`));
+  }
+
   // ── 2026-12-22: a breed club's show with several varieties, each judged as
   // its own breed (lib/show-scope.ts). Same rules: appended, idempotent. ──
   await db.execute(sql`

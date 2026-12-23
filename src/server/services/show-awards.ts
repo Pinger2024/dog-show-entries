@@ -88,7 +88,7 @@ async function loadAwardSheet(db: Tx, showId: string) {
     }));
 
   const sheet: AwardSheet = {
-    show: { showScope: show.showScope, showType: show.showType, startDate: show.startDate, judgedOnGroupSystem: show.scheduleData?.judgedOnGroupSystem },
+    show: { showScope: show.showScope, showType: show.showType, startDate: show.startDate, judgedOnGroupSystem: show.scheduleData?.judgedOnGroupSystem, ownVeteranRule: !!show.scheduleData?.bestVeteranInShowEligibility?.trim() },
     classes,
     dogs,
     awards: awards.map((a) => ({ id: a.id, type: a.type, dogId: a.dogId, place: (a.details as AwardDetails | null)?.groupPlace ?? null })),
@@ -154,11 +154,14 @@ function judgesFor(rows: Awaited<ReturnType<typeof loadAwardJudges>>, area: Awar
     return ids(rows.filter((r) => r.kind === 'breed' && r.breed?.name === area.name && (!sex || !r.sex || r.sex === sex)));
   }
   if (area.kind === 'group') {
-    const kind = { group_placement: 'group', puppy_group_placement: 'puppy_group' }[slot.type as string];
+    const kind = { group_placement: 'group', puppy_group_placement: 'puppy_group', veteran_group_placement: 'veteran_group', special_beginner_group_placement: 'special_beginners_group' }[slot.type as string];
     return kind ? ids(rows.filter((r) => r.kind === kind && r.breedGroup?.name === area.name)) : [];
   }
   // At a one-group show the group's places are the Best in Show judge's.
-  const kind = ({ group_placement: 'best_in_show', puppy_group_placement: 'best_puppy_in_show' }[slot.type as string] ?? slot.type.replace(/^reserve_/, '')) as JudgeAssignmentKind;
+  const kind = ({
+    group_placement: 'best_in_show', puppy_group_placement: 'best_puppy_in_show',
+    veteran_group_placement: 'best_veteran_in_show', special_beginner_group_placement: 'best_special_beginner_in_show',
+  }[slot.type as string] ?? slot.type.replace(/^reserve_/, '')) as JudgeAssignmentKind;
   return ids(rows.filter((r) => r.kind === kind));
 }
 
