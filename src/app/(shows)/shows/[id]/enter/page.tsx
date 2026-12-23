@@ -80,6 +80,7 @@ import { ageChecker, ClassGroup } from './class-group';
 import { catalogueNoteFor, includesParkingPass } from '@/lib/sundry-kind';
 import { entryWindowOpen, showHref } from '@/lib/show-status';
 import { breedsShowTakes, isVarietiesShow } from '@/lib/show-scope';
+import { classKindAtShow } from '@/lib/class-allowed';
 import {
   useEntryCart,
   getPaymentKey,
@@ -758,16 +759,16 @@ export default function EnterShowPage() {
     const byCanonicalOrder = (a: (typeof eligible)[0], b: (typeof eligible)[0]) =>
       (a.classDefinition.sortOrder ?? 0) - (b.classDefinition.sortOrder ?? 0);
 
+    const ofKind = (kind: string) =>
+      eligible.filter((sc) => classKindAtShow(sc.classDefinition, show?.showRuleset) === kind).sort(byCanonicalOrder);
     return {
-      age: eligible.filter((sc) => sc.classDefinition.type === 'age').sort(byCanonicalOrder),
-      achievement: eligible.filter((sc) => sc.classDefinition.type === 'achievement').sort(byCanonicalOrder),
-      special: eligible.filter((sc) => sc.classDefinition.type === 'special').sort(byCanonicalOrder),
-      junior_handler: eligible.filter((sc) => sc.classDefinition.type === 'junior_handler').sort(byCanonicalOrder),
-      sv_age: eligible
-        .filter((sc) => sc.classDefinition.type === 'sv_age')
-        .sort(byCanonicalOrder),
+      age: ofKind('age'),
+      achievement: ofKind('achievement'),
+      special: ofKind('special'),
+      junior_handler: ofKind('junior_handler'),
+      sv_age: ofKind('sv_age'),
     };
-  }, [showClasses, selectedDogSex, selectedDog?.breedId, selectedDog?.breed?.name, selectedDog?.coatType, selectedDogSvProfile?.workingTitle]);
+  }, [showClasses, show?.showRuleset, selectedDogSex, selectedDog?.breedId, selectedDog?.breed?.name, selectedDog?.coatType, selectedDogSvProfile?.workingTitle]);
 
   // Filter classes by entry type (and by handler age for JH entries)
   const availableClasses = useMemo(() => {
@@ -1466,7 +1467,7 @@ export default function EnterShowPage() {
             </div>
           ) : dogs && dogs.length > 0 && showBreedIds ? (
             // User has dogs but none of a breed this show takes
-            <SECard className="py-8 text-center">
+            <SECard className="px-4 py-8 text-center">
               <AlertTriangle className="mx-auto mb-3 size-10 text-se-honey-deep" />
               <p className="font-medium text-se-ink">No eligible dogs</p>
               <p className="mb-4 text-sm text-se-ink3">

@@ -22,6 +22,15 @@ export interface ClassRuleShow {
 export const isBabyPuppyClassName = (className: string) =>
   className.trim().toLowerCase() === 'baby puppy';
 
+/**
+ * The kind of class this is at this show. ONE owner. The one Baby Puppy class is
+ * stored as an SV age class, for the regionals; at an RKC show it is an age
+ * class like Puppy. Read raw, exhibitors saw "SV Age Classes" above it and the
+ * class manager never offered it to an RKC breed club.
+ */
+export const classKindAtShow = (cls: { name: string; type: string }, showRuleset: string | null | undefined): string =>
+  cls.type === 'sv_age' && showRuleset !== 'wusv' && isBabyPuppyClassName(cls.name) ? 'age' : cls.type;
+
 export const isGsdOnlyClass = (className: string) => /^Special Long Coat/i.test(className);
 export const isGsdBreed = (breedName: string) => /german shepherd/i.test(breedName);
 
