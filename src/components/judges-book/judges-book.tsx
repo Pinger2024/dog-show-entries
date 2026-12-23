@@ -443,6 +443,11 @@ const bestAwardsStyles = StyleSheet.create({
     fontWeight: 'bold',
     textTransform: 'uppercase',
   },
+  // A breed's name can be long ("Dachshund (Miniature Smooth Haired)"), and cut
+  // short on a torn-off slip it could be any of six. Every column gets the taller
+  // heading, so the rows still line up; the strips get the smaller lettering.
+  columnHeaderLong: { height: 44 },
+  columnHeaderTitleStrip: { fontSize: 6.5, lineHeight: 1.1, marginTop: 1 },
   // Fixed height, same in every column, sized to fit the longest award name
   // ("Reserve Bitch Challenge Certificate") wrapped across several lines in
   // the 28mm strips at the reduced font size below. Label stacks ABOVE the
@@ -623,12 +628,13 @@ function BestAwardsColumn({
       : variant === 'awardsBoard'
         ? bestAwardsStyles.columnLast
         : bestAwardsStyles.column;
+  const longTitle = title.length > 'Bitch Awards'.length;
   return (
     <View style={columnStyle}>
       <View style={s.copyLabelBox}><Text style={s.copyLabel}>{copyLabel}</Text></View>
-      <View style={bestAwardsStyles.columnHeader}>
+      <View style={longTitle ? [bestAwardsStyles.columnHeader, bestAwardsStyles.columnHeaderLong] : bestAwardsStyles.columnHeader}>
         <Text style={bestAwardsStyles.columnHeaderLabel}>Sign-off</Text>
-        <Text style={bestAwardsStyles.columnHeaderTitle}>{title}</Text>
+        <Text style={longTitle && variant !== 'judge' ? [bestAwardsStyles.columnHeaderTitle, bestAwardsStyles.columnHeaderTitleStrip] : bestAwardsStyles.columnHeaderTitle}>{title}</Text>
       </View>
 
       {awards.map((award) => (
