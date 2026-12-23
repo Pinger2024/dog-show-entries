@@ -8,6 +8,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { entries, showClasses, shows, venues } from '@/server/db/schema';
+import { migrateBabyPuppyOrder } from '@/server/db/startup-migrations';
 import { getRelevantTemplates } from '@/lib/class-templates';
 import { firstEntryBandBoxes, lateEntrySurchargeOffered } from '@/lib/fee-calc';
 import { validateRkcSchedule } from '@/lib/rkc-schedule-compliance';
@@ -28,7 +29,11 @@ async function dachshundShow(showType: 'open' | 'championship' = 'open') {
   const breeds: Record<string, string> = {};
   for (const name of [SMOOTH, MINI, WIRE]) breeds[name] = (await makeBreed({ name, groupId: hound!.id }))!.id;
   const defs = [];
-  for (const [i, name] of ['Baby Puppy', 'Puppy', 'Limit', 'Open'].entries()) defs.push(await makeClassDef({ name, sortOrder: i }));
+  // Baby Puppy as live stored it: a regional class, placed after Open.
+  for (const [name, sortOrder] of [['Baby Puppy', 500], ['Puppy', 20], ['Limit', 110], ['Open', 120]] as const) {
+    defs.push(await makeClassDef({ name, sortOrder, type: name === 'Baby Puppy' ? 'sv_age' : 'age' }));
+  }
+  await migrateBabyPuppyOrder(testDb);
   const [venue] = await testDb.insert(venues).values({ name: 'Village Hall' }).returning();
   const caller = createTestCaller(user);
   const show = await caller.shows.create({
@@ -49,6 +54,12 @@ describe('setting one up', () => {
     for (const breed of [SMOOTH, MINI, WIRE]) {
       expect(classes.filter((c) => c.breed?.name === breed && c.classDefinition.name === 'Baby Puppy').map((c) => c.sex).toSorted()).toEqual(['bitch', 'dog']);
     }
+  });
+
+  it('starts each variety with Baby Puppy, not after Open', async () => {
+    const { classes } = await dachshundShow();
+    const smooth = classes.filter((c) => c.breed?.name === SMOOTH && c.sex === 'dog').toSorted((a, b) => a.sortOrder - b.sortOrder);
+    expect(smooth.map((c) => c.classDefinition.name)).toEqual(['Baby Puppy', 'Puppy', 'Limit', 'Open']);
   });
 
   it('offers the classes a one-breed club gets, without the German Shepherd ones', () => {

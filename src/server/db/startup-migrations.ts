@@ -548,6 +548,15 @@ export async function migrateJudgeAssignmentKinds(database: NonNullable<Database
   return result;
 }
 
+/**
+ * 2026-12-23: Baby Puppy starts a new show's classes, before Minor Puppy, as in
+ * seed.ts. It was stored with the regional classes (500), after Open, so a show
+ * built from the class list numbered it there. Existing shows keep their order.
+ */
+export async function migrateBabyPuppyOrder(database: NonNullable<Database>): Promise<void> {
+  await database.execute(sql`UPDATE class_definitions SET sort_order = 5 WHERE name = 'Baby Puppy' AND sort_order = 500;`);
+}
+
 export async function runStartupMigrations() {
   if (!db) {
     console.warn('[startup-migrations] db client unavailable, skipping');
@@ -822,6 +831,7 @@ export async function runStartupMigrations() {
   await db.execute(sql`
     ALTER TYPE show_scope ADD VALUE IF NOT EXISTS 'sub_group';
   `);
+  await migrateBabyPuppyOrder(db);
 
   // ── 2026-09-30: SV height and chest depth per entry (Mandy) — every dog
   // from Junior upwards at a regional; onto the League's Results for SV sheet. ──

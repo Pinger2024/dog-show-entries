@@ -1833,8 +1833,8 @@ export default function EnterShowPage() {
                     <div className="flex gap-3 rounded-[14px] border border-se-honey-line bg-se-honey-soft p-3">
                       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-se-honey-deep" />
                       <p className="text-sm text-se-honey-ink">
-                        This show has no classes for {selectedDog?.breed?.name ? `a ${selectedDog.breed.name}` : 'this dog'}
-                        {selectedDogSex ? ` ${selectedDogSex}` : ''}. Press Change to choose another dog.
+                        This show has no classes for {selectedDog?.registeredName ?? 'this dog'}&apos;s breed and sex.
+                        Press Change to choose another dog.
                       </p>
                     </div>
                   )}
