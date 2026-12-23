@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { svMeasurementGapsNote, svMeasurementProgress } from '@/lib/sv-measurement';
+import { svMeasurementGapsNote, svMeasurementProgress, boxAfterNews } from '@/lib/sv-measurement';
 
 describe('height and depth progress — the page count and the documents reminder', () => {
   const rows = [
@@ -27,5 +27,13 @@ describe('height and depth progress — the page count and the documents reminde
     // Midland's secretary printing catalogues the week before must not be
     // told 74 dogs are "missing" measurements.
     expect(svMeasurementGapsNote({ measured: 0, total: 74 }, { showStarted: false })).toBeUndefined();
+  });
+});
+
+describe('boxAfterNews: a height or depth box when somebody else has measured the dog', () => {
+  it('shows the new figure, unless it has been typed in since', () => {
+    expect(boxAfterNews('', '', '61.5')).toBe('61.5');
+    expect(boxAfterNews('60', '60', '61.5')).toBe('61.5');
+    expect(boxAfterNews('62', '', '61.5')).toBe('62');
   });
 });

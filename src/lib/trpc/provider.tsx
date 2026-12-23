@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { httpBatchLink } from '@trpc/client';
 import superjson from 'superjson';
+import { SAVED_BY_HEADER } from '@/lib/steward-page-stores';
 import { trpc } from './client';
 
 function getBaseUrl() {
@@ -32,9 +33,12 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
         httpBatchLink({
           url: `${getBaseUrl()}/api/trpc`,
           transformer: superjson,
-          headers() {
+          headers({ opList }) {
+            // Saves kept on a steward's phone say whose they are (lib/steward-outbox.ts).
+            const savedBy = opList[0]?.context[SAVED_BY_HEADER];
             return {
               'x-trpc-source': 'react',
+              ...(typeof savedBy === 'string' ? { [SAVED_BY_HEADER]: savedBy } : {}),
             };
           },
         }),

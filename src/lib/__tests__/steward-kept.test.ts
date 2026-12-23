@@ -25,6 +25,15 @@ describe("what a steward's phone keeps", () => {
     restoreKept(later, store, 'u');
     expect(later.getQueryData(CLASS)).toEqual({ entries: [1], made: new Date('2026-12-23T09:00:00Z') });
   });
+  it('still asks Remi: a copy from the phone never passes for a new answer', () => {
+    const store = phone();
+    const first = new QueryClient();
+    keepAnswers(first, store, 'u');
+    first.setQueryData(CLASS, 'a moment ago');
+    const later = new QueryClient();
+    restoreKept(later, store, 'u');
+    expect(later.getQueryCache().find({ queryKey: CLASS })!.isStaleByTime(30_000)).toBe(true);
+  });
   it('never puts an old copy over what the page already has', () => {
     const store = phone();
     const first = new QueryClient();

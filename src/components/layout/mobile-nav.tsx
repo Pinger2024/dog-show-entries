@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { signOut } from 'next-auth/react';
+import { leaveRemi } from '@/lib/leave-remi';
 import { Menu, Dog, Ticket, Trophy, LayoutDashboard, LogOut, Eye, ClipboardList, Settings, Sparkles, Megaphone, PoundSterling, HelpCircle, LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -190,7 +190,7 @@ export function MobileNav({ user, isSecretary, isSteward }: MobileNavProps) {
               <button
                 onClick={() => {
                   setOpen(false);
-                  signOut({ callbackUrl: '/' });
+                  leaveRemi();
                 }}
                 className="flex items-center gap-3 rounded-lg px-3 py-3 text-[0.9375rem] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >

@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useState } from 'react';
+import { use, useRef, useState } from 'react';
 import Link from 'next/link';
 import { format, parseISO } from 'date-fns';
 import {
@@ -31,6 +31,7 @@ import {
   isSvDisqualified,
   stewardStatusWrite,
   type StewardStatusOutcome,
+  type SvRankedGradeCode,
 } from '@/lib/sv-grading';
 import { groupStewardClassEntries } from '@/lib/steward-class-groups';
 import type { StewardSave } from '@/lib/steward-outbox';
@@ -84,6 +85,8 @@ function placementColour(n: number): { bg: string; ring: string } {
   }
 }
 
+const DOUBLE_TAP_MS = 400;
+
 type SvGradeValue = 'v' | 'sg' | 'g' | 'a' | 'm' | 'u' | 'vp' | 'p' | 'wv' | 'disqualified';
 
 export default function StewardClassResultsPage({
@@ -99,7 +102,7 @@ export default function StewardClassResultsPage({
 
   const utils = trpc.useUtils();
 
-  const { data: fromRemi, isLoading } = trpc.steward.getClassEntries.useQuery({
+  const { data: fromRemi, isLoading, error } = trpc.steward.getClassEntries.useQuery({
     showClassId: classId,
   });
 
@@ -143,6 +146,7 @@ export default function StewardClassResultsPage({
     onError: (error) => toast.error(saveTrouble(error).message),
   });
 
+  const lastTap = useRef(0);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
 
   if (isLoading) {
@@ -156,7 +160,7 @@ export default function StewardClassResultsPage({
   if (!data) {
     return (
       <div className="text-center text-muted-foreground">
-        {signal
+        {error?.data?.code
           ? 'Class not found.'
           : "This class isn't on your phone yet. It will open when the signal comes back."}
       </div>
@@ -263,61 +267,52 @@ export default function StewardClassResultsPage({
   const nameOf = (e: Entry) => `#${e.catalogueNumber ?? '—'} ${e.dogName} (${className})`;
   const saveFor = (entryClassId: string, item: (e: Entry) => StewardSave) => {
     const entry = entries.find((e) => e.entryClassId === entryClassId);
-    if (entry) save(item(entry), nameOf(entry));
+    return entry ? save(item(entry), nameOf(entry)) : Promise.resolve(false);
   };
   const setAbsent = (entryClassId: string, absent: boolean) =>
     saveFor(entryClassId, () => ({ kind: 'absent', entryClassId, absent }));
-  /** Keeps the dog's placing and status, changing only the award. */
+  // A dog leaves its list the moment it is tapped and the next one moves up, so
+  // the second half of a double tap would land on the wrong dog.
+  const secondTap = () => {
+    const now = Date.now();
+    const tooSoon = now - lastTap.current < DOUBLE_TAP_MS;
+    if (!tooSoon) lastTap.current = now;
+    return tooSoon;
+  };
+  /** Only the award: the placing stays as Remi has it. */
   const setSpecialAward = (entry: Entry, specialAward: string | null) =>
-    save(
-      {
-        kind: 'result',
-        entryClassId: entry.entryClassId,
-        placement: entry.result?.placement ?? null,
-        placementStatus: (entry.result?.placementStatus as 'withheld' | 'unplaced' | null | undefined) ?? null,
-        specialAward,
-      },
-      nameOf(entry),
-    );
-  function gradeAll(svGrade: Exclude<SvGradeValue, 'disqualified'>) {
+    void save({ kind: 'result', entryClassId: entry.entryClassId, specialAward }, nameOf(entry));
+  function gradeAll(svGrade: SvRankedGradeCode) {
     const n = entries.filter(gradedByGradeAll).length;
-    save({ kind: 'grade-all', svGrade }, `Grade all (${className})`);
+    void save({ kind: 'grade-all', svGrade }, className);
     toast.success(`Graded ${n} dog${n === 1 ? '' : 's'}`);
   }
 
-  function placeNext(entryClassId: string, specialAward: string | null) {
+  function placeNext(entryClassId: string) {
+    if (secondTap()) return;
     if (nextOpenSlot == null) {
       toast.error('No empty placement slot — clear one first or add another');
       return;
     }
-    saveFor(entryClassId, () => ({
+    void saveFor(entryClassId, () => ({
       kind: 'result',
       entryClassId,
       placement: nextOpenSlot,
       placementStatus: null,
-      specialAward,
     }));
   }
 
   function clearPlacement(entryClassId: string) {
-    saveFor(entryClassId, () => ({ kind: 'clear', entryClassId }));
+    if (secondTap()) return;
+    void saveFor(entryClassId, () => ({ kind: 'clear', entryClassId }));
   }
 
   // Withheld / Unplaced / Disqualified from a dog's Status menu. What each one
   // records is the shared rule (lib/sv-grading.ts stewardStatusWrite):
   // Disqualified is no placing + the grade Disqualified, and Withheld or
   // Unplaced clear any grade — so they also undo a Disqualified.
-  function setStatus(
-    entryClassId: string,
-    status: StewardStatusOutcome,
-    currentSpecialAward: string | null
-  ) {
-    saveFor(entryClassId, () => ({
-      kind: 'result',
-      entryClassId,
-      ...stewardStatusWrite(status),
-      specialAward: currentSpecialAward,
-    }));
+  function setStatus(entryClassId: string, status: StewardStatusOutcome) {
+    void saveFor(entryClassId, () => ({ kind: 'result', entryClassId, ...stewardStatusWrite(status) }));
   }
 
   // Set the SV grade on a single (already-recorded) dog, preserving its
@@ -328,21 +323,11 @@ export default function StewardClassResultsPage({
   // ladder for the Disqualified group (the server settles it the same way).
   function setGrade(entry: (typeof entries)[number], grade: SvGradeValue | null) {
     if (isSvDisqualified({ svGrade: grade })) {
-      setStatus(entry.entryClassId, 'disqualified', entry.result?.specialAward ?? null);
+      setStatus(entry.entryClassId, 'disqualified');
       return;
     }
-    save(
-      {
-        kind: 'result',
-        entryClassId: entry.entryClassId,
-        placement: entry.result?.placement ?? null,
-        placementStatus:
-          (entry.result?.placementStatus as 'withheld' | 'unplaced' | null | undefined) ?? null,
-        specialAward: entry.result?.specialAward ?? null,
-        svGrade: grade,
-      },
-      nameOf(entry),
-    );
+    // Only the grade: the placing stays as Remi has it.
+    void save({ kind: 'result', entryClassId: entry.entryClassId, svGrade: grade }, nameOf(entry));
   }
 
   return (
@@ -454,7 +439,7 @@ export default function StewardClassResultsPage({
                   <button
                     key={g.value}
                     type="button"
-                    onClick={() => gradeAll(g.value as Exclude<SvGradeValue, 'disqualified'>)}
+                    onClick={() => gradeAll(g.value as SvRankedGradeCode)}
                     className="inline-flex h-8 items-center rounded-full border border-green-300 bg-green-50 px-3 text-xs font-semibold text-green-800 hover:bg-green-100 disabled:opacity-50"
                   >
                     {g.value.toUpperCase()}
@@ -590,11 +575,11 @@ export default function StewardClassResultsPage({
                     key={entry.entryClassId}
                     entry={entry}
                     canPlace={nextOpenSlot != null}
-                    onPlace={() => placeNext(entry.entryClassId, entry.result?.specialAward ?? null)}
+                    onPlace={() => placeNext(entry.entryClassId)}
                     onMarkAbsent={() => setAbsent(entry.entryClassId, true)}
-                    onWithhold={() => setStatus(entry.entryClassId, 'withheld', entry.result?.specialAward ?? null)}
-                    onUnplaced={() => setStatus(entry.entryClassId, 'unplaced', entry.result?.specialAward ?? null)}
-                    onDisqualify={isWusv ? () => setStatus(entry.entryClassId, 'disqualified', entry.result?.specialAward ?? null) : undefined}
+                    onWithhold={() => setStatus(entry.entryClassId, 'withheld')}
+                    onUnplaced={() => setStatus(entry.entryClassId, 'unplaced')}
+                    onDisqualify={isWusv ? () => setStatus(entry.entryClassId, 'disqualified') : undefined}
                     onOpenSpecialAward={() => setSpecialAwardEntryId(entry.entryClassId)}
                   />
                 ))}
@@ -634,7 +619,9 @@ export default function StewardClassResultsPage({
                   title="Absent"
                   tone="muted"
                   entries={absent}
-                  onClear={(id) => setAbsent(id, false)}
+                  onClear={(id) => {
+                    if (!secondTap()) void setAbsent(id, false);
+                  }}
                   clearLabel="Mark present"
                 />
               )}
@@ -841,8 +828,12 @@ export default function StewardClassResultsPage({
       <SvMeasurementsCard
         intro="Every dog from Junior upwards is measured. Fill these in on the day or afterwards — each one saves as soon as you move to the next box."
         entries={entries.filter((e) => e.svMeasurable)}
+        waitingForSignal={!signal}
         onSave={(entryClassId, heightCm, depthCm) =>
-          Promise.resolve(saveFor(entryClassId, () => ({ kind: 'measure', entryClassId, heightCm, depthCm })))
+          saveFor(entryClassId, () => ({ kind: 'measure', entryClassId, heightCm, depthCm })).then((sent) => {
+            // The strip gives the reason.
+            if (!sent) throw new Error('Not saved');
+          })
         }
       />
 

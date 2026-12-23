@@ -521,7 +521,8 @@ export const stewardRouter = createTRPCRouter({
         // entry is either numerically placed OR has a non-numeric
         // status ('withheld' / 'unplaced'), never both. Max 50 to allow
         // GSD-style "place every dog in the class" judging.
-        placement: z.number().int().min(1).max(50).nullable(),
+        // Leave it out to change only the award, grade or critique.
+        placement: z.number().int().min(1).max(50).nullable().optional(),
         placementStatus: z.enum(['withheld', 'unplaced']).nullable().optional(),
         specialAward: z.string().nullable().optional(),
         critiqueText: z.string().nullable().optional(),

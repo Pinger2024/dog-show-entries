@@ -22,7 +22,7 @@ import { toast } from 'sonner';
 import { isMultiBreedShow } from '@/lib/class-order';
 import { trpc } from '@/lib/trpc';
 import { saveTrouble } from '@/lib/save-problem';
-import { WaitingToSend, useHasSignal, useKeepClasses } from '@/components/steward/steward-outbox';
+import { WaitingToSend, useKeepClasses } from '@/components/steward/steward-outbox';
 import type { AchievementType } from '@/lib/placements';
 import { resolveTopAwards, buildPlacementIndex, eligibleCandidates, isMostPromisingClass } from '@/lib/top-awards';
 import { ShowAwardsPanel } from '@/components/awards/show-awards-panel';
@@ -57,7 +57,7 @@ export default function StewardShowPage({
   const findKey = `steward-find:${showId}`;
   const [part, setPart] = useState<'classes' | 'awards' | 'judges'>('classes');
   const [find, setFind] = useState(() => (typeof window === 'undefined' ? '' : (window.sessionStorage.getItem(findKey) ?? '')));
-  const { data: classes, isLoading } =
+  const { data: classes, isLoading, error } =
     trpc.steward.getShowClasses.useQuery({ showId });
   const { data: summary } =
     trpc.steward.getResultsSummary.useQuery({ showId });
@@ -72,7 +72,6 @@ export default function StewardShowPage({
   const { data: judgeApprovals } =
     trpc.steward.getJudgeApprovalStatus.useQuery({ showId });
 
-  const signal = useHasSignal();
   useKeepClasses(showId, classes, { startDate: showData?.startDate });
 
   if (isLoading) {
@@ -83,7 +82,7 @@ export default function StewardShowPage({
     );
   }
 
-  if (!classes && !signal) {
+  if (!classes && !error?.data?.code) {
     return (
       <div className="text-center text-muted-foreground">
         This show isn&apos;t on your phone yet. It will open when the signal comes back.

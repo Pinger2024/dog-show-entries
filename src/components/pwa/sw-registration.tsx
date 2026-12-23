@@ -12,8 +12,7 @@ import {
 import { removeOldWorker } from '@/components/pwa/steward-worker';
 
 async function handleChunkRecovery() {
-  // No signal: the file isn't stale, it just can't be fetched. Clearing would
-  // throw away the steward's kept pages (lib/steward-kept.ts).
+  // No signal: the file isn't stale, it just can't be fetched.
   if (!navigator.onLine) return;
   // Hard lifetime cap: once we've auto-reloaded a couple of times without a
   // clean mount, stop — another reload would only feed iOS Safari's "A problem
@@ -22,7 +21,7 @@ async function handleChunkRecovery() {
   if (!canAutoReload()) return;
   if (!sessionStorage.getItem(RELOAD_GUARD_KEYS.chunk)) {
     sessionStorage.setItem(RELOAD_GUARD_KEYS.chunk, '1');
-    await clearCachesAndReload();
+    await clearCachesAndReload(true);
   }
 }
 

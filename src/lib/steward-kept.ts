@@ -62,7 +62,8 @@ export function restoreKept(client: QueryClient, store: KeptStore, userId: strin
     try {
       const { key, data, at } = superjson.parse<{ key: QueryKey; data: unknown; at: number }>(store.getItem(k) ?? '');
       if (now - at > KEEP_FOR_MS) store.removeItem(k);
-      else if (client.getQueryData(key) === undefined) client.setQueryData(key, data, { updatedAt: at });
+      // Marked as old however new it is, so the page asks Remi for a better one.
+      else if (client.getQueryData(key) === undefined) client.setQueryData(key, data, { updatedAt: 0 });
     } catch {
       store.removeItem(k);
     }
@@ -78,7 +79,7 @@ export function keepAnswers(client: QueryClient, store: KeptStore, userId: strin
   return client.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success') return;
     const { queryKey, queryHash, state } = event.query;
-    if (!KEPT_ANSWERS.has(answerName(queryKey)) || state.data === undefined) return;
+    if (!isKeptAnswer(queryKey) || state.data === undefined) return;
     const text = superjson.stringify({ key: queryKey, data: state.data, at: state.dataUpdatedAt });
     try {
       store.setItem(`${PREFIX}${userId}:${queryHash}`, text);
@@ -109,21 +110,25 @@ export function filesInPage(html: string): string[] {
   return [...new Set([...found.map((f) => (f.startsWith('/') ? f : `/${f}`)), ...inData.map((f) => `/_next/${f}`)])];
 }
 
-/** Keep these pages, and the files they need, for when there is no signal. */
-export async function keepPages(paths: readonly string[], origin: string): Promise<void> {
+/** Keep these pages, and the files they need, for when there is no signal.
+ *  Throws if the signal goes part way: a page is only ever kept whole, and the
+ *  copy already on the phone stays until there is a better one. */
+export async function keepPages(paths: readonly string[], origin: string, signal?: AbortSignal): Promise<void> {
   if (!('caches' in globalThis)) return;
   const [pages, files] = await Promise.all([caches.open(PAGE_STORE), caches.open(FILE_STORE)]);
   const have = new Set((await files.keys()).map((r) => new URL(r.url).pathname));
   for (const path of paths) {
-    const res = await fetch(path, { headers: { accept: 'text/html' }, credentials: 'same-origin' });
+    const res = await fetch(path, { headers: { accept: 'text/html' }, credentials: 'same-origin', signal });
     // Signed out, or the class has gone: the page that came back isn't this one.
     if (!res.ok || res.redirected) continue;
     const html = await res.clone().text();
-    for (const f of filesInPage(html)) {
-      if (have.has(f)) continue;
-      have.add(f);
-      await files.add(`${origin}${f}`).catch(() => have.delete(f));
-    }
+    const missing = filesInPage(html).filter((f) => !have.has(f));
+    const got = await Promise.all(missing.map(async (f) => [f, await fetch(f, { signal })] as const));
+    if (got.some(([, r]) => !r.ok)) throw new Error('A file this page needs could not be kept');
+    signal?.throwIfAborted();
+    await Promise.all(got.map(([f, r]) => files.put(`${origin}${f}`, r)));
+    for (const f of missing) have.add(f);
+    signal?.throwIfAborted();
     await pages.put(`${origin}${path}`, res);
   }
 }
@@ -132,4 +137,30 @@ export async function keepPages(paths: readonly string[], origin: string): Promi
 export async function forgetPages(): Promise<void> {
   if (!('caches' in globalThis)) return;
   await Promise.all([caches.delete(PAGE_STORE), caches.delete(FILE_STORE)]);
+}
+
+const OWNER = 'remi-steward-kept-by';
+
+/** The pages carry the name of whoever they were kept for, so a new person
+ *  signing in on the phone starts with none. */
+export async function claimPhone(store: KeptStore, userId: string): Promise<void> {
+  forgetKept(store, userId);
+  if (store.getItem(OWNER) === userId) return;
+  await forgetPages();
+  store.setItem(OWNER, userId);
+}
+
+/** Is this one of the answers the phone keeps? */
+export const isKeptAnswer = (key: QueryKey) => KEPT_ANSWERS.has(answerName(key));
+
+/** Nothing of the show stays on the phone after sign-out, except saves Remi
+ *  hasn't got: they go when this person next signs in here. */
+export async function forgetStewardPhone(): Promise<void> {
+  try {
+    forgetKept(window.localStorage);
+    window.localStorage.removeItem(OWNER);
+  } catch {
+    // Private browsing: nothing was kept.
+  }
+  await forgetPages().catch(() => {});
 }

@@ -104,3 +104,9 @@ export function svMeasurementGapsNote(
     `Add them under Results → Height and depth before you send this to the League.`
   );
 }
+
+/** What a box shows when new figures arrive while it is on screen: the new one,
+ *  unless somebody has typed in it since. */
+export function boxAfterNews(typed: string, was: string, now: string): string {
+  return typed === was ? now : typed;
+}

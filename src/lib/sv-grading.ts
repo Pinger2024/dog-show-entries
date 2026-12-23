@@ -52,6 +52,8 @@ export const SV_GRADING_UNDER_TWELVE: SvGrade[] = [
 ];
 
 /** All SV grade codes that exist as `results.svGrade` enum values, lower-cased. */
+/** The grades a placed dog can carry: every one but Disqualified. */
+export type SvRankedGradeCode = Exclude<SvGradeCode, 'disqualified'>;
 export type SvGradeCode = 'vp' | 'p' | 'wv' | 'v' | 'sg' | 'g' | 'a' | 'm' | 'u' | 'disqualified';
 
 /**
@@ -336,25 +338,30 @@ export function stewardStatusWrite(outcome: StewardStatusOutcome): StewardStatus
  *  - A numeric placing always clears withheld/unplaced (the two are mutually
  *    exclusive), and clears a stored Disqualified.
  *  - Withheld clears a stored Disqualified.
- *  - A save that keeps the dog unplaced and sends no grade (the special award
- *    dialog re-sending what is there) leaves a stored Disqualified alone.
+ *  - A save that keeps the dog unplaced and sends no grade leaves a stored
+ *    Disqualified alone.
+ *  - A save with neither placing nor status (only the award, or only the grade)
+ *    leaves both as stored: the phone's copy of them may be old.
  */
 export function settleResultWrite(
   input: {
-    placement: number | null;
+    placement?: number | null;
     placementStatus?: 'withheld' | 'unplaced' | null;
     svGrade?: SvGradeCode | null;
   },
   existing: { placementStatus: string | null; svGrade: string | null } | null | undefined,
 ): {
-  placement: number | null;
+  placement?: number | null;
   placementStatus?: 'withheld' | 'unplaced' | null;
   svGrade?: SvGradeCode | null;
 } {
   if (input.svGrade === 'disqualified') return stewardStatusWrite('disqualified');
+  if (input.placement === undefined && input.placementStatus === undefined) {
+    return input.svGrade !== undefined ? { svGrade: input.svGrade } : {};
+  }
 
   const placementStatus = input.placement != null ? null : input.placementStatus;
-  const out: ReturnType<typeof settleResultWrite> = { placement: input.placement };
+  const out: ReturnType<typeof settleResultWrite> = { placement: input.placement ?? null };
   if (placementStatus !== undefined) out.placementStatus = placementStatus;
   if (input.svGrade !== undefined) out.svGrade = input.svGrade;
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { signOut } from 'next-auth/react';
+import { leaveRemi } from '@/lib/leave-remi';
 import {
   LayoutDashboard,
   Dog,
@@ -227,7 +227,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
             Settings
           </Link>
           <button
-            onClick={() => signOut({ callbackUrl: '/' })}
+            onClick={leaveRemi}
             className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-[0.9375rem] font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
           >
             <LogOut className="size-5" />
@@ -298,7 +298,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
               variant="ghost"
               size="sm"
               className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground"
-              onClick={() => signOut({ callbackUrl: '/' })}
+              onClick={leaveRemi}
             >
               <LogOut className="size-4" />
               <span className="sr-only sm:not-sr-only">Sign Out</span>

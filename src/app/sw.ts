@@ -1,16 +1,18 @@
 /// <reference no-default-lib="true" />
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
-import { CacheFirst, NetworkFirst, NetworkOnly, Serwist } from 'serwist';
+import { NetworkFirst, NetworkOnly, Serwist } from 'serwist';
 import { FILE_STORE, PAGE_STORE } from '../lib/steward-page-stores';
 
 declare const self: ServiceWorkerGlobalScope;
 
 /**
- * Lets the STEWARD's pages open with no signal, and nothing else. It is only
- * registered for /steward (components/pwa/steward-worker.tsx).
+ * Lets the STEWARD's pages open with no signal, and nothing else. Only a phone
+ * that has opened the steward's pages gets it (components/pwa/steward-worker.tsx).
+ * It covers the whole site because the installed app opens on the dashboard:
+ * with no signal, every other page says so and offers My Shows.
  *
- * It never answers for /api: a saved answer handed back on a weak signal would
+ * It never answers for Remi (/api): a saved answer handed back on a weak signal would
  * show a dog the steward has just placed as not placed. What the phone knows
  * about a class is lib/steward-kept.ts's business.
  *
@@ -26,6 +28,10 @@ const NO_SIGNAL_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-
 <p style="margin:1.25rem 0 0"><a href="/steward" style="color:#1f6b3f;font-weight:600;display:inline-block;padding:.75rem">My Shows</a></p>
 </main></body></html>`;
 
+const saySo = {
+  handlerDidError: async () => new Response(NO_SIGNAL_PAGE, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
+};
+
 const serwist = new Serwist({
   // skipWaiting stays OFF: UpdateNotification asks first, then sends SKIP_WAITING.
   skipWaiting: false,
@@ -39,25 +45,27 @@ const serwist = new Serwist({
         cacheName: PAGE_STORE,
         networkTimeoutSeconds: 8,
         matchOptions: { ignoreVary: true, ignoreSearch: true },
-        plugins: [
-          {
-            // keepPages does the keeping: it checks the page is the one asked for.
-            cacheWillUpdate: async () => null,
-            handlerDidError: async () =>
-              new Response(NO_SIGNAL_PAGE, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
-          },
-        ],
+        // keepPages does the keeping: it checks the page is the one asked for.
+        plugins: [{ cacheWillUpdate: async () => null }, saySo],
       }),
+    },
+    {
+      // Any other page. Not /api: those are documents being downloaded.
+      matcher: ({ request, sameOrigin, url }) =>
+        sameOrigin && request.mode === 'navigate' && !url.pathname.startsWith('/api/'),
+      handler: new NetworkOnly({ plugins: [saySo] }),
     },
     {
       // Files with the build's hash in the name: never change, so the copy is as good.
       matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/_next/static/'),
-      handler: new CacheFirst({ cacheName: FILE_STORE, matchOptions: { ignoreVary: true } }),
+      handler: async ({ request }) =>
+        (await caches.match(request, { cacheName: FILE_STORE, ignoreVary: true })) ?? fetch(request),
     },
     {
       // Moving between pages. If this gives up, Next asks for the whole page
       // instead, and the rule above has it.
-      matcher: ({ request, sameOrigin }) => sameOrigin && request.headers.get('RSC') === '1',
+      matcher: ({ request, sameOrigin, url }) =>
+        sameOrigin && url.pathname.startsWith('/steward') && request.headers.get('RSC') === '1',
       handler: new NetworkOnly({ networkTimeoutSeconds: 8 }),
     },
   ],

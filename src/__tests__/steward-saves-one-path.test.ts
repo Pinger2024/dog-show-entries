@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -21,10 +22,20 @@ describe("a steward's saves have one way out of the phone", () => {
     },
   );
 
+  it('every way out of Remi asks about them first', () => {
+    const uses = execSync("grep -rlE \"signOut\\(\" src --include='*.tsx' --include='*.ts'", { encoding: 'utf8' }).trim().split('\n').filter((f) => !/__tests__|server\//.test(f));
+    // Closing an account clears the phone itself, and there is nobody to come back.
+    expect(uses.sort()).toEqual(['src/app/(dashboard)/settings/close-account-form.tsx', 'src/lib/leave-remi.ts']);
+  });
+
   it('the worker never answers for Remi, and is only for stewards', () => {
     const worker = read('app/sw.ts').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
-    expect(worker).not.toMatch(/\/api|defaultCache|__SW_MANIFEST/);
-    expect(read('components/pwa/steward-worker.tsx')).toContain("{ scope: '/steward' }");
+    expect(worker).not.toMatch(/defaultCache|__SW_MANIFEST|CacheFirst|StaleWhile/);
+    // The only mention of /api is to leave it alone.
+    expect(worker.match(/\/api/g)).toHaveLength(1);
+    expect(worker).toContain("!url.pathname.startsWith('/api/')");
+    expect(read('components/pwa/steward-worker.tsx')).toContain("{ scope: '/' }");
+    expect(read('app/(steward)/layout.tsx')).toContain('<StewardWorker />');
     expect(read('components/pwa/sw-registration.tsx')).not.toContain('.register(');
   });
 });

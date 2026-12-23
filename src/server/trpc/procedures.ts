@@ -72,6 +72,10 @@ const isSteward = middleware(async ({ ctx, next }) => {
   }
 
   const effectiveSession = getEffectiveSession(ctx);
+  // Kept on a phone by one steward, and somebody else is signed in there now.
+  if (ctx.savedBy && ctx.savedBy !== effectiveSession.user.id) {
+    throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Someone else is signed in' });
+  }
   let role = effectiveSession.user.role;
 
   if (role !== 'steward' && role !== 'secretary' && role !== 'admin') {

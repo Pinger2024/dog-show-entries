@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { parseSvMeasurement, svMeasurementProblem, formatSvMeasurement } from '@/lib/sv-measurement';
+import { boxAfterNews, parseSvMeasurement, svMeasurementProblem, formatSvMeasurement } from '@/lib/sv-measurement';
 
 /** One dog's row — the server's SvMeasurementRow (services/sv-measurement.ts)
  *  or the steward class page's own row, which carries the same fields. */
@@ -35,12 +35,15 @@ export function SvMeasurementsCard({
   intro,
   entries,
   onSave,
+  waitingForSignal,
 }: {
   title?: string;
   /** Shown under the title; the steward page explains the boxes here. */
   intro?: string;
   entries: SvMeasurementCardEntry[];
   onSave: SvMeasurementSave;
+  /** The steward's page: saves are being held on the phone just now. */
+  waitingForSignal?: boolean;
 }) {
   if (entries.length === 0) return null;
   return (
@@ -51,18 +54,36 @@ export function SvMeasurementsCard({
       {intro && <p className="px-4 pt-3 text-xs text-muted-foreground">{intro}</p>}
       <div className="divide-y">
         {entries.map((e) => (
-          <MeasurementRow key={e.entryClassId} entry={e} onSave={onSave} />
+          <MeasurementRow key={e.entryClassId} entry={e} onSave={onSave} waitingForSignal={waitingForSignal} />
         ))}
       </div>
     </div>
   );
 }
 
-function MeasurementRow({ entry, onSave }: { entry: SvMeasurementCardEntry; onSave: SvMeasurementSave }) {
+function MeasurementRow({
+  entry,
+  onSave,
+  waitingForSignal,
+}: {
+  entry: SvMeasurementCardEntry;
+  onSave: SvMeasurementSave;
+  waitingForSignal?: boolean;
+}) {
   const [height, setHeight] = useState(entry.svHeightCm);
   const [depth, setDepth] = useState(entry.svDepthCm);
   const [problem, setProblem] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+
+  // Somebody else measured this dog, or the phone's old copy has been replaced:
+  // show the new figures in a box nobody is part way through. Left as they were,
+  // the next save from here would have wiped them.
+  const [seen, setSeen] = useState({ height: entry.svHeightCm, depth: entry.svDepthCm });
+  if (seen.height !== entry.svHeightCm || seen.depth !== entry.svDepthCm) {
+    setHeight(boxAfterNews(height, seen.height, entry.svHeightCm));
+    setDepth(boxAfterNews(depth, seen.depth, entry.svDepthCm));
+    setSeen({ height: entry.svHeightCm, depth: entry.svDepthCm });
+  }
 
   function save() {
     const h = parseSvMeasurement(height);
@@ -118,7 +139,8 @@ function MeasurementRow({ entry, onSave }: { entry: SvMeasurementCardEntry; onSa
           />
         </label>
         <span className="flex w-16 items-center gap-1 text-xs text-muted-foreground" aria-live="polite">
-          {status === 'saving' && (
+          {status === 'saving' && waitingForSignal && 'On this phone'}
+          {status === 'saving' && !waitingForSignal && (
             <>
               <Loader2 className="size-3.5 animate-spin" /> Saving
             </>

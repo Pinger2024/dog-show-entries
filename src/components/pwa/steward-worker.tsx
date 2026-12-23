@@ -2,11 +2,11 @@
 
 import { useEffect } from 'react';
 
-/** Registers the service worker (src/app/sw.ts) for the steward's pages only. */
+/** Registers the service worker (src/app/sw.ts) on a phone that opens the steward's pages. */
 export function StewardWorker() {
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/serwist/sw.js', { scope: '/steward' }).catch(() => {
+    navigator.serviceWorker.register('/serwist/sw.js', { scope: '/' }).catch(() => {
       // Private browsing, or blocked: the page still works while it stays open.
     });
   }, []);

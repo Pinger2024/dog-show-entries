@@ -62,6 +62,26 @@ describe('steward.recordResult', () => {
     expect(result.publishedAt).toBeNull();
   });
 
+  it('a grade or an award sent on its own never moves the dog', async () => {
+    // A phone with an old copy used to send the placing it remembered along
+    // with the grade, undoing whatever another steward had done since.
+    const { steward, ec } = await showWithStewardAndEntry();
+    const caller = createTestCaller(steward);
+    await caller.steward.recordResult({ entryClassId: ec.id, placement: 3 });
+    await caller.steward.recordResult({ entryClassId: ec.id, svGrade: 'sg' });
+    const after = await caller.steward.recordResult({ entryClassId: ec.id, specialAward: 'Best Puppy' });
+    expect(after).toMatchObject({ placement: 3, svGrade: 'sg', specialAward: 'Best Puppy' });
+  });
+
+  it("won't record one steward's kept results under somebody else's name", async () => {
+    const { steward, ec } = await showWithStewardAndEntry();
+    const kept = { entryClassId: ec.id, placement: 1 };
+    const somebodyElse = createTestCaller(steward, { savedBy: (await makeUser({ role: 'steward' })).id });
+    await expect(somebodyElse.steward.recordResult(kept)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    const theirs = createTestCaller(steward, { savedBy: steward.id });
+    expect((await theirs.steward.recordResult(kept)).recordedBy).toBe(steward.id);
+  });
+
   it('overwrites an existing result on re-record (upsert)', async () => {
     const { steward, ec } = await showWithStewardAndEntry();
     const caller = createTestCaller(steward);
