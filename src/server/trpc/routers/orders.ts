@@ -58,7 +58,7 @@ import {
 } from '@/lib/regional-fee-calc';
 import { pedigreeRequirementsMissing } from '@/lib/entry-requirements';
 import { REGIONAL_ONE_CLASS_MESSAGE } from '@/lib/class-eligibility';
-import { assertClassesOpenToEntry, type GateDog } from '@/server/services/entry-class-gate';
+import { assertBreedTaken, assertClassesOpenToEntry, type GateDog } from '@/server/services/entry-class-gate';
 import { hasJudgingConflict } from '@/lib/judge-exhibitor-conflict';
 import { PARKING_KINDS } from '@/lib/sundry-kind';
 import { isExtrasOnlyOrder } from '@/lib/extras-only-order';
@@ -285,46 +285,7 @@ async function placeOrder(
       }
     }
 
-    // Breed validation for single-breed shows.
-    // Primary source: the show's own breedId (set when the single-breed show is created).
-    // Fallback: derive from show classes and judge assignments for legacy shows.
-    if (show.showScope === 'single_breed') {
-      const allowedBreedIds = new Set<string>();
-      if (show.breedId) allowedBreedIds.add(show.breedId);
-
-      // Fallback for shows without show.breedId set
-      if (allowedBreedIds.size === 0) {
-        const showClassRows = await db.query.showClasses.findMany({
-          where: eq(showClasses.showId, input.showId),
-          columns: { breedId: true },
-        });
-        const judgeAssignmentRows = await db.query.judgeAssignments.findMany({
-          where: eq(judgeAssignments.showId, input.showId),
-          columns: { breedId: true },
-        });
-        for (const sc of showClassRows) {
-          if (sc.breedId) allowedBreedIds.add(sc.breedId);
-        }
-        for (const ja of judgeAssignmentRows) {
-          if (ja.breedId) allowedBreedIds.add(ja.breedId);
-        }
-      }
-
-      // If we found breed constraints, validate each dog
-      if (allowedBreedIds.size > 0) {
-        for (const dog of userDogs) {
-          if (!allowedBreedIds.has(dog.breedId)) {
-            const dogName = dog.registeredName ?? 'This dog';
-            const breedName = dog.breed?.name ?? 'its breed';
-            throw new TRPCError({
-              code: 'BAD_REQUEST',
-              message: `${dogName} (${breedName}) cannot be entered in this single-breed show. Only dogs of the show breed are eligible.`,
-            });
-          }
-        }
-      }
-    }
-
+    await assertBreedTaken(db, show, userDogs);
   }
 
   // Which classes each entry may go in: breed, sex, coat, working title, age,

@@ -32,6 +32,24 @@ export const isVarietiesShow = (show: Scoped | null | undefined): boolean => sho
 export const isBreedClubShow = (show: Scoped | null | undefined): boolean =>
   !show?.showScope || show.showScope === 'single_breed' || isVarietiesShow(show);
 
+/**
+ * The breeds a breed club's show takes, by id; null when any breed may be
+ * entered. ONE owner: checkout, entries.create and the entry page all ask here.
+ * One breed: the show's own, or (older shows that name none) its classes' and
+ * judges'. Several varieties: the ones with classes. No breed anywhere refuses
+ * nobody.
+ */
+export function breedsShowTakes(
+  show: Scoped & { breedId?: string | null },
+  classBreedIds: readonly (string | null | undefined)[],
+  judgeBreedIds: readonly (string | null | undefined)[] = [],
+): ReadonlySet<string> | null {
+  if (!show.showScope || !isBreedClubShow(show)) return null;
+  const ids = isVarietiesShow(show) ? classBreedIds : show.breedId ? [show.breedId] : [...classBreedIds, ...judgeBreedIds];
+  const breeds = new Set(ids.filter((id) => id != null));
+  return breeds.size > 0 ? breeds : null;
+}
+
 /** What a judge with no breed of their own is down for. */
 export const wholeShowLabel = (show: Scoped | null | undefined): string =>
   isVarietiesShow(show) ? 'All Varieties' : isBreedClubShow(show) ? 'Breed Classes' : 'All Breeds';

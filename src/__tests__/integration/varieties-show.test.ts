@@ -13,7 +13,7 @@ import { firstEntryBandBoxes, lateEntrySurchargeOffered } from '@/lib/fee-calc';
 import { validateRkcSchedule } from '@/lib/rkc-schedule-compliance';
 import { getRkcScheduleProfile } from '@/lib/rkc-schedule-profile';
 import { shcexPoints } from '@/lib/rkc-titles';
-import { breedVarieties } from '@/lib/show-scope';
+import { breedsShowTakes, breedVarieties } from '@/lib/show-scope';
 import { createTestCaller } from '../helpers/context';
 import { testDb } from '../helpers/db';
 import { dateStr, makeBreed, makeBreedGroup, makeClassDef, makeDog, makeEntry, makeEntryClass, makeResult, makeSecretaryWithOrg, makeUser } from '../helpers/factories';
@@ -81,6 +81,21 @@ describe('entering', () => {
     await expect(book(poodle!.id, cls(MINI, 'Open', 'dog').id)).rejects.toThrow();
     expect(await testDb.query.entries.findMany({ where: eq(entries.showId, show.id) })).toEqual([]);
     expect((await book(mini!.id, cls(MINI, 'Open', 'dog').id)).totalAmount).toBe(1200);
+  });
+
+  it('refuses a breed the show is not for, even Not For Competition with no classes', async () => {
+    const { show, breeds } = await dachshundShow();
+    await testDb.update(shows).set({ status: 'entries_open' }).where(eq(shows.id, show.id));
+    const owner = await makeUser({ role: 'exhibitor' });
+    const gsd = await makeDog({
+      ownerId: owner!.id, breedId: (await makeBreed({ name: 'German Shepherd Dog' }))!.id, registeredName: 'Shep', sex: 'dog',
+      dateOfBirth: '2024-01-01', sireName: 'Sire', damName: 'Dam', breederName: 'Breeder', colour: 'Black',
+    });
+    const caller = createTestCaller(owner);
+    const nfc = { entryType: 'standard' as const, dogId: gsd!.id, classIds: [], isNfc: true };
+    await expect(caller.orders.checkout({ showId: show.id, entries: [nfc] })).rejects.toThrow(/Shep \(German Shepherd Dog\) cannot be entered in this show\. It is only for .*Dachshund \(Smooth Haired\)/);
+    expect(await testDb.query.entries.findMany({ where: eq(entries.showId, show.id) })).toEqual([]);
+    expect(breedsShowTakes({ showScope: 'sub_group' }, Object.values(breeds))).toEqual(new Set(Object.values(breeds)));
   });
 });
 

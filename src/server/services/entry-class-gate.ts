@@ -8,12 +8,13 @@
  * do not call it; the one thing refused there too is an under-age dog.
  */
 import { TRPCError } from '@trpc/server';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import type { db as Database } from '@/server/db';
-import { dogSvProfile, type breeds, type dogs } from '@/server/db/schema';
+import { dogSvProfile, judgeAssignments, showClasses, type breeds, type dogs } from '@/server/db/schema';
 import { classClosedToEntry, classRefusal } from '@/lib/class-eligibility';
 import { entryAgeError } from '@/lib/date-utils';
 import { entryBlockedMessage, entryRequirements } from '@/lib/entry-requirements';
+import { breedsShowTakes, isBreedClubShow, isVarietiesShow } from '@/lib/show-scope';
 
 type GateClass = {
   sex: 'dog' | 'bitch' | null;
@@ -23,6 +24,29 @@ type GateClass = {
 };
 
 export type GateDog = typeof dogs.$inferSelect & { breed?: typeof breeds.$inferSelect | null };
+
+/** Refuses a dog of a breed this breed club show does not take (breedsShowTakes), Not For Competition included. */
+export async function assertBreedTaken(
+  database: typeof Database,
+  show: { id: string; showScope: string | null; breedId: string | null },
+  entered: readonly GateDog[],
+): Promise<void> {
+  if (!isBreedClubShow(show)) return;
+  const [classRows, judgeRows] = await Promise.all([
+    database.query.showClasses.findMany({ where: eq(showClasses.showId, show.id), columns: { breedId: true }, with: { breed: { columns: { name: true } } }, orderBy: [asc(showClasses.sortOrder)] }),
+    database.query.judgeAssignments.findMany({ where: eq(judgeAssignments.showId, show.id), columns: { breedId: true } }),
+  ]);
+  const taken = breedsShowTakes(show, classRows.map((c) => c.breedId), judgeRows.map((j) => j.breedId));
+  const wrong = taken && entered.find((dog) => !taken.has(dog.breedId));
+  if (!wrong) return;
+  const only = isVarietiesShow(show)
+    ? `in this show. It is only for ${new Intl.ListFormat('en-GB').format(new Set(classRows.flatMap((c) => (c.breed ? [c.breed.name] : []))))}.`
+    : 'in this single-breed show. Only dogs of the show breed are eligible.';
+  throw new TRPCError({
+    code: 'BAD_REQUEST',
+    message: `${wrong.registeredName ?? 'This dog'} (${wrong.breed?.name ?? 'its breed'}) cannot be entered ${only}`,
+  });
+}
 
 export async function assertClassesOpenToEntry(
   database: typeof Database,

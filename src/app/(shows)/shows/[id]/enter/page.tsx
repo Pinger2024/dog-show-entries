@@ -79,6 +79,7 @@ import { classClosedToDog, handlerAgeFits, oneClassOnly, toggleClassChoice } fro
 import { ageChecker, ClassGroup } from './class-group';
 import { catalogueNoteFor, includesParkingPass } from '@/lib/sundry-kind';
 import { entryWindowOpen, showHref } from '@/lib/show-status';
+import { breedsShowTakes, isVarietiesShow } from '@/lib/show-scope';
 import {
   useEntryCart,
   getPaymentKey,
@@ -384,25 +385,16 @@ export default function EnterShowPage() {
     return () => window.removeEventListener('focus', handleFocus);
   }, [utils, signedIn]);
 
-  // For single-breed shows, determine the allowed breed(s) from show classes or judge assignments
-  const showBreedIds = useMemo(() => {
-    if (!show || show.showScope !== 'single_breed') return null;
-    const ids = new Set<string>();
-    // Collect breed IDs from show classes
-    for (const sc of show.showClasses ?? []) {
-      if (sc.breed?.id) ids.add(sc.breed.id);
-    }
-    // Also collect from judge assignments (some single-breed shows set breed there)
-    for (const ja of show.judgeAssignments ?? []) {
-      if (ja.breed?.id) ids.add(ja.breed.id);
-    }
-    return ids.size > 0 ? ids : null;
-  }, [show]);
+  // The breeds a breed club's show takes; the server refuses the same ones.
+  const showBreedIds = useMemo(
+    () => show ? breedsShowTakes(show, (show.showClasses ?? []).map((sc) => sc.breed?.id), (show.judgeAssignments ?? []).map((ja) => ja.breed?.id)) : null,
+    [show],
+  );
 
-  // Filter dogs to only those eligible for this show's breed (single-breed shows)
+  // Filter dogs to only those this show takes
   const eligibleDogs = useMemo(() => {
     if (!dogs) return undefined;
-    if (!showBreedIds) return dogs; // group/general shows: all dogs eligible
+    if (!showBreedIds) return dogs; // group and all-breed shows: any breed
     return dogs.filter((d) => showBreedIds.has(d.breedId));
   }, [dogs, showBreedIds]);
 
@@ -1302,6 +1294,10 @@ export default function EnterShowPage() {
             ?? (show.judgeAssignments ?? []).find((ja) => ja.breed?.name)?.breed?.name
             ?? null
           : null;
+        // A breed club with several varieties: all of them, in the show's own order.
+        const varieties = isVarietiesShow(show)
+          ? new Intl.ListFormat('en-GB').format(new Set((show?.showClasses ?? []).flatMap((sc) => (sc.breed ? [sc.breed.name] : []))))
+          : '';
         const filteredOutCount = dogs && eligibleDogs
           ? dogs.length - eligibleDogs.length
           : 0;
@@ -1311,12 +1307,18 @@ export default function EnterShowPage() {
           <StepHeading>Which dog are you entering?</StepHeading>
 
           {/* Single breed show info banner */}
-          {show?.showScope === 'single_breed' && showBreedName && (
+          {(showBreedName || varieties) && (
             <div className="flex gap-3 rounded-[14px] border border-se-line bg-se-surface p-3">
               <Info className="mt-0.5 size-4 shrink-0 text-se-fresh-deep" />
               <p className="text-sm text-se-ink2">
-                This is a <span className="font-medium text-se-ink">{showBreedName}</span> breed show.
-                Only dogs of this breed can be entered.
+                {varieties ? (
+                  <>This show is only for <span className="font-medium text-se-ink">{varieties}</span>.</>
+                ) : (
+                  <>
+                    This is a <span className="font-medium text-se-ink">{showBreedName}</span> breed show.
+                    Only dogs of this breed can be entered.
+                  </>
+                )}
                 {filteredOutCount > 0 && (
                   <span className="block mt-1 text-xs text-se-ink3">
                     {filteredOutCount} of your dog{filteredOutCount !== 1 ? 's are' : ' is'} a different breed and not shown below.
@@ -1462,13 +1464,15 @@ export default function EnterShowPage() {
                 );
               })}
             </div>
-          ) : dogs && dogs.length > 0 && show?.showScope === 'single_breed' ? (
-            // User has dogs but none match the show's breed
+          ) : dogs && dogs.length > 0 && showBreedIds ? (
+            // User has dogs but none of a breed this show takes
             <SECard className="py-8 text-center">
               <AlertTriangle className="mx-auto mb-3 size-10 text-se-honey-deep" />
               <p className="font-medium text-se-ink">No eligible dogs</p>
               <p className="mb-4 text-sm text-se-ink3">
-                This is a {showBreedName ?? 'single breed'} show. None of your registered dogs are this breed.
+                {varieties
+                  ? 'None of your registered dogs are a breed this show is for.'
+                  : `This is a ${showBreedName ?? 'single breed'} show. None of your registered dogs are this breed.`}
               </p>
               <SEButton asChild variant="ghost" size="sm">
                 <Link href={`/dogs/new?returnTo=${encodeURIComponent(`/shows/${idOrSlug}/enter`)}`}>Register a {showBreedName ?? 'new'} dog</Link>
@@ -1824,6 +1828,15 @@ export default function EnterShowPage() {
               {/* Render class groups */}
               {cart.activeEntry?.entryType === 'standard' ? (
                 <>
+                  {showClasses && availableClasses.length === 0 && (
+                    <div className="flex gap-3 rounded-[14px] border border-se-honey-line bg-se-honey-soft p-3">
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-se-honey-deep" />
+                      <p className="text-sm text-se-honey-ink">
+                        This show has no classes for {selectedDog?.breed?.name ? `a ${selectedDog.breed.name}` : 'this dog'}
+                        {selectedDogSex ? ` ${selectedDogSex}` : ''}. Press Change to choose another dog.
+                      </p>
+                    </div>
+                  )}
                   {winSummary && (groupedClasses.age.length > 0 || groupedClasses.achievement.length > 0) && (() => {
                     const rec = winSummary.recommendation;
                     // Multi-class copy: when the server offers a runner-up

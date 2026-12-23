@@ -9,7 +9,7 @@ import {
 import { createTRPCRouter } from '../init';
 import { countPriorRegionalPayingDogs } from '@/server/services/regional-pricing';
 import { priceEntryClassChange } from '@/server/services/entry-change-pricing';
-import { assertClassesOpenToEntry } from '@/server/services/entry-class-gate';
+import { assertBreedTaken, assertClassesOpenToEntry } from '@/server/services/entry-class-gate';
 import { REGIONAL_ONE_CLASS_MESSAGE, oneClassOnly } from '@/lib/class-eligibility';
 import { entryWindowOpen } from '@/lib/show-status';
 import { entryWithdrawBlock, ENTRY_WITHDRAW_MESSAGES } from '@/lib/entry-edit-rules';
@@ -116,39 +116,7 @@ export const entriesRouter = createTRPCRouter({
         });
       }
 
-      // Breed validation for single-breed shows.
-      // Primary source: the show's own breedId. Fallback: derive from show
-      // classes and judge assignments for legacy shows without show.breedId.
-      if (show.showScope === 'single_breed') {
-        const allowedBreedIds = new Set<string>();
-        if (show.breedId) allowedBreedIds.add(show.breedId);
-
-        if (allowedBreedIds.size === 0) {
-          const showClassRows = await ctx.db.query.showClasses.findMany({
-            where: eq(showClasses.showId, input.showId),
-            columns: { breedId: true },
-          });
-          const judgeAssignmentRows = await ctx.db.query.judgeAssignments.findMany({
-            where: eq(judgeAssignments.showId, input.showId),
-            columns: { breedId: true },
-          });
-          for (const sc of showClassRows) {
-            if (sc.breedId) allowedBreedIds.add(sc.breedId);
-          }
-          for (const ja of judgeAssignmentRows) {
-            if (ja.breedId) allowedBreedIds.add(ja.breedId);
-          }
-        }
-
-        if (allowedBreedIds.size > 0 && !allowedBreedIds.has(dog.breedId)) {
-          const dogName = dog.registeredName ?? 'This dog';
-          const breedName = dog.breed?.name ?? 'its breed';
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message: `${dogName} (${breedName}) cannot be entered in this single-breed show. Only dogs of the show breed are eligible.`,
-          });
-        }
-      }
+      await assertBreedTaken(ctx.db, show, [dog]);
 
       // Which classes this dog may go in: breed, sex, coat, working title, age
       // and what a regional entry's record must hold. ONE owner, shared with
