@@ -1,4 +1,5 @@
 import { normalizeName } from '@/lib/critique-match';
+import { isBreedClubShow, type ShowScope } from '@/lib/show-scope';
 
 /**
  * One owner for the RKC Champion title rule — the dashboard's "RKC Title
@@ -129,7 +130,7 @@ export const SHCEX_POINTS_FROM = '2018-01-01';
 
 export type ShowKind = {
   showType: 'open' | 'premier_open' | 'championship' | 'limited' | 'companion' | 'primary' | null;
-  showScope: 'general' | 'group' | 'single_breed' | null;
+  showScope: ShowScope | null;
 };
 
 /**
@@ -203,7 +204,7 @@ export function externalResultNeedsInfo(
 export function shcexMissingInfo(a: ShcexAward): 'show_type' | 'group_place' | 'group_system' | null {
   if (!a.showType) return 'show_type';
   if (a.kind === 'group' && !a.groupPlace) return 'group_place';
-  if ((a.kind === 'bis' || a.kind === 'rbis') && a.showScope !== 'single_breed' && a.groupSystem == null) {
+  if ((a.kind === 'bis' || a.kind === 'rbis') && !(a.showScope && isBreedClubShow(a)) && a.groupSystem == null) {
     return 'group_system';
   }
   return null;

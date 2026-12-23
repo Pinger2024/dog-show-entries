@@ -552,6 +552,17 @@ describe('eligibleCandidates — baby puppy is its own disjoint band', () => {
     expect(puppyOut).toEqual(['minorWin']); // baby puppy winner is NOT in the puppy band
   });
 
+  it('a baby puppy goes no further, even as the only one of its sex (RKC F(1) 26.f(c))', () => {
+    const index = buildPlacementIndex([cls('Baby Puppy Bitch', [['baby', 1]]), cls('Limit Dog', [['adult', 1]])]);
+    const dogs = [dog('baby', 'bitch'), dog('adult', 'dog')];
+    const can = (type: AchievementType) => eligibleCandidates(award(type), dogs, index).map((d) => d.dogId);
+    expect(can('best_bitch')).toEqual([]);
+    expect(can('bitch_cc')).toEqual([]);
+    expect(can('reserve_bitch_cc')).toEqual([]);
+    expect(can('best_in_show')).toEqual(['adult']);
+    expect(can('best_baby_puppy')).toEqual(['baby']);
+  });
+
   it('a Minor Puppy winner is eligible for Best Puppy in Show but NOT Best Baby Puppy', () => {
     const index = buildPlacementIndex([cls('Minor Puppy Dog', [['minorWin', 1]])]);
     const dogs = [dog('minorWin', 'dog')];

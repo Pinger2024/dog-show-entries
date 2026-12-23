@@ -16,6 +16,10 @@
  *                 One group only: Best in Group IS Best in Show.
  *   27.c          Not on the group system: Best in Show straight from the
  *                 Bests of Breed, Best AVNSC and Best Imported Register.
+ *   27.d(2)       A breed club's show of several varieties: Best in Show from the
+ *                 Bests of Breed. Reserve: those left, and the Reserve Best of
+ *                 Breed to the Best in Show dog, who is another of that breed's
+ *                 best of sex or reserve.
  *   26.e          Best Puppy in Show: the Puppy Group winners.
  *   23.d          Best of Sex is decided apart from the CC, so a withheld CC
  *                 does not stop a dog going for Best of Breed.
@@ -24,6 +28,7 @@
  */
 import { isMultiBreedShow } from './class-order';
 import type { AchievementType } from './placements';
+import { isVarietiesShow } from './show-scope';
 import { awardFilter, buildPlacementIndex, eligibleCandidates, type TopAward } from './top-awards';
 import { varietyKind } from './variety-class';
 
@@ -102,6 +107,8 @@ function groupsAt(sheet: AwardSheet): string[] {
 
 /** How the show gets from its breeds to Best in Show. */
 export function awardShape(sheet: AwardSheet): Shape {
+  // Several varieties are all in one group, but it is not a group show.
+  if (isVarietiesShow(sheet.show)) return 'direct';
   if (sheet.show.showScope === 'group' || groupsAt(sheet).length === 1) return 'one_group';
   return sheet.show.judgedOnGroupSystem ? 'group_system' : 'direct';
 }
@@ -109,6 +116,11 @@ export function awardShape(sheet: AwardSheet): Shape {
 function varietyClasses(sheet: AwardSheet, kind: 'nsc' | 'imported', groupName: string | null): SheetClass[] {
   return sheet.classes.filter((c) => !c.breedName && varietyKind(c.className) === kind && c.groupName === groupName);
 }
+
+/** What a breed with Challenge Certificates gives before its Best of Breed. The award screens and the catalogue's fill-in lines both read it. */
+export const CC_AWARDS: readonly [AchievementType, string][] = [
+  ['dog_cc', 'Dog CC'], ['reserve_dog_cc', 'Reserve Dog CC'], ['bitch_cc', 'Bitch CC'], ['reserve_bitch_cc', 'Reserve Bitch CC'],
+];
 
 /** Every award the show gives: breed by breed, then group by group, then the show's own. */
 export function awardAreas(sheet: AwardSheet): AwardArea[] {
@@ -131,7 +143,7 @@ export function awardAreas(sheet: AwardSheet): AwardArea[] {
     const cc = sheet.show.showType === 'championship' && sheet.ccBreeds.has(breed);
     areas.push(area('breed', breed, classes[0]!.groupName, [
       ...(cc
-        ? ([['dog_cc', 'Dog CC'], ['reserve_dog_cc', 'Reserve Dog CC'], ['bitch_cc', 'Bitch CC'], ['reserve_bitch_cc', 'Reserve Bitch CC']] as [AchievementType, string][])
+        ? CC_AWARDS
         : hasSex('dog') && hasSex('bitch')
           ? ([['best_dog', 'Best Dog'], ['best_bitch', 'Best Bitch']] as [AchievementType, string][])
           : []),
@@ -229,6 +241,9 @@ export function awardChoice(sheet: AwardSheet, area: AwardArea, slot: AwardSlot)
 
   const breedClasses = area.kind === 'breed' ? sheet.classes.filter((c) => c.breedName === area.name) : [];
   const BESTS: AchievementType[] = ['best_of_breed', 'best_avnsc', 'best_imported_register'];
+  const BESTS_OF_SEX: AchievementType[] = [
+    'dog_cc', 'bitch_cc', 'reserve_dog_cc', 'reserve_bitch_cc', 'best_dog', 'best_bitch', 'reserve_best_dog', 'reserve_best_bitch',
+  ];
   const PUPPY_BESTS: AchievementType[] = ['best_puppy_in_breed', 'best_avnsc_puppy', 'best_imported_register_puppy'];
   const NOT_JUDGED = 'No class placings recorded yet.';
   const groupSystem = awardShape(sheet) === 'group_system';
@@ -262,8 +277,12 @@ export function awardChoice(sheet: AwardSheet, area: AwardArea, slot: AwardSlot)
     case 'best_in_show':
     case 'reserve_best_in_show': {
       const pool = groupSystem ? winners(['group_placement'], 1) : winners(BESTS);
+      if (slot.type === 'reserve_best_in_show' && isVarietiesShow(sheet.show)) {
+        const best = sheet.dogs.get(slotHoldersOf(['best_in_show'])[0] ?? '');
+        if (best) pool.push(...winners(BESTS_OF_SEX).filter((id) => sheet.dogs.get(id)?.breedName === best.breedName));
+      }
       return choice(
-        slot.type === 'best_in_show' ? pool : without(pool, ['best_in_show']),
+        slot.type === 'best_in_show' ? pool : without([...new Set(pool)], ['best_in_show']),
         groupSystem ? 'Record each Group winner first.' : 'Record each Best of Breed first.',
       );
     }

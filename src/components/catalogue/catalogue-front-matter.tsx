@@ -18,6 +18,7 @@ import { what3wordsAddress } from '@/lib/what3words';
 import { displayShowTypeTitle } from '@/lib/show-types';
 import { PARENT_ROLE_LABELS } from '@/lib/progeny-groups';
 import { isMultiBreedShow } from '@/lib/class-order';
+import { coverJudgeNames } from '@/lib/judging/display-name';
 import { awardHeading, awardWriteIns } from '@/lib/award-plan';
 import { awardNameToType } from '@/lib/top-awards';
 import { blockJudges } from './catalogue-blocks';
@@ -958,8 +959,6 @@ function SvCoverPage({ show, classCount }: { show: CatalogueShowInfo; classCount
 }
 
 /** Cover page for the RKC standard catalogue — matching schedule design */
-const MOST_JUDGES_ON_COVER = 12;
-
 export function CoverPage({ show }: FrontMatterProps) {
   // SV/WUSV regionals get their own cover treatment matching the schedule.
   if (show.showRuleset === 'wusv') {
@@ -992,12 +991,9 @@ export function CoverPage({ show }: FrontMatterProps) {
   const judges = show.judgesByBreedName ?? {};
   const uniqueJudgeNames = [...new Set(Object.values(judges))];
   const isSingleBreed = show.showScope === 'single_breed';
-  // An all-breed show names its judges once each, or not at all when there are
-  // too many: what each one judges is the List of Judges' to say. A line for
-  // every class they judge ran the cover on to three pages.
   const allBreedJudges = isMultiBreedShow(show) ? (show.judgeList ?? []).map((j) => j.displayName) : [];
   const coverJudges = allBreedJudges.length > 0
-    ? [allBreedJudges.length > MOST_JUDGES_ON_COVER ? 'See the List of Judges' : allBreedJudges.join(', ')]
+    ? [coverJudgeNames(allBreedJudges)]
     : (show.judgeDisplayList && show.judgeDisplayList.length > 0)
     ? show.judgeDisplayList
     : (isSingleBreed || uniqueJudgeNames.length === 1) ? uniqueJudgeNames : [];

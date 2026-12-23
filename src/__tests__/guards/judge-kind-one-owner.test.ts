@@ -47,7 +47,6 @@ const OWNER_DIR = 'src/lib/judging/';
 const SLICE_2_READERS: Record<string, string> = {
   'src/app/api/schedule/[showId]/route.ts': 'schedule roll-up: per-judge JH guess (hasNullSexAssignment)',
   'src/server/services/pdf-generation.ts': 'schedule roll-up: per-judge JH guess (hasNullSexAssignment)',
-  'src/app/(shows)/shows/[id]/preview/show-preview.tsx': 'show page roll-up: onlyJh / hasNullSex',
 };
 
 // Reads the legacy flag on purpose: a browser still on the pre-kind bundle

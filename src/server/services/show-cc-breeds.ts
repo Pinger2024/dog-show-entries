@@ -14,7 +14,7 @@ import type { db as Database } from '@/server/db';
 import { showBreeds } from '@/server/db/schema';
 import type { FeeBandShow } from '@/lib/fee-calc';
 
-export async function ccBreedIdsAtShow(database: typeof Database, showId: string): Promise<string[]> {
+export async function ccBreedIdsAtShow(database: Pick<typeof Database, 'select'>, showId: string): Promise<string[]> {
   const rows = await database
     .select({ breedId: showBreeds.breedId })
     .from(showBreeds)

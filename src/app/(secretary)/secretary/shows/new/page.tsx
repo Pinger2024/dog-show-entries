@@ -79,6 +79,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { isMultiBreedShow } from '@/lib/class-order';
+import { breedFamily, breedVarieties, isVarietiesShow, SHOW_SCOPE_LABELS } from '@/lib/show-scope';
 import { SE_H } from '@/components/show-experience/tokens';
 import {
   Form,
@@ -104,10 +106,7 @@ const showTypes = [
   { value: 'companion', label: 'Companion' },
 ] as const;
 
-const showScopes = [
-  { value: 'general', label: 'General (All-Breed)' },
-  { value: 'single_breed', label: 'Single Breed' },
-] as const;
+const showScopes = (['single_breed', 'sub_group', 'general'] as const).map((value) => ({ value, label: SHOW_SCOPE_LABELS[value] }));
 
 const classSexArrangements = [
   { value: 'separate_sex', label: 'Separate Dog & Bitch' },
@@ -127,7 +126,7 @@ export const createShowSchema = z.object({
     'premier_open',
     'championship',
   ], { required_error: 'Please select a show type' }),
-  showScope: z.enum(['single_breed', 'general'], { required_error: 'Please select a show scope' }),
+  showScope: z.enum(['single_breed', 'sub_group', 'general'], { required_error: 'Please select a show scope' }),
   showRuleset: z.enum(['rkc', 'wusv']).default('rkc'),
   breedId: z.string().uuid().optional(),
   classSexArrangement: z.enum(['separate_sex', 'combined_sex']).optional(),
@@ -392,7 +391,7 @@ function NewShowSteps() {
         showType: values.showType,
         showScope: values.showScope,
         showRuleset: values.showRuleset ?? 'rkc',
-        breedId: values.breedId || undefined,
+        breedId: values.showScope === 'single_breed' ? values.breedId || undefined : undefined,
         classSexArrangement: values.classSexArrangement || undefined,
         secretaryUserId: values.secretaryUserId || undefined,
         secretaryEmail: values.secretaryEmail || undefined,
@@ -409,7 +408,7 @@ function NewShowSteps() {
         ...dates,
         description: values.description || undefined,
         // Single-breed: pass class definition IDs directly
-        classDefinitionIds: (values.showScope !== 'general' && values.selectedClassIds.length > 0)
+        classDefinitionIds: (!isMultiBreedShow(values) && values.selectedClassIds.length > 0)
           ? values.selectedClassIds
           : undefined,
         entryFee: Number(values.firstEntryFee) > 0
@@ -428,13 +427,13 @@ function NewShowSteps() {
           ? poundsToPence(Number(values.juniorHandlerFee))
           : undefined,
         // All-breed: pass breed + class data
-        classification: values.showScope === 'general' && allBreedData.classification
+        classification: isMultiBreedShow(values) && allBreedData.classification
           ? {
               plan: allBreedData.classification.plan,
               ccBreedIds: values.showType === 'championship' ? allBreedData.ccBreedIds : [],
             }
           : undefined,
-        allBreedClassData: (values.showScope === 'general' && !allBreedData.classification && allBreedData.selectedBreedIds.length > 0 && allBreedData.classDefinitionIds.length > 0)
+        allBreedClassData: (isMultiBreedShow(values) && !allBreedData.classification && allBreedData.selectedBreedIds.length > 0 && allBreedData.classDefinitionIds.length > 0)
           ? {
               breedIds: allBreedData.selectedBreedIds,
               classDefinitionIds: allBreedData.classDefinitionIds,
@@ -513,6 +512,17 @@ function NewShowSteps() {
   // template isn't offered any more, so a hidden template can't be saved.
   const watchedBreedId = form.watch('breedId');
   const watchedBreedName = allBreeds?.find((b) => b.id === watchedBreedId)?.name;
+  const varieties = breedVarieties(watchedBreedName, allBreeds ?? []);
+
+  // A breed club with several varieties starts with all of them ticked.
+  const varietiesToTick = varieties.length > 0 ? varieties.map((b) => b.id) : watchedBreedId ? [watchedBreedId] : [];
+  const tickVarieties = isVarietiesShow({ showScope: watchedShowScope }) && allBreedData.selectedBreedIds.length === 0 && !allBreedData.classification ? varietiesToTick.join() : '';
+  const ticked = useRef('');
+  useEffect(() => {
+    if (!tickVarieties || ticked.current === tickVarieties) return;
+    ticked.current = tickVarieties;
+    setAllBreedData((prev) => ({ ...prev, selectedBreedIds: tickVarieties.split(',') }));
+  }, [tickVarieties]);
   const relevantTemplates = useMemo(
     () => getRelevantTemplates(watchedShowType, watchedShowScope, watchedShowRuleset, watchedBreedName),
     [watchedShowType, watchedShowScope, watchedShowRuleset, watchedBreedName],
@@ -831,6 +841,12 @@ function NewShowSteps() {
                 />
                 )}
 
+                {isVarietiesShow({ showScope: watchedShowScope }) && (
+                  <p className="rounded-lg border border-primary/20 bg-primary/5 p-4 text-sm">
+                    Each variety has its own classes and its own Best of Breed, and Best in Show is chosen from those. You pick the varieties in step 4.
+                  </p>
+                )}
+
                 {/* Breed selector for single-breed shows. Hidden for SV
                     orgs — breed is always German Shepherd Dog. */}
                 {watchedShowScope === 'single_breed' && !isWusvOrg && (
@@ -852,6 +868,14 @@ function NewShowSteps() {
                             ))}
                           </SelectContent>
                         </Select>
+                        {varieties.length > 0 && (
+                          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 text-sm">
+                            <p>Does this show have classes for other varieties of {breedFamily(watchedBreedName!)} too?</p>
+                            <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={() => form.setValue('showScope', 'sub_group', { shouldDirty: true })}>
+                              Yes, add the other varieties
+                            </Button>
+                          </div>
+                        )}
                         <FormMessage />
                       </FormItem>
                     )}
@@ -1383,17 +1407,19 @@ function NewShowSteps() {
           )}
 
           {/* Step 4: Classes */}
-          {step === 3 && watchedShowScope === 'general' && (
+          {step === 3 && isMultiBreedShow({ showScope: watchedShowScope }) && (
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2.5 font-serif text-lg">
                   <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10">
                     <LayoutGrid className="size-4 text-primary" />
                   </div>
-                  All-Breed Classes
+                  {isVarietiesShow({ showScope: watchedShowScope }) ? 'Classes for Each Variety' : 'All-Breed Classes'}
                 </CardTitle>
                 <CardDescription>
-                  The quickest way is to copy a show you have run before. You can change any breed afterwards.
+                  {isVarietiesShow({ showScope: watchedShowScope })
+                    ? 'Tick your varieties, then choose the classes they all start with. You can change any one of them afterwards.'
+                    : 'The quickest way is to copy a show you have run before. You can change any breed afterwards.'}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -1404,13 +1430,14 @@ function NewShowSteps() {
                   onChange={handleAllBreedDataChange}
                   classDefinitions={classDefinitions ?? []}
                   showType={watchedShowType}
+                  showScope={watchedShowScope}
                   splitBySex={form.watch('classSexArrangement') === 'separate_sex'}
                 />
               </CardContent>
             </Card>
           )}
 
-          {step === 3 && watchedShowScope !== 'general' && isWusvOrg && (
+          {step === 3 && !isMultiBreedShow({ showScope: watchedShowScope }) && isWusvOrg && (
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2.5 font-serif text-lg">
@@ -1439,7 +1466,7 @@ function NewShowSteps() {
             </Card>
           )}
 
-          {step === 3 && watchedShowScope !== 'general' && !isWusvOrg && (
+          {step === 3 && !isMultiBreedShow({ showScope: watchedShowScope }) && !isWusvOrg && (
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2.5 font-serif text-lg">
@@ -1572,6 +1599,12 @@ function NewShowSteps() {
                       toast.error('Press "Use these classes" first, or choose a different file.');
                       return;
                     }
+                    // Breeds ticked but no classes for them: carrying on would lose the ticks.
+                    const { selectedBreedIds, classDefinitionIds, classification } = allBreedData;
+                    if (step === 3 && isMultiBreedShow({ showScope: watchedShowScope }) && !classification && selectedBreedIds.length > 0 && classDefinitionIds.length === 0) {
+                      toast.error('Press "Choose Classes" first, so the breeds you ticked have classes.');
+                      return;
+                    }
                     const missing = getMissingFields();
                     if (missing.length === 0) {
                       setStep(step + 1);
@@ -1678,7 +1711,7 @@ function ReviewStep({
   const showType = showTypes.find((t) => t.value === values.showType);
   const showScope = showScopes.find((s) => s.value === values.showScope);
   const classSexArrangement = classSexArrangements.find((a) => a.value === values.classSexArrangement);
-  const isAllBreed = values.showScope === 'general';
+  const isAllBreed = isMultiBreedShow(values);
   // A regional's classes are added for her on Create, and it has no
   // subsequent or NFC fee - so neither is asked for in the steps, nor shown here.
   const isRegional = isRegionalShow(values.showRuleset);

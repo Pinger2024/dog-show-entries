@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
+import { isVarietiesShow } from '@/lib/show-scope';
 import {
   penceToPoundsString,
   poundsToPence,
@@ -456,7 +457,7 @@ function StepClasses({ showId, show }: { showId: string; show: Show }) {
   return (
     <>
       {help}
-      {show.showScope === 'general' && show.showRuleset !== 'wusv' && <BreedClassesCard showId={showId} status={show.status} />}
+      {(show.showScope === 'general' || isVarietiesShow(show)) && show.showRuleset !== 'wusv' && <BreedClassesCard showId={showId} status={show.status} />}
       <ClassManager
         showId={showId}
         showType={show.showType}

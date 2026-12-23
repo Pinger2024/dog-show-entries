@@ -5,6 +5,7 @@ import { Check, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { getPerBreedTemplates, perBreedClassTotal } from '@/lib/class-templates';
 import { compareBreedGroups } from '@/lib/class-order';
+import { isVarietiesShow } from '@/lib/show-scope';
 import type { ClassificationPlan } from '@/lib/classification';
 import { ClassChipPicker } from '@/components/shows/class-chip-picker';
 import { Input } from '@/components/ui/input';
@@ -47,6 +48,7 @@ interface AllBreedClassSetupProps {
   onChange: (data: AllBreedClassData) => void;
   classDefinitions: { id: string; name: string }[];
   showType: string;
+  showScope: string;
   /** Dog and Bitch classes set up separately */
   splitBySex: boolean;
 }
@@ -68,10 +70,15 @@ export function AllBreedClassSetup({
   onChange,
   classDefinitions,
   showType,
+  showScope,
   splitBySex,
 }: AllBreedClassSetupProps) {
   const [subStep, setSubStep] = useState<SubStep>('breeds');
   const [search, setSearch] = useState('');
+  // A breed club ticks a handful of breeds, not a group at a time: they are
+  // listed on their own, and stay on the list when unticked.
+  const fewBreeds = isVarietiesShow({ showScope });
+  const [listed, setListed] = useState(value.selectedBreedIds);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
   // Fetch breeds with groups
@@ -132,6 +139,7 @@ export function AllBreedClassSetup({
         newSet.delete(breedId);
       } else {
         newSet.add(breedId);
+        setListed((prev) => (prev.includes(breedId) ? prev : [...prev, breedId]));
       }
       onChange({
         ...value,
@@ -212,7 +220,7 @@ export function AllBreedClassSetup({
 
   // ── Template helpers ──────────────────────────────────────
 
-  const templates = useMemo(() => getPerBreedTemplates(showType, 'general'), [showType]);
+  const templates = useMemo(() => getPerBreedTemplates(showType, showScope), [showType, showScope]);
 
   const handleSelectTemplate = useCallback(
     (templateId: string) => {
@@ -339,9 +347,11 @@ export function AllBreedClassSetup({
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium">
-              Select breeds ({value.selectedBreedIds.length} of {totalBreedCount})
+              {fewBreeds
+                ? `${value.selectedBreedIds.length} ticked. Take the tick off any your show does not have.`
+                : `Select breeds (${value.selectedBreedIds.length} of ${totalBreedCount})`}
             </p>
-            <div className="flex gap-1.5">
+            <div className={fewBreeds ? 'hidden' : 'flex gap-1.5'}>
               <Button
                 type="button"
                 variant="ghost"
@@ -363,11 +373,22 @@ export function AllBreedClassSetup({
             </div>
           </div>
 
+          {fewBreeds && (
+            <div className="divide-y rounded-lg border">
+              {(allBreeds ?? []).filter((b) => listed.includes(b.id)).map((breed) => (
+                <label key={breed.id} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-3">
+                  <Checkbox checked={selectedBreedSet.has(breed.id)} onCheckedChange={() => toggleBreed(breed.id)} />
+                  <span>{breed.name}</span>
+                </label>
+              ))}
+            </div>
+          )}
+
           {/* Search */}
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search breeds..."
+              placeholder={fewBreeds ? 'Add another breed' : 'Search breeds...'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-8 pr-8"
@@ -384,7 +405,7 @@ export function AllBreedClassSetup({
           </div>
 
           {/* Breed groups */}
-          <div className="space-y-1 rounded-lg border">
+          <div className={cn('space-y-1 rounded-lg border', fewBreeds && !searchLower && 'hidden')}>
             {filteredGroups.map((group) => {
               const isExpanded = expandedGroups.has(group.id) || !!searchLower;
               const groupBreedIds = group.breeds.map((b) => b.id);

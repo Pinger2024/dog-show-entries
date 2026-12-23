@@ -62,7 +62,8 @@ import {
   Wordmark,
 } from '@/components/show-experience/kit';
 import { SE_H } from '@/components/show-experience/tokens';
-import { isSpecialAwardsClassesRow, type HasKind } from '@/lib/judging/kinds';
+import { judgeForClass } from '@/lib/judging/class-judge';
+import { judgesForPublicPage, judgesOfClasses, type PublicJudge } from '@/lib/judging/public-judges';
 
 /* ─── Local keyframes ────────────────────────────────
  * A couple of one-off animations that don't belong in the shared kit
@@ -183,15 +184,10 @@ function CountdownTicker({
 
 /* ─── Judge card with initials-badge fallback ────── */
 
-type JudgeData = {
-  id: string;
-  name: string;
-  affix: string | null;
-  role: string;
-  breeds: string[];
+type JudgeData = PublicJudge & {
   photoUrl?: string | null;
   bio?: string | null;
-  jepLevel?: string | null;
+  jepLevel?: number | null;
   kcNumber?: string | null;
 };
 
@@ -248,11 +244,9 @@ function JudgeAvatar({ judge, sizeClassName }: { judge: JudgeData; sizeClassName
  *  min-w-0 flex-1 container since JudgeRowD adds a bio line after this. */
 function JudgeHeader({
   judge,
-  classCount,
   as: NameTag = 'p',
 }: {
   judge: JudgeData;
-  classCount?: number;
   as?: 'h3' | 'p';
 }) {
   return (
@@ -263,21 +257,21 @@ function JudgeHeader({
       </NameTag>
       <p className="mt-0.5 text-[12.5px] text-se-ink2">
         {judge.role}
-        {classCount !== undefined && classCount > 0
-          ? ` · ${classCount} ${classCount === 1 ? 'class' : 'classes'}`
+        {judge.classCount > 0
+          ? ` · ${judge.classCount} ${judge.classCount === 1 ? 'class' : 'classes'}`
           : ''}
       </p>
     </>
   );
 }
 
-function JudgeCard({ judge, classCount }: { judge: JudgeData; classCount?: number }) {
+function JudgeCard({ judge }: { judge: JudgeData }) {
   return (
     <SECard className="px-[18px] py-4">
       <div className="flex items-center gap-3">
         <JudgeAvatar judge={judge} sizeClassName="size-[52px]" />
         <div className="min-w-0 flex-1">
-          <JudgeHeader judge={judge} classCount={classCount} as="h3" />
+          <JudgeHeader judge={judge} as="h3" />
         </div>
       </div>
 
@@ -293,12 +287,6 @@ function JudgeCard({ judge, classCount }: { judge: JudgeData; classCount?: numbe
         </div>
       )}
 
-      {judge.breeds.length > 0 && judge.breeds.length <= 5 && (
-        <p className="mt-3 border-t border-se-line pt-3 text-[12.5px] italic text-se-ink2">
-          {judge.breeds.join(' · ')}
-        </p>
-      )}
-
       {judge.bio && <JudgeBio bio={judge.bio} />}
     </SECard>
   );
@@ -306,12 +294,12 @@ function JudgeCard({ judge, classCount }: { judge: JudgeData; classCount?: numbe
 
 /** Desktop (lg+) judge row — a denser horizontal layout for the 2-col judges
  *  grid in the desktop composition, vs JudgeCard's vertical mobile layout. */
-function JudgeRowD({ judge, classCount }: { judge: JudgeData; classCount?: number }) {
+function JudgeRowD({ judge }: { judge: JudgeData }) {
   return (
     <div className="flex items-center gap-[13px] py-3.5">
       <JudgeAvatar judge={judge} sizeClassName="size-[54px]" />
       <div className="min-w-0 flex-1">
-        <JudgeHeader judge={judge} classCount={classCount} as="p" />
+        <JudgeHeader judge={judge} as="p" />
         {judge.bio && (
           <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-[1.5] text-se-ink2">{judge.bio}</p>
         )}
@@ -371,89 +359,13 @@ export function ShowPreviewClient() {
   // that this IS the live show page, we need the actual entry flow.)
   const enterHref = `/shows/${slug}/enter`;
 
-  /* ─── Judge aggregation (mirror of live page) ─── */
+  /* ─── Judges ─── */
   const judges = useMemo<JudgeData[]>(() => {
     if (!show) return [];
-    const classes = show.showClasses ?? [];
     const assignments = show.judgeAssignments ?? [];
-    const hasJH = classes.some((sc: { classDefinition?: { type?: string } }) => sc.classDefinition?.type === 'junior_handler');
-    const juniorBreedSet = new Set<string>();
-    const breedBreedSet = new Set<string>();
-    for (const sc of classes) {
-      const b = (sc as { breed?: { name?: string } }).breed?.name;
-      if (!b) continue;
-      if ((sc as { classDefinition?: { type?: string } }).classDefinition?.type === 'junior_handler') juniorBreedSet.add(b);
-      else breedBreedSet.add(b);
-    }
-    type Agg = {
-      id: string;
-      name: string;
-      affix: string | null;
-      photoUrl: string | null;
-      bio: string | null;
-      jepLevel: string | null;
-      kcNumber: string | null;
-      breeds: Set<string>;
-      sexes: Set<string>;
-      hasNullSex: boolean;
-      isSac: boolean;
-    };
-    const m = new Map<string, Agg>();
-    for (const ja of assignments) {
-      const j = (ja as { judge?: Record<string, unknown> }).judge;
-      if (!j || !j.id || !j.name) continue;
-      const jid = j.id as string;
-      if (!m.has(jid)) {
-        m.set(jid, {
-          id: jid,
-          name: j.name as string,
-          affix: (j.kennelClubAffix as string | null) ?? null,
-          photoUrl: (j.photoUrl as string | null) ?? null,
-          bio: (j.bio as string | null) ?? null,
-          jepLevel: (j.jepLevel as string | null) ?? null,
-          kcNumber: (j.kcNumber as string | null) ?? null,
-          breeds: new Set(),
-          sexes: new Set(),
-          hasNullSex: false,
-          isSac: false,
-        });
-      }
-      const agg = m.get(jid)!;
-      const bname = (ja as { breed?: { name?: string } }).breed?.name;
-      if (bname) agg.breeds.add(bname);
-      const sex = (ja as { sex?: string }).sex;
-      if (sex) agg.sexes.add(sex);
-      else agg.hasNullSex = true;
-      // The SAC judge's row is kind 'special_awards_classes' — without this
-      // check, the SAC judge (whose assignments have no breed and no sex)
-      // falls through to the Junior Handling bucket.
-      if (isSpecialAwardsClassesRow(ja as HasKind)) {
-        agg.isSac = true;
-      }
-    }
-    return Array.from(m.values()).map((agg): JudgeData => {
-      const breedArr = Array.from(agg.breeds).sort();
-      const onlyJh = breedArr.length > 0 && breedArr.every((b) => juniorBreedSet.has(b) && !breedBreedSet.has(b));
-      const isJH = !agg.isSac && (onlyJh || (hasJH && agg.hasNullSex && agg.sexes.size === 0));
-      let role: string;
-      if (agg.isSac) role = 'Special Awards Classes';
-      else if (isJH) role = 'Junior Handling';
-      else if (agg.sexes.has('dog') && agg.sexes.has('bitch')) role = 'Dogs & Bitches';
-      else if (agg.sexes.has('dog')) role = 'Dogs';
-      else if (agg.sexes.has('bitch')) role = 'Bitches';
-      else if (breedArr.length > 0) role = breedArr.length === 1 ? breedArr[0] : `${breedArr.length} breeds`;
-      else role = 'Breed Classes';
-      return {
-        id: agg.id,
-        name: agg.name,
-        affix: agg.affix,
-        role,
-        breeds: breedArr,
-        photoUrl: agg.photoUrl,
-        bio: agg.bio,
-        jepLevel: agg.jepLevel,
-        kcNumber: agg.kcNumber,
-      };
+    return judgesForPublicPage(show, assignments, show.showClasses ?? [], { mostBreeds: 5 }).map((j): JudgeData => {
+      const about = assignments.find((ja) => ja.judge?.id === j.id)?.judge;
+      return { ...j, photoUrl: about?.photoUrl, bio: about?.bio, jepLevel: about?.jepLevel, kcNumber: about?.kcNumber };
     });
   }, [show]);
 
@@ -511,22 +423,8 @@ export function ShowPreviewClient() {
       m.get(groupName)!.rows.push(sc);
     }
 
-    // Attach judges: use the pre-aggregated `judges` list with its resolved roles
-    for (const [groupName, entry] of m) {
-      if (entry.isSac) {
-        const sac = judges.find((j) => j.role === 'Special Awards Classes');
-        if (sac) entry.judgeName = sac.name;
-      } else if (entry.isJH) {
-        const jh = judges.find((j) => j.role === 'Junior Handling');
-        if (jh) entry.judgeName = jh.name;
-      } else {
-        // Prefer a judge explicitly tied to this breed, otherwise the main breed judge
-        // (Dogs & Bitches / Dogs / Bitches) for a single-breed show
-        const breedJudge = judges.find((j) => j.breeds.includes(groupName));
-        const mainJudge = judges.find((j) => ['Dogs & Bitches', 'Dogs', 'Bitches'].includes(j.role));
-        entry.judgeName = breedJudge?.name ?? mainJudge?.name;
-      }
-    }
+    const whoJudges = judgeForClass(show, show.judgeAssignments ?? []);
+    for (const entry of m.values()) entry.judgeName = judgesOfClasses(entry.rows, whoJudges);
 
     // Sort: main breed(s) first, then Special Awards, then Junior Handling.
     return Array.from(m.entries())
@@ -560,12 +458,10 @@ export function ShowPreviewClient() {
       }))
       .sort((a, b) => {
         const rank = (g: Group) => (g.isJH ? 2 : g.isSac ? 1 : 0);
-        const ra = rank(a);
-        const rb = rank(b);
-        if (ra !== rb) return ra - rb;
-        return a.breed.localeCompare(b.breed);
+        // Breeds stay as the classes arrive: the show's own order (lib/class-order.ts).
+        return rank(a) - rank(b);
       });
-  }, [show, judges, singleBreedName]);
+  }, [show, singleBreedName]);
 
   /* Per-class fee groups — surfaces "Special Award classes £3",
    * "Baby Puppy classes £4" etc. in the public Entry Fees panel
@@ -612,17 +508,6 @@ export function ShowPreviewClient() {
       ),
     };
   }, [show, regionalCfg]);
-
-  /* Derive total class counts per judge for display */
-  const judgeClassCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const g of breedGroups) {
-      if (g.judgeName) {
-        map.set(g.judgeName, (map.get(g.judgeName) ?? 0) + g.classes);
-      }
-    }
-    return map;
-  }, [breedGroups]);
 
   // Single shared countdown tick for the whole page — CountdownCells (mobile
   // hero + desktop rail) and CountdownTicker (sticky bar) all read from this
@@ -1128,7 +1013,7 @@ export function ShowPreviewClient() {
                 <div className="grid grid-cols-2 gap-3.5">
                   {judges.map((j) => (
                     <SECard key={j.id} className="px-[18px] py-1">
-                      <JudgeRowD judge={j} classCount={judgeClassCounts.get(j.name)} />
+                      <JudgeRowD judge={j} />
                     </SECard>
                   ))}
                 </div>
@@ -1360,11 +1245,11 @@ export function ShowPreviewClient() {
             <p className="text-sm text-se-ink2">
               {judges.length === 1
                 ? 'A single appointment for this show — your breed entrusted to an experienced judge.'
-                : `${judges.length} judges bring breed-specific expertise to the ring.`}
+                : `${judges.length} judges at this show.`}
             </p>
             <div className="mt-5 flex flex-col gap-[10px]">
               {judges.map((j) => (
-                <JudgeCard key={j.id} judge={j} classCount={judgeClassCounts.get(j.name)} />
+                <JudgeCard key={j.id} judge={j} />
               ))}
             </div>
           </section>

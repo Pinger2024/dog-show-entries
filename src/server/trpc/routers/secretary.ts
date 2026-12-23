@@ -2465,13 +2465,13 @@ export const secretaryRouter = createTRPCRouter({
       return { plan, ccBreedIds };
     }),
 
-  /** The club's earlier all-breed shows that have classes, latest first. */
+  /** The club's earlier shows set up breed by breed that have classes, latest first. */
   previousClassifications: secretaryProcedure
     .input(z.object({ organisationId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       await verifyOrgAccess(ctx.db, ctx.session.user.id, input.organisationId, { callerIsAdmin: ctx.callerIsAdmin });
       const rows = await ctx.db.query.shows.findMany({
-        where: and(eq(shows.organisationId, input.organisationId), eq(shows.showScope, 'general'), eq(shows.showRuleset, 'rkc')),
+        where: and(eq(shows.organisationId, input.organisationId), inArray(shows.showScope, ['general', 'sub_group']), eq(shows.showRuleset, 'rkc')),
         columns: { id: true, name: true, startDate: true },
         with: { showClasses: { columns: { breedId: true } } },
         orderBy: [desc(shows.startDate)],

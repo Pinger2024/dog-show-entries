@@ -116,7 +116,8 @@ export default function EditEntryPage({
           entryType: entry.entryType,
           dog: entry.dog && { ...entry.dog, breedName: entry.dog.breed?.name, workingTitle: svProfile?.workingTitle },
         });
-      })
+      }),
+      entry.show.showRuleset,
     );
   }, [showClasses, entry, currentClassIds, svProfile?.workingTitle]);
   // Said out loud, because the owner often just hasn't recorded the title yet.

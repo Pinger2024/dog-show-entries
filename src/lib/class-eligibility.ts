@@ -21,7 +21,7 @@
  * Pure (no db imports).
  */
 import { differenceInMonths } from 'date-fns';
-import { isGsdBreed, isGsdOnlyClass } from './class-allowed';
+import { classKindAtShow, isGsdBreed, isGsdOnlyClass } from './class-allowed';
 import { isJuniorHandler, svCoatDisplayName } from './class-labels';
 import { entryAgeError, isWithinAgeRange } from './date-utils';
 import { hasWorkingTitle, svAgeClassAllowed } from './sv-entry-readiness';
@@ -160,14 +160,16 @@ const SECTION_TITLES: readonly [type: string, title: string][] = [
  * heading here still shows, under "Other Classes": Edit Classes once listed
  * three kinds by name, so a regional's page came out blank (Mandy 8046).
  */
-export function classTypeSections<T extends { classDefinition: { type: string; sortOrder?: number | null } }>(
+export function classTypeSections<T extends { classDefinition: { name: string; type: string; sortOrder?: number | null } }>(
   classes: readonly T[],
+  showRuleset: string | null | undefined,
 ): { title: string; classes: T[] }[] {
+  const kind = (c: T) => classKindAtShow(c.classDefinition, showRuleset);
   const known = new Set(SECTION_TITLES.map(([type]) => type));
   const inOrder = [...classes].sort((a, b) => (a.classDefinition.sortOrder ?? 0) - (b.classDefinition.sortOrder ?? 0));
   return [
-    ...SECTION_TITLES.map(([type, title]) => ({ title, classes: inOrder.filter((c) => c.classDefinition.type === type) })),
-    { title: 'Other Classes', classes: inOrder.filter((c) => !known.has(c.classDefinition.type)) },
+    ...SECTION_TITLES.map(([type, title]) => ({ title, classes: inOrder.filter((c) => kind(c) === type) })),
+    { title: 'Other Classes', classes: inOrder.filter((c) => !known.has(kind(c))) },
   ].filter((section) => section.classes.length > 0);
 }
 

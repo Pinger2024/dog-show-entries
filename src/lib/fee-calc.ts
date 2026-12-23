@@ -44,6 +44,7 @@
 import { specialAwardClassFee, type ClassFeeInput } from './class-labels';
 import { isCcShow } from './effective-achievement-type';
 import { isMultiBreedShow } from './class-order';
+import { isBreedClubShow } from './show-scope';
 
 /**
  * Platform handling fee the exhibitor pays on top of the club-collected
@@ -333,7 +334,7 @@ export function showLateEntrySurcharge(show: LateEntrySurchargeColumns): LateEnt
  * so it can be cleared (the component decides that).
  */
 export function lateEntrySurchargeOffered(show: { showScope?: string | null; showRuleset?: string | null }): boolean {
-  return show.showRuleset !== 'wusv' && isMultiBreedShow(show);
+  return show.showRuleset !== 'wusv' && !isBreedClubShow(show);
 }
 
 /** Is a basket checked out at `at` late? At or after the start instant. */
@@ -563,7 +564,7 @@ export function classFeeBand(cls: { breedId?: string | null }, show: FeeBandShow
  * Which first-entry band prices a secretary is OFFERED at this show — the
  * ONE visibility rule for the show's fee settings, the setup wizard and the
  * discount-group dialog:
- *  - none on a single-breed show (every class is the show's breed — a
+ *  - none on a breed club's show (every class is one of its breeds — a
  *    "stakes / Any Variety" price could never charge, and one breed needs
  *    no CC price of its own) and none on an SV regional (own fee scale);
  *  - the stakes / Any Variety price on any group or general show;
@@ -576,7 +577,7 @@ export function firstEntryBandBoxes(
   show: { showType: string | null | undefined; showScope: string | null | undefined; showRuleset?: string | null },
   breeds: readonly { ccOffered: boolean }[],
 ): { cc: boolean; variety: boolean } {
-  if (show.showRuleset === 'wusv' || !isMultiBreedShow(show)) return { cc: false, variety: false };
+  if (show.showRuleset === 'wusv' || isBreedClubShow(show)) return { cc: false, variety: false };
   const cc = show.showType === 'championship' && (breeds.length > 1 || breeds.some((b) => !b.ccOffered));
   return { cc, variety: true };
 }

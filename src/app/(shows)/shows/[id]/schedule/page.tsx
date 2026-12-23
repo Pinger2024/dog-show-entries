@@ -30,11 +30,8 @@ import { cn } from '@/lib/utils';
 import type { ScheduleData } from '@/server/db/schema/shows';
 import { isSpecialAwardsClassesRow, type HasKind } from '@/lib/judging/kinds';
 import { judgeForClass } from '@/lib/judging/class-judge';
-
-const showScopeLabels: Record<string, string> = {
-  general: 'All-Breed',
-  single_breed: 'Single Breed',
-};
+import { judgesForPublicPage } from '@/lib/judging/public-judges';
+import { showScopeLabel } from '@/lib/show-scope';
 
 /** Normalise times like "9.30" or "8:30" → "9:30 AM" / "8:30 AM" */
 function formatTime(timeStr: string): string {
@@ -114,20 +111,10 @@ export default function SchedulePage({
     return Array.from(seen);
   }, [show?.judgeAssignments]);
 
-  // Unique judges
-  const judges = useMemo(() => {
-    if (!show?.judgeAssignments) return [];
-    const seen = new Map<string, string[]>();
-    for (const ja of show.judgeAssignments) {
-      const name = ja.judge?.name;
-      if (!name) continue;
-      if (!seen.has(name)) seen.set(name, []);
-      const breed = ja.breed?.name;
-      // Once, though a judge has a line each for dogs and for bitches.
-      if (breed && !seen.get(name)!.includes(breed)) seen.get(name)!.push(breed);
-    }
-    return Array.from(seen.entries()).map(([name, breeds]) => ({ name, breeds }));
-  }, [show?.judgeAssignments]);
+  const judges = useMemo(
+    () => (show ? judgesForPublicPage(show, show.judgeAssignments ?? [], show.showClasses ?? []) : []),
+    [show],
+  );
 
   if (isLoading) {
     return (
@@ -183,7 +170,7 @@ export default function SchedulePage({
           </Badge>
           {show.showScope && (
             <Badge variant="outline" className="text-xs">
-              {showScopeLabels[show.showScope] ?? show.showScope}
+              {showScopeLabel(show.showScope)}
             </Badge>
           )}
         </div>
@@ -291,17 +278,13 @@ export default function SchedulePage({
           <SectionHeading icon={Gavel} title="Judges" />
           <div className="space-y-2">
             {judges.map((judge) => (
-              <div key={judge.name} className="flex items-start gap-3 rounded-lg border p-3">
+              <div key={judge.id} className="flex items-start gap-3 rounded-lg border p-3">
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
                   <Gavel className="size-3.5 text-primary" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold">{judge.name}</p>
-                  {judge.breeds.length > 0 && (
-                    <p className="text-xs text-muted-foreground">
-                      {judge.breeds.join(', ')}
-                    </p>
-                  )}
+                  <p className="text-xs text-muted-foreground">{judge.role}</p>
                 </div>
               </div>
             ))}
@@ -320,7 +303,7 @@ export default function SchedulePage({
                   <h3 className="font-serif text-base font-bold">{group.breedName}</h3>
                   {group.judgeNames.length > 0 && (
                     <span className="text-xs text-muted-foreground">
-                      Judge: {group.judgeNames.join(', ')}
+                      {group.judgeNames.length === 1 ? 'Judge' : 'Judges'}: {group.judgeNames.join(', ')}
                     </span>
                   )}
                 </div>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { classKindAtShow } from '@/lib/class-allowed';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { classTypeEnum } from '@/server/db/schema/enums';
@@ -66,10 +67,27 @@ describe('one class at a regional', () => {
 describe('listing classes', () => {
   it('every kind of class has a heading, and an unknown kind still shows (Mandy 8046: a blank regional page)', () => {
     const all = [...classTypeEnum.enumValues, 'something_new'].map((type) => cls(type, type));
-    const sections = classTypeSections(all);
+    const sections = classTypeSections(all, 'wusv');
     expect(sections.flatMap((s) => s.classes)).toHaveLength(all.length);
     expect(sections.at(-1)).toMatchObject({ title: 'Other Classes', classes: [{ classDefinition: { name: 'something_new' } }] });
     expect(sections.filter((s) => s.title === 'Other Classes')[0]!.classes).toHaveLength(1);
+  });
+});
+
+describe('Baby Puppy, stored as an SV age class', () => {
+  const baby = cls('Baby Puppy', 'sv_age');
+  it('is an age class at an RKC show and an SV one at a regional', () => {
+    expect(classTypeSections([baby], 'rkc').map((s) => s.title)).toEqual(['Age Classes']);
+    expect(classTypeSections([baby], 'wusv').map((s) => s.title)).toEqual(['SV Age Classes']);
+    expect(classKindAtShow({ name: 'SV Puppy', type: 'sv_age' }, 'rkc')).toBe('sv_age');
+  });
+
+  it('the entry page and the class manager ask the rule, never the raw kind', () => {
+    for (const page of ['(shows)/shows/[id]/enter/page.tsx', '(secretary)/secretary/shows/[id]/_components/class-manager.tsx']) {
+      const text = readFileSync(join(process.cwd(), 'src/app', page), 'utf8');
+      expect(text).toContain('classKindAtShow(');
+      expect(text).not.toMatch(/type [!=]== 'sv_age'/);
+    }
   });
 });
 

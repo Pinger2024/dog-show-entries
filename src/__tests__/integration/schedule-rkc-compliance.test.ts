@@ -596,8 +596,8 @@ describe('RKC schedule compliance — multi-breed open show (NOT judged on group
     expect(html).toMatch(/PASTORAL GROUP/);
   });
 
-  it('renders ungrouped classes (AVNSC, AVIBR) under a Variety & Other Classes heading', () => {
-    expect(html).toMatch(/VARIETY &amp; OTHER CLASSES|VARIETY & OTHER CLASSES/);
+  it('renders ungrouped classes (AVNSC, AVIBR) under a heading of their own', () => {
+    expect(html).toMatch(/VARIETY AND STAKES CLASSES/);
   });
 
   it('renders class definitions for AVNSC, AVIBR when those classes are scheduled', () => {
@@ -674,7 +674,7 @@ describe('RKC schedule compliance — multi-breed general championship show', ()
       item.breedName === 'Beagle' ? { ...item, ccOffered: true } : item,
     );
     const ccHtml = renderMultibreed(show, ccClasses);
-    expect(ccHtml).toMatch(/Beagle\s*[—–-]\s*CHALLENGE CERTIFICATES OFFERED:\s*DOG AND BITCH/i);
+    expect(ccHtml.replace(/<[^>]*>/g, ' ')).toMatch(/Beagle\s+CHALLENGE CERTIFICATES OFFERED:\s*DOG AND BITCH/i);
   });
 });
 
@@ -689,7 +689,7 @@ describe('RKC schedule compliance — single-breed show (regression: must NOT pi
 
   it('does NOT render group classification headings on the (single-breed) class table', () => {
     expect(html).not.toMatch(/HOUND GROUP/);
-    expect(html).not.toMatch(/VARIETY & OTHER CLASSES/);
+    expect(html).not.toMatch(/VARIETY AND STAKES CLASSES/);
   });
 
   it('does NOT show the Crufts qualification banner', () => {

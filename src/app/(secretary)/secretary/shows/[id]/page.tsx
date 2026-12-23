@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
+import { isVarietiesShow, SHOW_SCOPE_LABELS, showScopeLabel, type ShowScope } from '@/lib/show-scope';
 import { VenuePicker } from '@/components/show/venue-picker';
 import { format } from 'date-fns';
 import {
@@ -187,8 +188,8 @@ export default function OverviewPage() {
               <Badge variant="secondary" className="text-[11px] font-medium">
                 {displayShowTypeLabel(show.showType, show.showRuleset)}
               </Badge>
-              <Badge variant="outline" className="text-[11px] font-medium capitalize">
-                {show.showScope.replace('_', ' ')}
+              <Badge variant="outline" className="text-[11px] font-medium">
+                {showScopeLabel(show.showScope)}
               </Badge>
               {show.classSexArrangement && (
                 <Badge variant="outline" className="text-[11px] font-medium">
@@ -294,7 +295,7 @@ export default function OverviewPage() {
       <div>
         <SecLabel>Classes</SecLabel>
         <div className="space-y-6">
-          {show.showScope === 'general' && show.showRuleset !== 'wusv' && <BreedClassesCard showId={showId} status={show.status} />}
+          {(show.showScope === 'general' || isVarietiesShow(show)) && show.showRuleset !== 'wusv' && <BreedClassesCard showId={showId} status={show.status} />}
           <ClassManager showId={showId} showType={show.showType} showScope={show.showScope} showRuleset={show.showRuleset} showBreeds={show.showBreeds} classes={show.showClasses ?? []} />
 
           {/* Add classes — prominent when empty, folded into ClassManager when classes exist */}
@@ -627,7 +628,7 @@ function EditShowDetailsDialog({
       id: showId,
       name,
       showType: showType as 'companion' | 'primary' | 'limited' | 'open' | 'premier_open' | 'championship',
-      showScope: showScope as 'single_breed' | 'group' | 'general',
+      showScope: showScope as ShowScope,
       classSexArrangement: (classSexArrangement as 'separate_sex' | 'combined_sex') || null,
       secretaryEmail: secretaryEmail || null,
       secretaryName: secretaryName || null,
@@ -848,9 +849,9 @@ function EditShowDetailsDialog({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="single_breed">Single Breed</SelectItem>
-                        <SelectItem value="group">Group</SelectItem>
-                        <SelectItem value="general">General</SelectItem>
+                        {(['single_breed', 'sub_group', 'group', 'general'] as const).map((scope) => (
+                          <SelectItem key={scope} value={scope}>{SHOW_SCOPE_LABELS[scope]}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>

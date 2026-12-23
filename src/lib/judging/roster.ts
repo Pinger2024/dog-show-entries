@@ -288,6 +288,79 @@ export function toScheduleJudges(roster: ShowRoster): ScheduleJudge[] {
   return judges;
 }
 
+// ── A show of more than one breed ───────────────────────────────────────────
+
+/** "The judge" of each breed is its breed judge, by kind — never a Junior
+ *  Handling, Special Awards or referee row that happens to name the breed. At
+ *  a show of more than one breed it can be one for dogs and one for bitches. */
+export function breedJudgeNames(
+  roster: ShowRoster,
+  multiBreed: boolean,
+  nameOf: (judge: RosterJudge) => string = (judge) => judge.name,
+): Record<string, string> {
+  const names = new Map(roster.judges.map((j) => [j.judgeId, nameOf(j)]));
+  const out: Record<string, string> = {};
+  for (const line of roster.lines) {
+    if (line.kind !== 'breed' || !line.breedName) continue;
+    const name = names.get(line.judgeId)!;
+    const already = out[line.breedName];
+    out[line.breedName] = multiBreed && already && already !== name ? `${already} & ${name}` : name;
+  }
+  return out;
+}
+
+/** The list of judges when there is more than one breed: each person once, by
+ *  name, with the breeds they judge. It used to say only "Dogs" for somebody
+ *  judging the dogs of one breed in a hundred. The schedule has a page of its
+ *  own for the group and Best in Show judges; the show's web page has not, so it
+ *  asks for `panel`, and for a long run of breeds to be counted (`mostBreeds`). */
+export function judgesWithTheirBreeds(
+  roster: ShowRoster,
+  breedsInShow: number,
+  { panel = false, mostBreeds = Infinity }: { panel?: boolean; mostBreeds?: number } = {},
+): ScheduleJudge[] {
+  const SEX = { dog: 'Dogs', bitch: 'Bitches' } as const;
+  return roster.judges
+    .flatMap((judge): ScheduleJudge[] => {
+      const breeds = new Map<string, Set<'dog' | 'bitch' | 'both'>>();
+      const others = new Set<string>();
+      const classes = new Set<string>();
+      for (const line of judge.lines) {
+        if (levelOf(line.kind) !== 'breed') {
+          // The panel's own list: toPanelJudges.
+          if (panel) others.add([line.groupName, line.customRole?.name ?? KIND_META[line.kind].label].filter(Boolean).join(' '));
+          continue;
+        }
+        if (line.kind === 'breed') {
+          const name = line.breedName ?? '';
+          breeds.set(name, (breeds.get(name) ?? new Set()).add(line.sex ?? 'both'));
+        } else if (line.kind === 'class') classes.add(line.className ?? KIND_META.class.label);
+        else others.add([line.breedName, line.kind === 'referee' ? ROLE_REFEREE : KIND_META[line.kind].label].filter(Boolean).join(' '));
+      }
+      // The class list names the judge beside each class: a long run of them is only counted here.
+      for (const name of classes.size > 3 ? [`${classes.size} variety classes`] : classes) others.add(name);
+      if (breeds.size === 0 && others.size === 0) return [];
+      const sexOf = (sexes: Set<string>) => (sexes.has('both') || sexes.size === 2 ? null : sexes.has('dog') ? SEX.dog : SEX.bitch);
+      const sexes = new Set([...breeds.values()].map(sexOf));
+      // One person across the whole show: one line, not a list of every breed.
+      const everyBreed = breeds.has('') || (breedsInShow > 1 && breeds.size === breedsInShow);
+      const judged = everyBreed && sexes.size === 1
+        ? [[...sexes][0] ? `${[...sexes][0]} of every breed` : 'Every breed']
+        : breeds.size > mostBreeds
+          ? [`${breeds.size} breeds`]
+          : [...breeds].filter(([name]) => name).map(([name, of]) => (sexOf(of) ? `${name} (${sexOf(of)})` : name));
+      return [{
+        name: judge.name,
+        affix: judge.affix,
+        breeds: [...breeds.keys()].filter(Boolean),
+        sex: null,
+        role: [...judged, ...others].join(', '),
+        displayLabel: judgeDisplayName(judge),
+      }];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 // ── toPanelJudges ───────────────────────────────────────────────────────────
 
 /** The BIS & Group panel: every group, show-level and custom role. Labels,

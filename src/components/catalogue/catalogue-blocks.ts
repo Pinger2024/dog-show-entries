@@ -30,6 +30,8 @@ export interface CatalogueBlock<E = CatalogueEntry> {
   /** The breed, or "Variety Classes" within a group. Null when the band says it all. */
   heading: string | null;
   breedName: string | null;
+  /** The breed has Challenge Certificates at this show. */
+  cc: boolean;
   judge: string | null;
   classes: BlockClass<E>[];
   /** The dogs whose first class is here. */
@@ -78,6 +80,7 @@ export function catalogueBlocks<E extends CatalogueEntry>(
         band: BANDS[b.kind] ?? b.groupName ?? 'Classes',
         heading: b.kind === 'group_variety' ? 'Variety Classes' : b.breedName,
         breedName: b.breedName,
+        cc: b.cc === true,
         judge: null,
         classes: [],
         dogs: [],

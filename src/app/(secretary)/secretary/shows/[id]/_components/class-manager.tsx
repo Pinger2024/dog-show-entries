@@ -25,7 +25,7 @@ import { trpc } from '@/lib/trpc';
 import { formatCurrency, penceToPoundsString, poundsToPence } from '@/lib/date-utils';
 import { cn } from '@/lib/utils';
 import { getRelevantTemplates } from '@/lib/class-templates';
-import { classNameAllowedAtShow } from '@/lib/class-allowed';
+import { classKindAtShow, classNameAllowedAtShow } from '@/lib/class-allowed';
 import { varietyNeedsGroup } from '@/lib/variety-class';
 import { svCoatDisplayName } from '@/lib/class-labels';
 import { buildClassManagerGroups } from '../_lib/class-manager-groups';
@@ -1111,9 +1111,10 @@ export function AddIndividualClass({ showId }: { showId: string }) {
                     // a WUSV-ruleset show; Amanda flagged them showing up
                     // on RKC shows on 2026-05-15.
                     const fullList = classDefs ?? [];
+                    const kind = (cd: (typeof fullList)[number]) => classKindAtShow(cd, isWusvShow ? 'wusv' : 'rkc');
                     const rulesetList = isWusvShow
                       ? fullList
-                      : fullList.filter((cd) => cd.type !== 'sv_age');
+                      : fullList.filter((cd) => kind(cd) !== 'sv_age');
                     const list = rulesetList.filter((cd) =>
                       classNameAllowedAtShow(cd.name, {
                         showScope: showInfo?.showScope,
@@ -1122,16 +1123,16 @@ export function AddIndividualClass({ showId }: { showId: string }) {
                       }),
                     );
                     const buckets: Array<{ label: string; defs: typeof list }> = [];
-                    const age = list.filter((cd) => cd.type === 'age');
-                    const achievement = list.filter((cd) => cd.type === 'achievement');
+                    const age = list.filter((cd) => kind(cd) === 'age');
+                    const achievement = list.filter((cd) => kind(cd) === 'achievement');
                     const specialAward = list.filter(
-                      (cd) => cd.type === 'special' && cd.name.startsWith('Special Award Class'),
+                      (cd) => kind(cd) === 'special' && cd.name.startsWith('Special Award Class'),
                     );
                     const otherSpecial = list.filter(
-                      (cd) => cd.type === 'special' && !cd.name.startsWith('Special Award Class'),
+                      (cd) => kind(cd) === 'special' && !cd.name.startsWith('Special Award Class'),
                     );
-                    const handler = list.filter((cd) => cd.type === 'junior_handler');
-                    const svAge = list.filter((cd) => cd.type === 'sv_age');
+                    const handler = list.filter((cd) => kind(cd) === 'junior_handler');
+                    const svAge = list.filter((cd) => kind(cd) === 'sv_age');
                     if (age.length) buckets.push({ label: 'Age classes', defs: age });
                     if (achievement.length) buckets.push({ label: 'Achievement classes', defs: achievement });
                     if (specialAward.length) buckets.push({ label: 'Special Award classes', defs: specialAward });

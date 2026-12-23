@@ -14,6 +14,7 @@
 import { isVeteranOnShowDate } from '@/lib/date-utils';
 import { type AchievementType } from './placements';
 import { buildBestAwards } from './best-awards';
+import type { ShowScope } from './show-scope';
 
 // Configured award display name (lower-cased, trimmed) → achievement type.
 // Covers the whole RKC award vocabulary across show types: Best Dog/Bitch
@@ -267,7 +268,7 @@ const AWARD_HOLDER_SCOPE: Record<AchievementType, AwardHolderScope> = {
  */
 export function awardHolderScope(
   type: AchievementType,
-  showScope: 'single_breed' | 'group' | 'general',
+  showScope: ShowScope,
 ): AwardHolderScope {
   const scope = AWARD_HOLDER_SCOPE[type];
   if (scope === 'dog') return 'dog';
@@ -660,7 +661,9 @@ export function eligibleCandidates<T extends { dogId: string; sex: string | null
   if (award.filter.sex) pool = pool.filter((d) => d.sex === award.filter.sex);
   if (award.filter.puppy) pool = pool.filter((d) => index.inPuppyClass.has(d.dogId));
   if (award.filter.veteran) pool = pool.filter((d) => index.inVeteranClass.has(d.dogId));
-  if (award.filter.babyPuppy) pool = pool.filter((d) => index.inBabyPuppyClass.has(d.dogId));
+  // Best Baby Puppy is all a baby puppy can win: "There must be no progression
+  // to further competition" (RKC F(1) 26.f(c)).
+  pool = pool.filter((d) => index.inBabyPuppyClass.has(d.dogId) === award.filter.babyPuppy);
   if (award.filter.youngClassWinner) pool = pool.filter((d) => index.wonYoungClass.has(d.dogId));
   if (isReserveAward(award.type)) return pool;
   const poolIds = pool.map((d) => d.dogId);

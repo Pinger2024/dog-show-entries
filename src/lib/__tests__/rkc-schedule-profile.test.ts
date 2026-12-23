@@ -20,7 +20,7 @@ describe('getRkcScheduleProfile', () => {
     expect(getRkcScheduleProfile({ showType, showScope, judgedOnGroupSystem }).title).toBe(title);
   });
 
-  it('only permits Baby Puppy classes at single-breed club shows', () => {
+  it('only permits Baby Puppy classes at breed club shows', () => {
     expect(getRkcScheduleProfile({ showType: 'open', showScope: 'single_breed' }).allowsBabyPuppy).toBe(true);
     expect(getRkcScheduleProfile({ showType: 'open', showScope: 'general' }).allowsBabyPuppy).toBe(false);
   });
